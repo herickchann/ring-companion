@@ -1,0 +1,590 @@
+import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:colmi_portal/domain/models/user_profile.dart';
+import 'package:colmi_portal/domain/services/baseline_engine.dart';
+
+/// Turns a day's measurements into the three headline scores.
+///
+/// Two rules shape everything here. First, no contributor is scored in
+/// absolute terms where a personal baseline exists — the question is always
+/// "compared to your normal", which is what makes the number mean anything.
+/// Second, a contributor with no data is *dropped and the rest re-weighted*,
+/// never silently defaulted, so a score never implies knowledge the app does
+/// not have.
+class ScoreEngine {
+  const ScoreEngine();
+
+  /// Below this many nights of sleep history, sleep and readiness report
+  /// progress toward a baseline instead of a number.
+  static const requiredNights = BaselineEngine.requiredNights;
+
+  // Ideal targets used only where no personal baseline is available yet.
+  static const _targetRemShare = 20.0;
+  static const _targetDeepShare = 15.0;
+  static const _idealLatencyMinutes = 20.0;
+  static const _idealEfficiency = 0.90;
+  static const _weeklyActiveMinutesTarget = 150.0;
+  static const _weeklyTrainingDaysTarget = 4.0;
+
+  // --------------------------------------------------------------- helpers
+
+  /// Maps a z-score onto a 0..1 ratio where being above the personal mean is
+  /// good. Two standard deviations below scores zero; half a deviation above
+  /// scores full.
+  double _rampUp(double z) => ((z + 2.0) / 2.5).clamp(0.0, 1.0);
+
+  /// The same ramp for metrics where lower is better, such as resting heart
+  /// rate and stress.
+  double _rampDown(double z) => _rampUp(-z);
+
+  /// For metrics where any departure from normal is the signal, in either
+  /// direction — body temperature above all.
+  double _deviation(double z) => (1 - (z.abs() / 2.0)).clamp(0.0, 1.0);
+
+  double _ratio(num value, num target) =>
+      target <= 0 ? 0 : (value / target).clamp(0.0, 1.0).toDouble();
+
+  String _signed(double value, {int decimals = 1, String unit = ''}) {
+    final sign = value >= 0 ? '+' : '−';
+    return '$sign${value.abs().toStringAsFixed(decimals)}$unit';
+  }
+
+  /// Combines contributors, re-weighting around any that had no data.
+  DailyScore _assemble({
+    required ScoreKind kind,
+    required DateTime date,
+    required List<ScoreContributor> contributors,
+    required String Function(int value) summarise,
+    int nightsRecorded = 0,
+  }) {
+    if (contributors.isEmpty) {
+      return DailyScore.unavailable(
+        kind: kind,
+        date: date,
+        availability: ScoreAvailability.noData,
+        nightsRecorded: nightsRecorded,
+        nightsRequired: requiredNights,
+      );
+    }
+
+    final totalWeight =
+        contributors.fold<double>(0, (sum, c) => sum + c.weight);
+    final earned = contributors.fold<double>(0, (sum, c) => sum + c.earned);
+    final value = totalWeight <= 0
+        ? 0
+        : (earned / totalWeight * 100).round().clamp(0, 100);
+
+    return DailyScore(
+      kind: kind,
+      date: date,
+      value: value,
+      contributors: contributors,
+      availability: ScoreAvailability.ready,
+      nightsRecorded: nightsRecorded,
+      nightsRequired: requiredNights,
+      summary: summarise(value),
+    );
+  }
+
+  // ------------------------------------------------------------------ sleep
+
+  DailyScore sleepScore({
+    required DailyMetrics today,
+    required Map<String, MetricBaseline> baselines,
+    required UserProfile profile,
+    required int nightsRecorded,
+  }) {
+    final session = today.sleep;
+    if (session == null || session.asleepMinutes <= 0) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.sleep,
+        date: today.date,
+        availability: ScoreAvailability.noData,
+        nightsRecorded: nightsRecorded,
+        nightsRequired: requiredNights,
+        summary: 'Wear your ring overnight to see a sleep score.',
+      );
+    }
+    if (nightsRecorded < requiredNights) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.sleep,
+        date: today.date,
+        availability: ScoreAvailability.buildingBaseline,
+        nightsRecorded: nightsRecorded,
+        nightsRequired: requiredNights,
+        summary: 'Building your baseline — '
+            '$nightsRecorded of $requiredNights nights.',
+      );
+    }
+
+    final contributors = <ScoreContributor>[
+      _sleepDuration(session, profile),
+      _sleepEfficiency(session),
+      _stageShare(
+        session,
+        SleepStage.rem,
+        baselines[BaselineMetric.remShare],
+        _targetRemShare,
+        12,
+      ),
+      _stageShare(
+        session,
+        SleepStage.deep,
+        baselines[BaselineMetric.deepShare],
+        _targetDeepShare,
+        12,
+      ),
+      _sleepLatency(session),
+      _sleepRestfulness(session),
+    ];
+
+    final timing = _sleepTiming(today, baselines[BaselineMetric.bedtimeMinutes]);
+    if (timing != null) contributors.add(timing);
+
+    return _assemble(
+      kind: ScoreKind.sleep,
+      date: today.date,
+      contributors: contributors,
+      nightsRecorded: nightsRecorded,
+      summarise: (value) {
+        final hours = session.asleepMinutes ~/ 60;
+        final minutes = session.asleepMinutes % 60;
+        if (value >= 85) {
+          return '${hours}h ${minutes}m asleep with strong deep and REM time.';
+        }
+        if (session.wakeEpisodes >= 3) {
+          return '${hours}h ${minutes}m asleep, broken by '
+              '${session.wakeEpisodes} wake-ups.';
+        }
+        if (session.asleepMinutes < profile.sleepGoalMinutes - 45) {
+          return '${hours}h ${minutes}m asleep — short of your '
+              '${profile.sleepGoalMinutes ~/ 60}h goal.';
+        }
+        return '${hours}h ${minutes}m asleep.';
+      },
+    );
+  }
+
+  ScoreContributor _sleepDuration(SleepSession session, UserProfile profile) {
+    const weight = 30.0;
+    final ratio = _ratio(session.asleepMinutes, profile.sleepGoalMinutes);
+    final hours = session.asleepMinutes ~/ 60;
+    final minutes = session.asleepMinutes % 60;
+    return ScoreContributor(
+      label: 'Total sleep',
+      earned: weight * ratio,
+      weight: weight,
+      detail: '${hours}h ${minutes}m of a '
+          '${profile.sleepGoalMinutes ~/ 60}h goal',
+      value: session.asleepMinutes.toDouble(),
+      baseline: profile.sleepGoalMinutes.toDouble(),
+    );
+  }
+
+  ScoreContributor _sleepEfficiency(SleepSession session) {
+    const weight = 15.0;
+    final ratio = _ratio(session.efficiency, _idealEfficiency);
+    return ScoreContributor(
+      label: 'Efficiency',
+      earned: weight * ratio,
+      weight: weight,
+      detail: '${(session.efficiency * 100).round()}% of time in bed asleep',
+      value: session.efficiency * 100,
+      baseline: _idealEfficiency * 100,
+    );
+  }
+
+  ScoreContributor _stageShare(
+    SleepSession session,
+    SleepStage stage,
+    MetricBaseline? baseline,
+    double fallbackTarget,
+    double weight,
+  ) {
+    final share = session.stageShare(stage) * 100;
+    // Prefer the personal baseline; fall back to a population target only
+    // while there isn't one.
+    final ratio = baseline != null && baseline.isUsable
+        ? _rampUp(baseline.zScore(share))
+        : _ratio(share, fallbackTarget);
+    return ScoreContributor(
+      label: '${stage.label} sleep',
+      earned: weight * ratio,
+      weight: weight,
+      detail: '${share.round()}% of the night '
+          '(${session.minutesIn(stage)} min)',
+      value: share,
+      baseline: baseline != null && baseline.isUsable
+          ? baseline.mean
+          : fallbackTarget,
+    );
+  }
+
+  ScoreContributor _sleepLatency(SleepSession session) {
+    const weight = 10.0;
+    final latency = session.latencyMinutes.toDouble();
+    // Anything up to 20 minutes is ideal; an hour scores zero.
+    final ratio =
+        (1 - ((latency - _idealLatencyMinutes) / 40)).clamp(0.0, 1.0);
+    return ScoreContributor(
+      label: 'Falling asleep',
+      earned: weight * ratio,
+      weight: weight,
+      detail: '${session.latencyMinutes} min to fall asleep',
+      value: latency,
+      baseline: _idealLatencyMinutes,
+    );
+  }
+
+  ScoreContributor _sleepRestfulness(SleepSession session) {
+    const weight = 11.0;
+    final episodes = session.wakeEpisodes;
+    final ratio = (1 - (episodes / 6)).clamp(0.0, 1.0);
+    return ScoreContributor(
+      label: 'Restfulness',
+      earned: weight * ratio,
+      weight: weight,
+      detail: episodes == 0
+          ? 'Slept through the night'
+          : '$episodes wake-up${episodes == 1 ? '' : 's'}, '
+              '${session.awakeMinutes} min awake',
+      value: episodes.toDouble(),
+      baseline: 0,
+    );
+  }
+
+  ScoreContributor? _sleepTiming(DailyMetrics today, MetricBaseline? baseline) {
+    const weight = 10.0;
+    final bedtime = today.metric(BaselineMetric.bedtimeMinutes);
+    if (bedtime == null || baseline == null || !baseline.isUsable) return null;
+
+    final driftMinutes = (bedtime - baseline.mean).abs();
+    // Half an hour of drift is unremarkable; two hours is not.
+    final ratio = (1 - ((driftMinutes - 30) / 90)).clamp(0.0, 1.0);
+    return ScoreContributor(
+      label: 'Timing',
+      earned: weight * ratio,
+      weight: weight,
+      detail: driftMinutes < 30
+          ? 'Went to bed at your usual time'
+          : '${driftMinutes.round()} min from your usual bedtime',
+      value: bedtime,
+      baseline: baseline.mean,
+    );
+  }
+
+  // -------------------------------------------------------------- readiness
+
+  DailyScore readinessScore({
+    required DailyMetrics today,
+    required DailyMetrics? yesterday,
+    required List<DailyMetrics> recent,
+    required Map<String, MetricBaseline> baselines,
+    required UserProfile profile,
+    required DailyScore sleep,
+    required int nightsRecorded,
+  }) {
+    if (nightsRecorded < requiredNights) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.readiness,
+        date: today.date,
+        availability: ScoreAvailability.buildingBaseline,
+        nightsRecorded: nightsRecorded,
+        nightsRequired: requiredNights,
+        summary: 'Building your baseline — '
+            '$nightsRecorded of $requiredNights nights.',
+      );
+    }
+
+    final contributors = <ScoreContributor>[];
+
+    final restingHeartRate = today.restingHeartRate;
+    final rhrBaseline = baselines[BaselineMetric.restingHeartRate];
+    if (restingHeartRate != null &&
+        rhrBaseline != null &&
+        rhrBaseline.isUsable) {
+      final z = rhrBaseline.zScore(restingHeartRate);
+      contributors.add(
+        ScoreContributor(
+          label: 'Resting heart rate',
+          earned: 20 * _rampDown(z),
+          weight: 20,
+          detail: '${restingHeartRate.round()} bpm, '
+              '${_signed(restingHeartRate - rhrBaseline.mean, decimals: 0)} '
+              'vs your ${rhrBaseline.mean.round()} bpm baseline',
+          value: restingHeartRate,
+          baseline: rhrBaseline.mean,
+        ),
+      );
+    }
+
+    final hrv = today.averageHrv;
+    final hrvBaseline = baselines[BaselineMetric.hrv];
+    if (hrv != null && hrvBaseline != null && hrvBaseline.isUsable) {
+      final z = hrvBaseline.zScore(hrv);
+      contributors.add(
+        ScoreContributor(
+          label: 'HRV balance',
+          earned: 20 * _rampUp(z),
+          weight: 20,
+          detail: '${hrv.round()} ms, '
+              '${_signed(hrv - hrvBaseline.mean, decimals: 0, unit: ' ms')} '
+              'vs baseline',
+          value: hrv,
+          baseline: hrvBaseline.mean,
+        ),
+      );
+    }
+
+    final temperature = today.skinTemperature;
+    final tempBaseline = baselines[BaselineMetric.skinTemperature];
+    if (temperature != null &&
+        tempBaseline != null &&
+        tempBaseline.isUsable) {
+      final z = tempBaseline.zScore(temperature);
+      final delta = temperature - tempBaseline.mean;
+      contributors.add(
+        ScoreContributor(
+          label: 'Body temperature',
+          earned: 15 * _deviation(z),
+          weight: 15,
+          // Absolute finger temperature means nothing; the deviation does.
+          detail: '${_signed(delta, unit: ' °C')} from your baseline',
+          value: temperature,
+          baseline: tempBaseline.mean,
+        ),
+      );
+    }
+
+    if (sleep.isReady) {
+      contributors.add(
+        ScoreContributor(
+          label: 'Last night',
+          earned: 15 * _ratio(sleep.value, 85),
+          weight: 15,
+          detail: 'Sleep score ${sleep.value}',
+          value: sleep.value.toDouble(),
+          baseline: 85,
+        ),
+      );
+    }
+
+    final sleepBalance = _sleepBalance(recent, profile);
+    if (sleepBalance != null) contributors.add(sleepBalance);
+
+    final strain = _previousDayStrain(yesterday, baselines);
+    if (strain != null) contributors.add(strain);
+
+    final recovery = _recoveryIndex(today);
+    if (recovery != null) contributors.add(recovery);
+
+    return _assemble(
+      kind: ScoreKind.readiness,
+      date: today.date,
+      contributors: contributors,
+      nightsRecorded: nightsRecorded,
+      summarise: (value) => _readinessSummary(value, contributors),
+    );
+  }
+
+  String _readinessSummary(int value, List<ScoreContributor> contributors) {
+    // Lead with the weakest real signal rather than a generic sentiment.
+    final sorted = [...contributors]..sort((a, b) => a.ratio.compareTo(b.ratio));
+    final weakest = sorted.firstOrNull;
+
+    if (value >= 85) {
+      return 'Everything is near or above your baseline. Good day to push.';
+    }
+    if (weakest != null && weakest.ratio < 0.55) {
+      return switch (weakest.label) {
+        'HRV balance' =>
+          '${weakest.detail}. Your nervous system is still recovering.',
+        'Resting heart rate' =>
+          '${weakest.detail}. Consider an easy day.',
+        'Body temperature' =>
+          '${weakest.detail} — often the first sign of illness or a hard day.',
+        'Last night' => 'Short on recovery sleep. Keep today light.',
+        _ => '${weakest.label} is below your baseline: ${weakest.detail}.',
+      };
+    }
+    return 'Close to your baseline across the board.';
+  }
+
+  ScoreContributor? _sleepBalance(
+    List<DailyMetrics> recent,
+    UserProfile profile,
+  ) {
+    final nights = recent
+        .where((day) => day.hasSleep)
+        .take(7)
+        .map((day) => day.sleep!.asleepMinutes)
+        .toList();
+    if (nights.isEmpty) return null;
+
+    final average = nights.reduce((a, b) => a + b) / nights.length;
+    return ScoreContributor(
+      label: 'Sleep balance',
+      earned: 10 * _ratio(average, profile.sleepGoalMinutes),
+      weight: 10,
+      detail: '${(average / 60).toStringAsFixed(1)}h average over '
+          '${nights.length} night${nights.length == 1 ? '' : 's'}',
+      value: average,
+      baseline: profile.sleepGoalMinutes.toDouble(),
+    );
+  }
+
+  /// Both a very hard day and a completely sedentary one leave you less ready,
+  /// so this scores the distance from your normal load in either direction.
+  ScoreContributor? _previousDayStrain(
+    DailyMetrics? yesterday,
+    Map<String, MetricBaseline> baselines,
+  ) {
+    if (yesterday == null) return null;
+    final baseline = baselines[BaselineMetric.activeMinutes];
+    if (baseline == null || !baseline.isUsable) return null;
+
+    final z = baseline.zScore(yesterday.activeMinutes.toDouble());
+    return ScoreContributor(
+      label: 'Yesterday',
+      earned: 10 * _deviation(z),
+      weight: 10,
+      detail: '${yesterday.activeMinutes} active minutes vs your usual '
+          '${baseline.mean.round()}',
+      value: yesterday.activeMinutes.toDouble(),
+      baseline: baseline.mean,
+    );
+  }
+
+  /// How early in the night the heart rate settled to its floor. Bottoming out
+  /// in the first half of the night is the signature of good recovery.
+  ScoreContributor? _recoveryIndex(DailyMetrics today) {
+    final session = today.sleep;
+    if (session == null) return null;
+
+    final nightSamples = today.heartRateSamples
+        .where(
+          (sample) =>
+              !sample.timestamp.isBefore(session.start) &&
+              sample.timestamp.isBefore(session.end),
+        )
+        .toList();
+    if (nightSamples.length < 6) return null;
+
+    var lowest = nightSamples.first;
+    for (final sample in nightSamples) {
+      if (sample.bpm < lowest.bpm) lowest = sample;
+    }
+
+    final totalMinutes = session.timeInBed.inMinutes;
+    if (totalMinutes <= 0) return null;
+    final elapsed = lowest.timestamp.difference(session.start).inMinutes;
+    final fraction = (elapsed / totalMinutes).clamp(0.0, 1.0);
+    // Reaching the floor at the halfway point or earlier scores full marks.
+    final ratio = (1 - ((fraction - 0.5) / 0.5)).clamp(0.0, 1.0);
+
+    return ScoreContributor(
+      label: 'Recovery index',
+      earned: 10 * ratio,
+      weight: 10,
+      detail: 'Heart rate bottomed out ${(fraction * 100).round()}% '
+          'through the night at ${lowest.bpm} bpm',
+      value: fraction * 100,
+      baseline: 50,
+    );
+  }
+
+  // --------------------------------------------------------------- activity
+
+  DailyScore activityScore({
+    required DailyMetrics today,
+    required List<DailyMetrics> recent,
+    required UserProfile profile,
+  }) {
+    // An activity score needs activity, not merely *some* data. `hasAnyData`
+    // is also true when the only thing recorded is a manual heart-rate
+    // reading, and scoring on that let the "Staying active" contributor claim
+    // a full fifteen points for a day with no movement log at all — because
+    // no logged buckets means no idle hours found, and an absence was being
+    // read as evidence of moving. The activity log is the only record of
+    // movement there is, so it is the thing to require.
+    if (today.activityIntervals.isEmpty) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.activity,
+        date: today.date,
+        availability: ScoreAvailability.noData,
+        summary: 'No activity recorded yet today.',
+      );
+    }
+
+    final week = recent.take(7).toList();
+    final weeklyActiveMinutes =
+        week.fold<int>(0, (sum, day) => sum + day.activeMinutes);
+    final trainingDays =
+        week.where((day) => day.activeMinutes >= 20).length.toDouble();
+
+    final contributors = <ScoreContributor>[
+      ScoreContributor(
+        label: 'Active calories',
+        earned: 30 * _ratio(today.calories, profile.calorieGoal),
+        weight: 30,
+        detail: '${today.calories} of ${profile.calorieGoal} kcal '
+            'from movement',
+        value: today.calories.toDouble(),
+        baseline: profile.calorieGoal.toDouble(),
+      ),
+      ScoreContributor(
+        label: 'Steps',
+        earned: 20 * _ratio(today.steps, profile.stepGoal),
+        weight: 20,
+        detail: '${today.steps} of ${profile.stepGoal} steps',
+        value: today.steps.toDouble(),
+        baseline: profile.stepGoal.toDouble(),
+      ),
+      ScoreContributor(
+        label: 'Training volume',
+        earned: 20 * _ratio(weeklyActiveMinutes, _weeklyActiveMinutesTarget),
+        weight: 20,
+        detail: '$weeklyActiveMinutes active minutes this week',
+        value: weeklyActiveMinutes.toDouble(),
+        baseline: _weeklyActiveMinutesTarget,
+      ),
+      ScoreContributor(
+        label: 'Training frequency',
+        earned: 15 * _ratio(trainingDays, _weeklyTrainingDaysTarget),
+        weight: 15,
+        detail: '${trainingDays.round()} active days in the last '
+            '${week.length}',
+        value: trainingDays,
+        baseline: _weeklyTrainingDaysTarget,
+      ),
+      ScoreContributor(
+        label: 'Staying active',
+        earned: 15 * (1 - (today.inactiveHours / 6)).clamp(0.0, 1.0),
+        weight: 15,
+        detail: today.inactiveHours == 0
+            ? 'No long idle stretches'
+            : '${today.inactiveHours}h with almost no movement',
+        value: today.inactiveHours.toDouble(),
+        baseline: 0,
+      ),
+    ];
+
+    return _assemble(
+      kind: ScoreKind.activity,
+      date: today.date,
+      contributors: contributors,
+      summarise: (value) {
+        final remaining = profile.stepGoal - today.steps;
+        if (remaining > 0 && remaining < profile.stepGoal) {
+          return '$remaining steps to your goal.';
+        }
+        if (today.steps >= profile.stepGoal) {
+          return 'Goal met — ${today.steps} steps and '
+              '${today.calories} kcal.';
+        }
+        return '${today.steps} steps so far.';
+      },
+    );
+  }
+}

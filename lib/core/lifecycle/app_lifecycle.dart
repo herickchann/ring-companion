@@ -1,0 +1,45 @@
+import 'dart:async';
+
+import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Reconnects and syncs when the app returns to the foreground.
+class AppLifecycleCoordinator extends ConsumerStatefulWidget {
+  const AppLifecycleCoordinator({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<AppLifecycleCoordinator> createState() =>
+      _AppLifecycleCoordinatorState();
+}
+
+class _AppLifecycleCoordinatorState extends ConsumerState<AppLifecycleCoordinator>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final repository = ref.read(ringRepositoryProvider);
+    if (state == AppLifecycleState.resumed) {
+      unawaited(repository.onAppResumed());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(repository.onAppPaused());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

@@ -1,0 +1,15 @@
+<svg width="680" height="680" viewBox="0 0 680 680" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#5EEAD4"/>
+<stop offset="100%" stop-color="#2563EB"/>
+</linearGradient>
+</defs>
+
+<g transform="translate(340,340) scale(0.62) translate(-340,-340)">
+<path d="M340,190 A150,150 0 1,1 339.9,190 Z M340,255 A85,85 0 1,0 340.1,255 Z" fill-rule="evenodd" fill="url(#ringGrad)"/>
+
+<path d="M110 340 L250 340 L280 260 L320 430 L360 300 L385 340 L570 340"
+fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+</g>
+</svg>

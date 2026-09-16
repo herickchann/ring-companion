@@ -1,0 +1,522 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:colmi_portal/data/colmi/colmi_constants.dart';
+import 'package:colmi_portal/data/colmi/colmi_frames.dart';
+import 'package:colmi_portal/data/colmi/debug_trace.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+enum RingConnectionState {
+  disconnected,
+  scanning,
+  connecting,
+  connected,
+  reconnecting,
+}
+
+class DiscoveredRing {
+  const DiscoveredRing({
+    required this.device,
+    required this.name,
+    required this.rssi,
+    this.matchedByName = false,
+    this.matchedByService = false,
+    this.alreadyConnected = false,
+  });
+
+  final BluetoothDevice device;
+  final String name;
+  final int rssi;
+
+  /// The advertised name looked like a Colmi ring.
+  final bool matchedByName;
+
+  /// The advertisement carried the ring's command service UUID, which is a
+  /// stronger signal than the name and survives a blank local name.
+  final bool matchedByService;
+
+  /// The operating system already holds a connection to this peripheral, so
+  /// it never appears in a normal scan.
+  final bool alreadyConnected;
+
+  String get id => device.remoteId.str;
+
+  bool get isRecognised => matchedByName || matchedByService;
+
+  String get displayName => name.isNotEmpty ? name : 'Unnamed device';
+
+  factory DiscoveredRing.fromScanResult(ScanResult result) {
+    // CoreBluetooth often leaves platformName empty until a device has been
+    // connected once, so the advertised local name is the better source.
+    final advertised = result.advertisementData.advName;
+    final name = advertised.isNotEmpty
+        ? advertised
+        : result.device.platformName;
+
+    final services = result.advertisementData.serviceUuids
+        .map((uuid) => uuid.str128.toLowerCase())
+        .toSet();
+
+    return DiscoveredRing(
+      device: result.device,
+      name: name,
+      rssi: result.rssi,
+      matchedByName: isColmiRingName(name),
+      matchedByService: services.contains(ColmiUuids.serviceV1) ||
+          services.contains(ColmiUuids.serviceV2),
+    );
+  }
+}
+
+/// Talks to the ring over **both** of its GATT services.
+///
+/// The classic `6e40fff0` service carries fixed 16-byte commands. Sleep, SpO2
+/// history, skin temperature and alarms are only reachable on the second
+/// `de5bf728` service, which uses variable-length CRC-checked frames that
+/// fragment across notifications. Binding one and not the other leaves half
+/// the ring unreadable, so both are discovered on connect and their
+/// notifications are merged into a single decoded frame stream.
+class ColmiBleClient {
+  ColmiBleClient();
+
+  /// How long to wait for the platform's Bluetooth adapter to report a
+  /// settled state before giving up on it.
+  static const _adapterSettleTimeout = Duration(seconds: 5);
+
+  final _frames = StreamController<ColmiFrame>.broadcast();
+  final _connection =
+      StreamController<RingConnectionState>.broadcast();
+  final _reassembler = ColmiV2Reassembler();
+
+  /// Writes are serialised — the ring silently drops overlapping requests.
+  final Queue<_PendingWrite> _writeQueue = Queue();
+  bool _draining = false;
+
+  BluetoothDevice? _device;
+  BluetoothCharacteristic? _writeV1;
+  BluetoothCharacteristic? _writeV2;
+  StreamSubscription<List<int>>? _notifyV1Subscription;
+  StreamSubscription<List<int>>? _notifyV2Subscription;
+  StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
+
+  RingConnectionState _state = RingConnectionState.disconnected;
+  String? _firmwareRevision;
+  String? _hardwareRevision;
+
+  Stream<ColmiFrame> get frames => _frames.stream;
+  Stream<RingConnectionState> get connectionState => _connection.stream;
+
+  RingConnectionState get state => _state;
+  BluetoothDevice? get device => _device;
+  String? get firmwareRevision => _firmwareRevision;
+  String? get hardwareRevision => _hardwareRevision;
+
+  bool get isConnected => _device?.isConnected ?? false;
+
+  /// True once the big-data service is bound. Sleep, SpO2 history and
+  /// temperature are unavailable when this is false, and the UI says so
+  /// rather than showing empty charts.
+  bool get supportsBigData => _writeV2 != null;
+
+  void _emitState(RingConnectionState next) {
+    _state = next;
+    if (!_connection.isClosed) _connection.add(next);
+  }
+
+  Future<void> ensureBluetoothReady() async {
+    final supported = await FlutterBluePlus.isSupported;
+    debugPrint('BLE adapter check: isSupported=$supported');
+    if (supported == false) {
+      throw const RingException('Bluetooth is not supported on this device.');
+    }
+    // The adapter reports `unknown` until the platform stack has finished
+    // starting, and `turningOn` while it does. On macOS that settles a moment
+    // after launch, so taking the first value misreads a healthy adapter as
+    // off. Wait for a settled state instead, and treat a silent adapter as
+    // unavailable rather than hanging the connect.
+    final adapter = await FlutterBluePlus.adapterState
+        .firstWhere(
+          (state) =>
+              state != BluetoothAdapterState.unknown &&
+              state != BluetoothAdapterState.turningOn,
+        )
+        .timeout(
+          _adapterSettleTimeout,
+          onTimeout: () => BluetoothAdapterState.unknown,
+        );
+    debugPrint('BLE adapter check: state=${adapter.name}');
+    if (adapter != BluetoothAdapterState.on) {
+      throw const RingException('Turn on Bluetooth to reach your ring.');
+    }
+  }
+
+  /// Scans for nearby devices, emitting the growing result set as it goes.
+  ///
+  /// Everything in range is reported, not just recognised rings. Apple
+  /// platforms frequently withhold a peripheral's name until it has been
+  /// connected once, so a filter that trusts the name alone can make the
+  /// user's own ring invisible. Callers decide what to surface; the ring's
+  /// service UUID and name are both offered as evidence.
+  Stream<List<DiscoveredRing>> scan({
+    Duration timeout = const Duration(seconds: 15),
+  }) async* {
+    await ensureBluetoothReady();
+    _emitState(RingConnectionState.scanning);
+
+    final found = <String, DiscoveredRing>{};
+    final controller = StreamController<List<DiscoveredRing>>();
+    Timer? deadline;
+
+    final subscription = FlutterBluePlus.onScanResults.listen((results) {
+      var changed = false;
+      for (final result in results) {
+        final ring = DiscoveredRing.fromScanResult(result);
+        final previous = found[ring.id];
+        // Keep updating: RSSI moves, and a name often arrives late.
+        if (previous == null ||
+            previous.rssi != ring.rssi ||
+            (previous.name.isEmpty && ring.name.isNotEmpty)) {
+          // Only recognised devices are worth logging individually; a busy
+          // room turns a full dump into noise. The scan summary reports the
+          // total either way.
+          if (previous == null && ring.isRecognised) {
+            debugPrint(
+              'BLE ring found: id=${ring.id} name="${ring.name}" '
+              'rssi=${ring.rssi} '
+              'byName=${ring.matchedByName} '
+              'byService=${ring.matchedByService}',
+            );
+          }
+          found[ring.id] = ring;
+          changed = true;
+        }
+      }
+      if (changed && !controller.isClosed) {
+        controller.add(_sorted(found));
+      }
+    });
+
+    // Apple platforms exclude peripherals the system is already connected to
+    // from scan results, and a connected peripheral stops advertising — so a
+    // ring paired elsewhere on this Mac is invisible to a plain scan. Ask
+    // CoreBluetooth for them by service UUID instead.
+    try {
+      final system = await FlutterBluePlus.systemDevices([
+        Guid(ColmiUuids.serviceV1),
+        Guid(ColmiUuids.serviceV2),
+      ]);
+      for (final device in system) {
+        debugPrint(
+          'BLE system device: id=${device.remoteId.str} '
+          'name="${device.platformName}" (already connected)',
+        );
+        found[device.remoteId.str] = DiscoveredRing(
+          device: device,
+          name: device.platformName,
+          rssi: 0,
+          matchedByName: isColmiRingName(device.platformName),
+          matchedByService: true,
+          alreadyConnected: true,
+        );
+      }
+      if (found.isNotEmpty && !controller.isClosed) {
+        controller.add(_sorted(found));
+      }
+    } on Exception catch (error) {
+      debugPrint('systemDevices lookup failed: $error');
+    }
+
+    // Do not await the scan's completion — results should reach the UI as
+    // they arrive, not in one batch when the window closes.
+    unawaited(
+      FlutterBluePlus.startScan(timeout: timeout).catchError((Object error) {
+        debugPrint('startScan failed: $error');
+        if (!controller.isClosed) controller.addError(error);
+      }),
+    );
+
+    deadline = Timer(timeout, () {
+      if (!controller.isClosed) controller.close();
+    });
+
+    try {
+      yield* controller.stream;
+    } finally {
+      deadline.cancel();
+      await subscription.cancel();
+      await controller.close();
+      try {
+        await FlutterBluePlus.stopScan();
+      } on Exception catch (error) {
+        debugPrint('stopScan failed: $error');
+      }
+      debugPrint('BLE scan finished: ${found.length} device(s) seen, '
+          '${found.values.where((r) => r.isRecognised).length} recognised');
+      if (_state == RingConnectionState.scanning) {
+        _emitState(
+          isConnected
+              ? RingConnectionState.connected
+              : RingConnectionState.disconnected,
+        );
+      }
+    }
+  }
+
+  /// Recognised rings first, then by signal strength.
+  List<DiscoveredRing> _sorted(Map<String, DiscoveredRing> found) {
+    return found.values.toList()
+      ..sort((a, b) {
+        if (a.isRecognised != b.isRecognised) {
+          return a.isRecognised ? -1 : 1;
+        }
+        return b.rssi.compareTo(a.rssi);
+      });
+  }
+
+  Future<void> connect(BluetoothDevice device) async {
+    _emitState(RingConnectionState.connecting);
+    _device = device;
+    _reassembler.reset();
+
+    await _connectionSubscription?.cancel();
+    _connectionSubscription = device.connectionState.listen((state) {
+      if (state == BluetoothConnectionState.disconnected) {
+        _releaseCharacteristics();
+        _emitState(RingConnectionState.disconnected);
+      }
+    });
+
+    await device.connect(
+      autoConnect: false,
+      timeout: const Duration(seconds: 20),
+    );
+
+    // A larger MTU keeps big-data frames from fragmenting excessively.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await device.requestMtu(247);
+      } on Exception catch (error) {
+        debugPrint('MTU negotiation declined: $error');
+      }
+    }
+
+    final services = await device.discoverServices();
+    await _bindV1(services);
+    await _bindV2(services);
+    await _readDeviceInfo(services);
+
+    if (_writeV1 == null) {
+      throw const RingException(
+        'This device does not expose the ring command service.',
+      );
+    }
+
+    _emitState(RingConnectionState.connected);
+  }
+
+  BluetoothService? _findService(List<BluetoothService> services, String uuid) {
+    for (final service in services) {
+      if (service.uuid.str128.toLowerCase() == uuid) return service;
+    }
+    return null;
+  }
+
+  BluetoothCharacteristic? _findCharacteristic(
+    BluetoothService service,
+    String uuid,
+  ) {
+    for (final characteristic in service.characteristics) {
+      if (characteristic.uuid.str128.toLowerCase() == uuid) {
+        return characteristic;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _bindV1(List<BluetoothService> services) async {
+    final service = _findService(services, ColmiUuids.serviceV1);
+    if (service == null) return;
+
+    _writeV1 = _findCharacteristic(service, ColmiUuids.writeV1);
+    _describeWrite('V1', _writeV1);
+    final notify = _findCharacteristic(service, ColmiUuids.notifyV1);
+    if (notify == null) return;
+
+    await notify.setNotifyValue(true);
+    await _notifyV1Subscription?.cancel();
+    _notifyV1Subscription = notify.onValueReceived.listen(_handleV1Value);
+  }
+
+  /// Binds the big-data service. Its absence is not fatal — older firmware
+  /// exposes only V1 — but it does mean no sleep data, which the caller
+  /// surfaces through [supportsBigData].
+  Future<void> _bindV2(List<BluetoothService> services) async {
+    final service = _findService(services, ColmiUuids.serviceV2);
+    if (service == null) {
+      debugPrint('Ring has no big-data service; sleep will be unavailable.');
+      return;
+    }
+
+    _writeV2 = _findCharacteristic(service, ColmiUuids.writeV2);
+    _describeWrite('V2', _writeV2);
+    final notify = _findCharacteristic(service, ColmiUuids.notifyV2);
+    if (notify == null) return;
+
+    await notify.setNotifyValue(true);
+    await _notifyV2Subscription?.cancel();
+    _notifyV2Subscription = notify.onValueReceived.listen(_handleV2Value);
+  }
+
+  /// Reports what a write characteristic actually supports.
+  ///
+  /// Worth a line in the log because the failure it predicts is invisible:
+  /// a ring whose characteristic advertises neither write mode stays happily
+  /// connected while every command is discarded, which looks like "sync does
+  /// nothing" rather than like an error.
+  void _describeWrite(String label, BluetoothCharacteristic? characteristic) {
+    if (characteristic == null) {
+      debugPrint('BLE $label write characteristic missing.');
+      return;
+    }
+    final props = characteristic.properties;
+    debugPrint(
+      'BLE $label write bound: withoutResponse=${props.writeWithoutResponse} '
+      'withResponse=${props.write}',
+    );
+  }
+
+  Future<void> _readDeviceInfo(List<BluetoothService> services) async {
+    final service = _findService(services, ColmiUuids.deviceInfoService);
+    if (service == null) return;
+    try {
+      final firmware =
+          _findCharacteristic(service, ColmiUuids.firmwareRevision);
+      if (firmware != null) {
+        _firmwareRevision = String.fromCharCodes(await firmware.read()).trim();
+      }
+      final hardware =
+          _findCharacteristic(service, ColmiUuids.hardwareRevision);
+      if (hardware != null) {
+        _hardwareRevision = String.fromCharCodes(await hardware.read()).trim();
+      }
+    } on Exception catch (error) {
+      debugPrint('Device info unavailable: $error');
+    }
+  }
+
+  void _handleV1Value(List<int> value) {
+    final frame = ColmiV1Codec.decode(Uint8List.fromList(value));
+    if (frame != null && !_frames.isClosed) _frames.add(frame);
+  }
+
+  void _handleV2Value(List<int> value) {
+    if (_frames.isClosed) return;
+    for (final frame in _reassembler.add(value)) {
+      _frames.add(frame);
+    }
+  }
+
+  /// Queues a fixed-length command on the V1 service.
+  Future<void> sendV1(Uint8List packet) =>
+      _enqueue(packet, ColmiTransport.v1);
+
+  /// Queues a big-data frame on the V2 service.
+  Future<void> sendV2(Uint8List frame) =>
+      _enqueue(frame, ColmiTransport.v2);
+
+  Future<void> _enqueue(Uint8List data, ColmiTransport transport) {
+    DebugTrace.log('TX ${transport.name} ${DebugTrace.hex(data)}');
+    final pending = _PendingWrite(data, transport);
+    _writeQueue.add(pending);
+    unawaited(_drain());
+    return pending.completer.future;
+  }
+
+  Future<void> _drain() async {
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (_writeQueue.isNotEmpty) {
+        final pending = _writeQueue.removeFirst();
+        try {
+          await _write(pending.data, pending.transport);
+          pending.completer.complete();
+        } on Exception catch (error, stackTrace) {
+          pending.completer.completeError(error, stackTrace);
+        }
+        // The ring needs a beat between writes or it drops the second one.
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> _write(Uint8List data, ColmiTransport transport) async {
+    final characteristic =
+        transport == ColmiTransport.v1 ? _writeV1 : _writeV2;
+    if (characteristic == null || !isConnected) {
+      throw RingException(
+        transport == ColmiTransport.v2
+            ? 'This ring does not support sleep and temperature history.'
+            : 'The ring is not connected.',
+      );
+    }
+    // Firmware revisions disagree about which write type the characteristic
+    // advertises. Asking for one the ring does not support fails silently on
+    // Apple platforms and errors on Android — either way the ring stays
+    // connected while every command falls on the floor, which reads as "sync
+    // does nothing" rather than as a failure. Take the mode from the
+    // characteristic instead of assuming it.
+    final properties = characteristic.properties;
+    final withoutResponse =
+        properties.writeWithoutResponse || !properties.write;
+    await characteristic.write(data, withoutResponse: withoutResponse);
+  }
+
+  Future<void> disconnect() async {
+    _writeQueue.clear();
+    await _notifyV1Subscription?.cancel();
+    await _notifyV2Subscription?.cancel();
+    await _connectionSubscription?.cancel();
+    _notifyV1Subscription = null;
+    _notifyV2Subscription = null;
+    _connectionSubscription = null;
+    if (_device != null && _device!.isConnected) {
+      await _device!.disconnect();
+    }
+    _releaseCharacteristics();
+    _emitState(RingConnectionState.disconnected);
+  }
+
+  void _releaseCharacteristics() {
+    _writeV1 = null;
+    _writeV2 = null;
+    _reassembler.reset();
+  }
+
+  Future<void> dispose() async {
+    await disconnect();
+    await _frames.close();
+    await _connection.close();
+  }
+}
+
+class _PendingWrite {
+  _PendingWrite(this.data, this.transport);
+
+  final Uint8List data;
+  final ColmiTransport transport;
+  final Completer<void> completer = Completer<void>();
+}
+
+/// A failure worth showing the user verbatim.
+class RingException implements Exception {
+  const RingException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}

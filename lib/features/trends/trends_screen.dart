@@ -1,0 +1,506 @@
+import 'package:colmi_portal/core/feedback/haptics.dart';
+import 'package:colmi_portal/core/format/formatters.dart';
+import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:colmi_portal/core/widgets/app_screen.dart';
+import 'package:colmi_portal/core/widgets/section.dart';
+import 'package:colmi_portal/core/widgets/sparkline.dart';
+import 'package:colmi_portal/data/local/app_database.dart';
+import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:colmi_portal/domain/models/day_tag.dart';
+import 'package:colmi_portal/domain/services/correlation_engine.dart';
+import 'package:colmi_portal/domain/services/cycle_insights.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class TrendsScreen extends ConsumerStatefulWidget {
+  const TrendsScreen({super.key});
+
+  @override
+  ConsumerState<TrendsScreen> createState() => _TrendsScreenState();
+}
+
+class _TrendsScreenState extends ConsumerState<TrendsScreen> {
+  int _window = 30;
+
+  /// Eight metrics in one flat column gave every one of them the same
+  /// weight, which is false: resting heart rate and step count do not answer
+  /// the same question. Grouping them by what they are evidence *of* lets a
+  /// reader go to the part they came for instead of reading all eight.
+  static const _groups = <({String title, List<String> metrics})>[
+    (
+      title: 'Recovery',
+      metrics: [BaselineMetric.hrv, BaselineMetric.restingHeartRate],
+    ),
+    (
+      title: 'Sleep',
+      metrics: [
+        BaselineMetric.sleepDuration,
+        BaselineMetric.sleepEfficiency,
+      ],
+    ),
+    (
+      title: 'Body',
+      metrics: [
+        BaselineMetric.skinTemperature,
+        BaselineMetric.spO2,
+        BaselineMetric.stress,
+      ],
+    ),
+    (title: 'Activity', metrics: [BaselineMetric.steps]),
+  ];
+
+  /// A sparkline needs a shape to show; two points is not a trend.
+  bool _hasEnough(String metric, List<DailyMetrics> history) =>
+      history.map((day) => day.metric(metric)).whereType<double>().length >= 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final history = ref.watch(historyProvider(_window)).value ?? [];
+    final prefs = ref.watch(preferencesProvider).value;
+
+    return AppScreen(
+      title: 'Trends',
+      slivers: [
+        ScreenContent(
+          children: [
+            // The range picker rides with the content rather than pinned
+            // under the title: it belongs to the charts it changes, and a
+            // control band that never scrolls away costs a screen's worth of
+            // height on every page.
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 7, label: Text('7 days')),
+                  ButtonSegment(value: 30, label: Text('30 days')),
+                  ButtonSegment(value: 90, label: Text('90 days')),
+                ],
+                selected: {_window},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) {
+                  Haptics.tap();
+                  setState(() => _window = selection.first);
+                },
+              ),
+            ),
+            const Gap(34),
+            if (history.length < 3)
+              const EmptyState(
+                icon: Icons.show_chart,
+                title: 'Not enough history yet',
+                message: 'Trends need a few days of synced data. Wear the '
+                    'ring and sync each morning.',
+              )
+            else ...[
+              for (var g = 0; g < _groups.length; g++)
+                if (_groups[g]
+                    .metrics
+                    .any((m) => _hasEnough(m, history))) ...[
+                  SectionHeader(_groups[g].title, rule: g > 0),
+                  for (final metric in _groups[g]
+                      .metrics
+                      .where((m) => _hasEnough(m, history)))
+                    _MetricRow(
+                      metric: metric,
+                      history: history,
+                      color: _colorFor(colors, metric),
+                      first: metric ==
+                          _groups[g].metrics.firstWhere(
+                                (m) => _hasEnough(m, history),
+                              ),
+                    ),
+                  const Gap.section(),
+                ],
+              const SectionHeader(
+                'What affects what',
+                subtitle: 'Relationships found in your own record, never a '
+                    'population average.',
+              ),
+              _Correlations(history: history),
+              const Gap.section(),
+              const SectionHeader(
+                'Tag impact',
+                subtitle: 'Days you marked, measured against the days you '
+                    'did not.',
+              ),
+              _TagImpact(history: history),
+              if (prefs?.cycleInsights ?? false) ...[
+                const Gap.section(),
+                const SectionHeader('Cycle insights'),
+                const _CycleCard(),
+              ],
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Color _colorFor(AppColors colors, String metric) => switch (metric) {
+        BaselineMetric.restingHeartRate => colors.alert,
+        BaselineMetric.hrv => colors.readiness,
+        BaselineMetric.skinTemperature => colors.awake,
+        BaselineMetric.sleepDuration ||
+        BaselineMetric.sleepEfficiency =>
+          colors.sleep,
+        BaselineMetric.steps => colors.activity,
+        _ => colors.light,
+      };
+}
+
+/// One metric as a row rather than a card.
+///
+/// A card per metric spends a border and a shadow announcing that resting
+/// heart rate is a separate object from HRV, which nobody was confused about.
+/// A row spends that space on the sparkline instead.
+class _MetricRow extends StatelessWidget {
+  const _MetricRow({
+    required this.metric,
+    required this.history,
+    required this.color,
+    required this.first,
+  });
+
+  final String metric;
+  final List<DailyMetrics> history;
+  final Color color;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // History arrives newest first; charts read oldest to newest.
+    final ordered = history.reversed.toList();
+    final values = ordered.map((day) => day.metric(metric)).toList();
+    final present = values.whereType<double>().toList();
+    if (present.length < 3) return const SizedBox.shrink();
+
+    final average = present.reduce((a, b) => a + b) / present.length;
+    final latest = present.last;
+    final delta = latest - average;
+
+    return Column(
+      children: [
+        if (!first) const Rule(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      BaselineMetric.labelOf(metric),
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _format(metric, latest),
+                    style: AppTheme.numeral(theme.textTheme.titleMedium),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                // Against your own average, which is the only baseline that
+                // means anything here.
+                '${Format.trend(delta)} ${_format(metric, delta.abs())} '
+                'vs ${present.length}-day average',
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+              ),
+              const SizedBox(height: 12),
+              Sparkline(values: values, color: color, baseline: average),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _format(String metric, double value) {
+    return switch (metric) {
+      BaselineMetric.sleepDuration => Format.duration(value.round()),
+      BaselineMetric.sleepEfficiency => '${value.round()}%',
+      BaselineMetric.spO2 => '${value.round()}%',
+      BaselineMetric.skinTemperature => '${value.toStringAsFixed(2)} °C',
+      BaselineMetric.hrv => '${value.round()} ms',
+      BaselineMetric.restingHeartRate => '${value.round()} bpm',
+      BaselineMetric.steps => Format.count(value.round()),
+      _ => value.toStringAsFixed(0),
+    };
+  }
+}
+
+/// The relationships worth surfacing, each asked with the right time lag.
+class _Correlations extends ConsumerWidget {
+  const _Correlations({required this.history});
+
+  final List<DailyMetrics> history;
+
+  static const _questions = [
+    (
+      x: BaselineMetric.bedtimeMinutes,
+      y: BaselineMetric.hrv,
+      lag: 1,
+      phrasing: 'A later bedtime tends to leave your next-day HRV',
+    ),
+    (
+      x: BaselineMetric.activeMinutes,
+      y: BaselineMetric.restingHeartRate,
+      lag: 1,
+      phrasing: 'More activity tends to leave your next-day resting heart '
+          'rate',
+    ),
+    (
+      x: BaselineMetric.sleepDuration,
+      y: BaselineMetric.steps,
+      lag: 0,
+      phrasing: 'More sleep tends to leave your same-day step count',
+    ),
+    (
+      x: BaselineMetric.stress,
+      y: BaselineMetric.sleepEfficiency,
+      lag: 0,
+      phrasing: 'Higher daytime stress tends to leave your sleep efficiency',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final engine = ref.watch(correlationEngineProvider);
+
+    final results = _questions
+        .map(
+          (question) => (
+            pair: engine.correlate(
+              history,
+              question.x,
+              question.y,
+              lagDays: question.lag,
+            ),
+            phrasing: question.phrasing,
+          ),
+        )
+        .where((result) => result.pair.isMeaningful)
+        .toList();
+
+    if (results.isEmpty) {
+      return const EmptyState(
+        icon: Icons.insights_outlined,
+        title: 'No clear patterns yet',
+        message: 'Relationships between your metrics need a few weeks of '
+            'data before they mean anything.',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < results.length; i++) ...[
+          if (i > 0) const Rule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 15),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: '${results[i].phrasing} '),
+                  TextSpan(
+                    text: results[i].pair.direction,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: '. A ${results[i].pair.strength} relationship '
+                        'across ${results[i].pair.sampleCount} days.',
+                  ),
+                ],
+              ),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TagImpact extends ConsumerWidget {
+  const _TagImpact({required this.history});
+
+  final List<DailyMetrics> history;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final engine = ref.watch(correlationEngineProvider);
+    final database = ref.watch(appDatabaseProvider);
+    // Recomputed whenever a tag is written, so a day marked on the Today
+    // screen shows up here without a restart.
+    ref.watch(dataVersionProvider);
+
+    return FutureBuilder<List<TagImpact>>(
+      future: _impacts(database, engine),
+      builder: (context, snapshot) {
+        final impacts = snapshot.data ?? [];
+        if (impacts.isEmpty) {
+          return const EmptyState(
+            icon: Icons.sell_outlined,
+            title: 'No tags to compare yet',
+            message: 'Mark a day on the Today screen — late caffeine, '
+                'alcohol, a hard session — and its effect shows up here '
+                'after a few repeats.',
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < impacts.length; i++) ...[
+              if (i > 0) const Rule(),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                child: Row(
+                  children: [
+                    Icon(
+                      DayTagKind.byId(impacts[i].tag)?.icon ??
+                          Icons.sell_outlined,
+                      size: 17,
+                      color: colors.inkMuted,
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            // The stored key is a slug; nobody wants to read
+                            // "hard_session" as a finding.
+                            DayTagKind.labelOf(impacts[i].tag),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${BaselineMetric.labelOf(impacts[i].metric)} '
+                            'across ${impacts[i].taggedDays} tagged days',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      Format.signed(impacts[i].delta.round()),
+                      style: AppTheme.numeral(theme.textTheme.titleMedium)
+                          ?.copyWith(
+                        color:
+                            impacts[i].delta >= 0 ? colors.deep : colors.alert,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Future<List<TagImpact>> _impacts(
+    AppDatabase database,
+    CorrelationEngine engine,
+  ) async {
+    if (history.isEmpty) return [];
+    final rows = await database.tagsBetween(
+      history.last.date,
+      DateTime.now().add(const Duration(days: 1)),
+    );
+
+    final byKind = <String, Set<DateTime>>{};
+    for (final row in rows) {
+      byKind.putIfAbsent(row.kind, () => <DateTime>{}).add(
+            DateTime(
+              row.timestamp.year,
+              row.timestamp.month,
+              row.timestamp.day,
+            ),
+          );
+    }
+
+    final results = <TagImpact>[];
+    for (final entry in byKind.entries) {
+      // Sleep efficiency is the metric most tags actually move.
+      final impact = engine.tagImpact(
+        history: history,
+        metric: BaselineMetric.sleepEfficiency,
+        tag: entry.key,
+        taggedDays: entry.value,
+      );
+      if (impact != null && impact.isMeaningful) results.add(impact);
+    }
+    return results;
+  }
+}
+
+class _CycleCard extends ConsumerWidget {
+  const _CycleCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final summary = ref.watch(cycleSummaryProvider).value;
+
+    if (summary == null || !summary.hasEnoughData) {
+      return const EmptyState(
+        icon: Icons.calendar_month_outlined,
+        title: 'Not enough temperature history',
+        message: 'This needs about three weeks of overnight temperature '
+            'readings before a pattern is visible.',
+      );
+    }
+
+    final phase = switch (summary.currentPhase) {
+      CyclePhaseGuess.luteal => 'Raised temperature phase',
+      CyclePhaseGuess.follicular => 'Baseline temperature phase',
+      CyclePhaseGuess.unknown => 'Unclear',
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(phase, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 3),
+        Text(
+          'Day ${summary.daysInPhase} of this phase.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 18),
+        Sparkline(
+          values:
+              summary.signals.map((signal) => signal.temperatureDelta).toList(),
+          color: colors.awake,
+          height: 56,
+          baseline: 0,
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'This reads the sustained temperature shift in your own record. '
+          'It is not a medical assessment and says nothing about fertility.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 11.5,
+            color: colors.inkFaint,
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,211 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:colmi_portal/data/colmi/colmi_constants.dart';
+import 'package:colmi_portal/domain/models/samples.dart';
+
+/// Parsed side effects from an unsolicited `0x73` device notification.
+class RingDeviceNotification {
+  const RingDeviceNotification({
+    this.reading,
+    this.refreshHeartRate = false,
+    this.refreshActivity = false,
+    this.refreshSpO2 = false,
+  });
+
+  final LiveReading? reading;
+  final bool refreshHeartRate;
+  final bool refreshActivity;
+  final bool refreshSpO2;
+}
+
+/// Decoders for unsolicited and live-session packets on the V1 service.
+class LivePacketParsers {
+  const LivePacketParsers();
+
+  bool _isPlausibleBpm(int bpm) =>
+      bpm >= ColmiLimits.minPlausibleBpm && bpm <= ColmiLimits.maxPlausibleBpm;
+
+  /// Battery inside a `0x73` device notification.
+  ///
+  /// A notification frame is `[0x73, subtype, ...data]`, so the level sits one
+  /// byte later than in a `0x03` reply. Reusing the `0x03` decoder here read
+  /// the subtype — `0x0C`, decimal 12 — as the charge level, and the real
+  /// level as the charging flag. Every unsolicited battery report therefore
+  /// pinned the ring at 12%.
+  LiveReading? batteryNotification(Uint8List packet) {
+    final level = packet[2] & 0xff;
+    if (level > 100) return null;
+    return LiveReading(
+      timestamp: DateTime.now(),
+      battery: level,
+      charging: packet[3] == 0x01,
+    );
+  }
+
+  /// `0x03` — battery level and charging flag, as a direct reply.
+  LiveReading? battery(Uint8List packet) {
+    final level = packet[1] & 0xff;
+    if (level > 100) return null;
+    return LiveReading(
+      timestamp: DateTime.now(),
+      battery: level,
+      charging: packet[2] == 0x01,
+    );
+  }
+
+  /// `0x69` — one-shot manual measurement. Byte 2 is an error code; anything
+  /// non-zero means the ring could not get a reading, which is common when the
+  /// ring is loose, and must not be recorded as data.
+  LiveReading? manualMeasurement(Uint8List packet) {
+    final reading = packet[1];
+    final errorCode = packet[2];
+    if (errorCode != 0) return null;
+
+    // Firmware disagrees about where the figure lives. The documented slot is
+    // byte 3, and that is what the reference client reads — but on
+    // RT09_3.10.22 byte 3 stays 0 forever and the real value arrives at byte
+    // 6, with byte 7 as a status flag. A packet captured mid-measurement:
+    //
+    //   69 01 00 00 00 00 5f 03 ...   ->  0x5f = 95 bpm
+    //           ^^ byte 3, always 0    ^^ byte 6, the reading
+    //
+    // Reading only byte 3 means `value == 0` on every packet, so the session
+    // never produces a reading and the screen sits on "Searching for pulse…"
+    // indefinitely. Try the documented slot first, then the observed one.
+    final candidates = [packet[3] & 0xff, packet[6] & 0xff];
+
+    if (reading == ColmiRealtimeReading.heartRate) {
+      for (final value in candidates) {
+        if (_isPlausibleBpm(value)) {
+          return LiveReading(timestamp: DateTime.now(), heartRate: value);
+        }
+      }
+      return null;
+    }
+    if (reading == ColmiRealtimeReading.spO2) {
+      for (final value in candidates) {
+        // Tighter than 1..100: byte 6 is a guess at this firmware's layout,
+        // and a status byte that happens to be small must not be recorded as
+        // a catastrophic oxygen reading. Nothing below 70 is credible from a
+        // consumer ring anyway.
+        if (value >= 70 && value <= 100) {
+          return LiveReading(timestamp: DateTime.now(), spO2: value);
+        }
+      }
+      return null;
+    }
+    return null;
+  }
+
+  /// `0x1E` — continuous heart-rate stream (Gadgetbridge / QRing path). BPM is
+  /// in byte 1. Bytes 1–3 are start/continue/stop echoes and must be ignored.
+  LiveReading? realtimeHeartRate(Uint8List packet) {
+    final bpm = packet[1] & 0xff;
+    if (bpm <= 3) return null;
+    if (!_isPlausibleBpm(bpm)) return null;
+    return LiveReading(timestamp: DateTime.now(), heartRate: bpm);
+  }
+
+  /// `0x73` — unsolicited device notifications (NotifyType in byte 1).
+  RingDeviceNotification? deviceNotification(Uint8List packet) {
+    final subtype = packet[1] & 0xff;
+    switch (subtype) {
+      case ColmiNotificationType.newHeartRateData:
+        final bpm = packet[2] & 0xff;
+        return RingDeviceNotification(
+          reading: _isPlausibleBpm(bpm)
+              ? LiveReading(timestamp: DateTime.now(), heartRate: bpm)
+              : null,
+          refreshHeartRate: true,
+        );
+      case ColmiNotificationType.newSpO2Data:
+        return const RingDeviceNotification(refreshSpO2: true);
+      case ColmiNotificationType.newStepsData:
+        return RingDeviceNotification(
+          reading: liveActivity(packet),
+          refreshActivity: true,
+        );
+      case ColmiNotificationType.batteryLevel:
+        return RingDeviceNotification(reading: batteryNotification(packet));
+      case ColmiNotificationType.liveActivity:
+        return RingDeviceNotification(reading: liveActivity(packet));
+      default:
+        return null;
+    }
+  }
+
+  /// `0x73` / `0x12` — running step, calorie and distance totals, as
+  /// big-endian 24-bit counters.
+  ///
+  /// The energy counter used to be divided by ten here while the history log
+  /// was not divided at all, so the same quantity had two different units
+  /// depending on which packet delivered it. Both now use
+  /// [ringEnergyUnitsPerKcal].
+  LiveReading? liveActivity(Uint8List packet) {
+    final steps = (packet[2] << 16) | (packet[3] << 8) | packet[4];
+    final calories =
+        ((packet[5] << 16) | (packet[6] << 8) | packet[7]) ~/
+            ringEnergyUnitsPerKcal;
+    final distance = (packet[8] << 16) | (packet[9] << 8) | packet[10];
+    return LiveReading(
+      timestamp: DateTime.now(),
+      steps: steps,
+      calories: calories,
+      distanceMeters: distance,
+    );
+  }
+
+  /// `0xA1` — raw accelerometer. Three 12-bit signed axes packed across six
+  /// bytes, scaled to ±4 G.
+  AccelerometerSample? accelerometer(Uint8List packet) {
+    if (packet[1] != 0x04) return null;
+
+    int axis(int low, int high) {
+      final raw = ((packet[high] & 0x0f) << 8) | packet[low];
+      // Sign-extend from 12 bits.
+      return (raw & 0x800) != 0 ? raw - 0x1000 : raw;
+    }
+
+    const scale = 1 / 1024.0;
+    return AccelerometerSample(
+      timestamp: DateTime.now(),
+      x: axis(6, 7) * scale,
+      y: axis(2, 3) * scale,
+      z: axis(4, 5) * scale,
+    );
+  }
+
+  /// `0x16` — periodic heart-rate interval. Echoes of our own writes carry
+  /// `PREF_WRITE` in byte 1 and hold no state.
+  RingSensorSettings? heartRateInterval(Uint8List packet) {
+    if (packet[1] == ColmiPrefOp.write) return null;
+    final enabled = packet[2] == 0x01;
+    return RingSensorSettings(
+      heartRateIntervalMinutes: enabled ? packet[3] : 0,
+    );
+  }
+
+  RingSensorSettings spO2Setting(Uint8List packet) =>
+      RingSensorSettings(spO2Enabled: packet[2] == 0x01);
+
+  RingSensorSettings stressSetting(Uint8List packet) =>
+      RingSensorSettings(stressEnabled: packet[2] == 0x01);
+
+  RingSensorSettings hrvSetting(Uint8List packet) =>
+      RingSensorSettings(hrvEnabled: packet[2] == 0x01);
+
+  /// Temperature preferences carry an extra selector byte, so the flag sits
+  /// one position further along than the other auto-* responses.
+  RingSensorSettings? temperatureSetting(Uint8List packet) {
+    if (packet[1] != 0x03) return null;
+    return RingSensorSettings(temperatureEnabled: packet[3] == 0x01);
+  }
+
+  /// `0x21` — goal read-back. Steps are a little-endian 24-bit value.
+  RingSensorSettings? goals(Uint8List packet) {
+    final steps = packet[2] | (packet[3] << 8) | (packet[4] << 16);
+    if (steps <= 0) return null;
+    return RingSensorSettings(stepGoal: math.min(steps, 100000));
+  }
+}
