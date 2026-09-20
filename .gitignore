@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# External projects mounted in volumes/ are their own git clones
+/volumes/colmi-ring-webapp/
