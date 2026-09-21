@@ -1,7 +1,7 @@
 name: colmi_portal
 description: Oura-class Colmi R09 smart ring companion app.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.12.2
@@ -23,6 +23,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   share_plus: ^13.3.0
   health: ^13.3.2
+  package_info_plus: ^10.2.1
 
 dev_dependencies:
   flutter_test:

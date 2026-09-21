@@ -319,6 +319,9 @@ class StageBar extends StatelessWidget {
           duration: Motion.scaled(context, Motion.scoreDraw),
           curve: Motion.drawCurve,
           builder: (context, t, _) => Row(
+            // Stretched, or the segments — boxes with no child of their own —
+            // are given no height and the bar draws nothing at all.
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final segment in segments)
                 Expanded(

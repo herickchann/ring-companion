@@ -17,11 +17,16 @@ class DayBarChart extends StatefulWidget {
     required this.intervals,
     required this.color,
     this.height = 150,
+    this.date,
   });
 
   final List<ActivityInterval> intervals;
   final Color color;
   final double height;
+
+  /// The day charted. When it is today, the hours still to come are left
+  /// unshaded — they are not idle, they have not happened yet.
+  final DateTime? date;
 
   @override
   State<DayBarChart> createState() => _DayBarChartState();
@@ -63,6 +68,11 @@ class _DayBarChartState extends State<DayBarChart>
       if (index >= 0 && index < 96) buckets[index] += interval.steps;
     }
     final peak = buckets.isEmpty ? 0 : buckets.reduce(math.max);
+    final now = DateTime.now();
+    final elapsed =
+        widget.date != null && DateUtils.isSameDay(widget.date, now)
+            ? now.hour * 4 + now.minute ~/ 15
+            : buckets.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,6 +113,7 @@ class _DayBarChartState extends State<DayBarChart>
                     size: Size(width, widget.height),
                     painter: _DayBarPainter(
                       buckets: buckets,
+                      elapsed: elapsed,
                       peak: peak,
                       grow: Motion.reduced(context) ? 1 : _grow.value,
                       color: widget.color,
@@ -131,6 +142,7 @@ class _DayBarChartState extends State<DayBarChart>
 class _DayBarPainter extends CustomPainter {
   const _DayBarPainter({
     required this.buckets,
+    required this.elapsed,
     required this.peak,
     required this.grow,
     required this.color,
@@ -140,6 +152,10 @@ class _DayBarPainter extends CustomPainter {
   });
 
   final List<int> buckets;
+
+  /// Quarters of the day that have already happened.
+  final int elapsed;
+
   final int peak;
   final double grow;
   final Color color;
@@ -164,7 +180,10 @@ class _DayBarPainter extends CustomPainter {
       final steps = buckets[i];
 
       // Shade idle waking quarters so the gaps are legible as gaps.
-      if (steps < 20 && hour >= _wakingStart && hour < _wakingEnd) {
+      if (steps < 20 &&
+          i < elapsed &&
+          hour >= _wakingStart &&
+          hour < _wakingEnd) {
         canvas.drawRect(
           Rect.fromLTWH(x, 0, barWidth, chartHeight),
           Paint()..color = idleColor.withValues(alpha: 0.28),
@@ -208,6 +227,7 @@ class _DayBarPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DayBarPainter old) =>
       old.grow != grow ||
+      old.elapsed != elapsed ||
       old.selected != selected ||
       old.buckets != buckets;
 }

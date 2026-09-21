@@ -233,8 +233,13 @@ class GoalBar extends StatelessWidget {
           curve: Motion.drawCurve,
           builder: (context, value, _) => ClipRRect(
             borderRadius: BorderRadius.circular(height / 2),
+            // Full width and a full-height fill. Left to size itself, the
+            // stack took its width from the fill and the fill — a box with no
+            // child — took no height, so the track stopped where the progress
+            // did and the progress itself never showed.
             child: SizedBox(
               height: height,
+              width: double.infinity,
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -242,6 +247,7 @@ class GoalBar extends StatelessWidget {
                   ),
                   FractionallySizedBox(
                     widthFactor: value,
+                    heightFactor: 1,
                     child: ColoredBox(color: color),
                   ),
                 ],

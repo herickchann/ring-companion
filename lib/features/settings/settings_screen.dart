@@ -75,9 +75,30 @@ class SettingsScreen extends ConsumerWidget {
               const Gap.section(),
             ],
             const _Data(),
+            const Gap.section(),
+            const _VersionFooter(),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _VersionFooter extends ConsumerWidget {
+  const _VersionFooter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(packageInfoProvider).value;
+    if (info == null) return const SizedBox.shrink();
+
+    return Center(
+      child: Text(
+        'Colmi Portal ${info.version} (${info.buildNumber})',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.colors.inkFaint,
+            ),
+      ),
     );
   }
 }

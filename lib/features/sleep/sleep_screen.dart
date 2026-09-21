@@ -1,101 +1,135 @@
 import 'package:colmi_portal/core/format/formatters.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/theme/app_theme.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/contributor_list.dart';
-import 'package:colmi_portal/core/widgets/day_strip.dart';
+import 'package:colmi_portal/core/widgets/detail_screen.dart';
+import 'package:colmi_portal/core/widgets/fact_row.dart';
+import 'package:colmi_portal/core/widgets/hero_figure.dart';
 import 'package:colmi_portal/core/widgets/hypnogram.dart';
-import 'package:colmi_portal/core/widgets/metric_tile.dart';
+import 'package:colmi_portal/core/widgets/more_details.dart';
 import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/score_figure.dart';
 import 'package:colmi_portal/core/widgets/series_chart.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:colmi_portal/domain/models/user_profile.dart';
+import 'package:colmi_portal/domain/services/day_brief.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+/// One night: how long, its shape, and the three facts the shape cannot show
+/// on its own.
+///
+/// This page used to open with eight stat tiles, five charts and a score
+/// breakdown one after another. All of it is still here under "More details"
+/// — the overnight vitals moved to Heart, where the rest of the heart
+/// readings live — but what shows first is the answer to "how did I sleep?".
 class SleepScreen extends ConsumerStatefulWidget {
-  const SleepScreen({super.key});
+  const SleepScreen({super.key, required this.date});
+
+  /// The morning the night ended on.
+  final DateTime date;
 
   @override
   ConsumerState<SleepScreen> createState() => _SleepScreenState();
 }
 
 class _SleepScreenState extends ConsumerState<SleepScreen> {
-  late DateTime _night = startOfDay(DateTime.now());
+  late DateTime _night = widget.date;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final theme = Theme.of(context);
     final metrics = ref.watch(dailyMetricsProvider(_night)).value;
     final session = metrics?.sleep;
-    final scores = ref.watch(scoresProvider(_night)).value ?? [];
+    final baselines = ref.watch(baselinesProvider(_night)).value ?? const {};
+    final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
+    final scores = ref.watch(scoresProvider(_night)).value ?? const [];
     final score = scores.where((s) => s.kind == ScoreKind.sleep).firstOrNull;
-    final isToday = _night == startOfDay(DateTime.now());
 
-    return AppScreen(
+    return DetailScreen(
       title: 'Sleep',
-      slivers: [
-        ScreenContent(
-          children: [
-            // The chevron pair this replaced could only step one night at a
-            // time and gave no sense of where in the record you were. A strip
-            // shows the month around the night you are reading and reaches
-            // any of it in one tap.
-            FullBleed(
-              child: DayStrip(
-                selected: _night,
-                accent: colors.sleep,
-                onSelected: (date) => setState(() => _night = date),
+      pager: DayPager(
+        date: _night,
+        night: true,
+        onChanged: (night) => setState(() => _night = night),
+      ),
+      children: [
+        DetailHeadline(
+          eyebrow: 'Asleep',
+          color: colors.sleep,
+          figure: HeroFigure.duration(
+            session?.asleepMinutes,
+            size: HeroFigure.pageSize,
+          ),
+          sentence: DayBrief.sleepSentence(
+            session,
+            goalMinutes: profile.sleepGoalMinutes,
+            baseline: baselines[BaselineMetric.sleepDuration],
+          ),
+        ),
+        if (session != null) ...[
+          const Gap(28),
+          // The totals are set as figures in the row below, so the legend
+          // stays a colour key rather than repeating them.
+          Hypnogram(session: session, height: 150, legendDurations: false),
+          const Gap(22),
+          FactRow(
+            facts: [
+              Fact(
+                label: 'Deep',
+                value: Format.duration(session.minutesIn(SleepStage.deep)),
+                color: colors.deep,
               ),
-            ),
-            const Gap(22),
-            Text(
-              isToday ? 'Last night' : Format.longDate(_night),
-              style: theme.textTheme.bodySmall,
-            ),
-            const Gap(24),
-
-            if (session == null)
-              const EmptyState(
-                icon: Icons.bedtime_outlined,
-                title: 'No sleep recorded for this night',
-                message: 'The ring stages sleep on-device. Wear it '
-                    'overnight, then sync to pull the night across.',
-              )
-            else ...[
-              _Headline(session: session, score: score),
-              const Gap(26),
-              _KeyStats(session: session),
-
-              const Gap.section(),
-              const SectionHeader('Through the night'),
-              Hypnogram(session: session),
-
+              Fact(
+                label: 'REM',
+                value: Format.duration(session.minutesIn(SleepStage.rem)),
+                color: colors.rem,
+              ),
+              // Not the wake-up count: the sentence above already says it.
+              Fact(
+                label: 'Fell asleep in',
+                value: '${session.latencyMinutes}',
+                unit: 'min',
+              ),
+            ],
+          ),
+        ],
+        const Gap(8),
+        MoreDetails(
+          summary: session == null
+              ? 'Naps and bedtime pattern'
+              : 'Score, stages, efficiency, naps and bedtime pattern',
+          children: [
+            if (session != null) ...[
+              ScoreRow(
+                kind: ScoreKind.sleep,
+                score: score,
+                color: colors.sleep,
+                onTap: () =>
+                    context.push(AppRoutes.score(ScoreKind.sleep, _night)),
+              ),
+              const Rule(),
+              FactList(
+                rows: [
+                  (
+                    'In bed',
+                    '${Format.time(session.start)} – '
+                        '${Format.time(session.end)} · '
+                        '${Format.duration(session.inBedMinutes)}',
+                  ),
+                  ('Woke up', '${session.wakeEpisodes}'),
+                  ('Efficiency', Format.percent(session.efficiency)),
+                ],
+              ),
               const Gap.section(),
               const SectionHeader('Stages'),
               _StageBreakdown(session: session),
-
-              const Gap.section(),
-              const SectionHeader('Overnight vitals'),
-              _OvernightVitals(metrics: metrics!),
-
-              if (score != null && score.contributors.isNotEmpty) ...[
-                const Gap.section(),
-                const SectionHeader('What made this score'),
-                ContributorList(
-                  contributors: score.contributors,
-                  color: colors.sleep,
-                ),
-              ],
             ],
-
             _Naps(night: _night),
-
             const Gap.section(),
             const SectionHeader(
               'Bedtime regularity',
@@ -103,94 +137,6 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
             ),
             const _BedtimeRegularity(),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// The night's one figure, with its score set beside it across a rule.
-class _Headline extends StatelessWidget {
-  const _Headline({required this.session, required this.score});
-
-  final SleepSession session;
-  final DailyScore? score;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-
-    final duration = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('ASLEEP', style: theme.textTheme.labelSmall),
-        const SizedBox(height: 12),
-        Text(
-          Format.duration(session.asleepMinutes),
-          style: AppTheme.numeral(theme.textTheme.displaySmall),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'of ${Format.duration(session.inBedMinutes)} in bed',
-          style: theme.textTheme.bodySmall,
-        ),
-      ],
-    );
-
-    if (score == null || !score!.isReady) return duration;
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(flex: 3, child: duration),
-          VerticalDivider(width: 33, thickness: 1, color: colors.line),
-          Expanded(
-            flex: 2,
-            child: ScoreFigure(
-              score: score!,
-              color: colors.sleep,
-              compact: true,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _KeyStats extends StatelessWidget {
-  const _KeyStats({required this.session});
-
-  final SleepSession session;
-
-  @override
-  Widget build(BuildContext context) {
-    return StatGrid(
-      children: [
-        MetricTile(
-          label: 'Efficiency',
-          value: Format.percent(session.efficiency),
-          detail: 'Asleep as a share of time in bed',
-        ),
-        MetricTile(
-          label: 'Fell asleep in',
-          value: '${session.latencyMinutes}',
-          unit: 'min',
-          detail: 'From lights out',
-        ),
-        MetricTile(
-          label: 'Wake-ups',
-          value: '${session.wakeEpisodes}',
-          detail: 'Episodes staged as awake',
-        ),
-        MetricTile(
-          label: 'In bed',
-          value: Format.duration(session.inBedMinutes),
-          detail: '${Format.time(session.start)} – '
-              '${Format.time(session.end)}',
         ),
       ],
     );
@@ -306,208 +252,6 @@ class _StageBreakdown extends ConsumerWidget {
             ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _OvernightVitals extends StatelessWidget {
-  const _OvernightVitals({required this.metrics});
-
-  final DailyMetrics metrics;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    final heartRate = metrics.heartRateSamples
-        .where(
-          (sample) =>
-              metrics.sleep == null ||
-              (!sample.timestamp.isBefore(metrics.sleep!.start) &&
-                  sample.timestamp.isBefore(metrics.sleep!.end)),
-        )
-        .map(
-          (sample) => SeriesPoint(
-            time: sample.timestamp,
-            value: sample.bpm.toDouble(),
-          ),
-        )
-        .toList();
-
-    final hrv = metrics.hrvSamples
-        .map(
-          (sample) => SeriesPoint(
-            time: sample.timestamp,
-            value: sample.milliseconds.toDouble(),
-          ),
-        )
-        .toList();
-
-    final spO2 = metrics.spO2Samples
-        .map(
-          (sample) => SeriesPoint(
-            time: sample.timestamp,
-            value: sample.average,
-            low: sample.min.toDouble(),
-            high: sample.max.toDouble(),
-          ),
-        )
-        .toList();
-
-    final temperature = metrics.temperatureSamples
-        .map(
-          (sample) => SeriesPoint(
-            time: sample.timestamp,
-            value: sample.celsius,
-          ),
-        )
-        .toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StatGrid(
-          children: [
-            MetricTile(
-              label: 'Resting HR',
-              value: metrics.restingHeartRate?.round().toString(),
-              unit: 'bpm',
-              accent: colors.alert,
-              detail: 'Tenth percentile overnight',
-            ),
-            MetricTile(
-              label: 'HRV',
-              value: metrics.averageHrv?.round().toString(),
-              unit: 'ms',
-              accent: colors.readiness,
-              detail: 'Average through the night',
-            ),
-            if (metrics.spO2Samples.isNotEmpty) ...[
-              MetricTile(
-                label: 'Lowest SpO₂',
-                value: metrics.lowestSpO2?.toString(),
-                unit: '%',
-                accent: colors.light,
-                detail: 'Floor of the overnight range',
-              ),
-              MetricTile(
-                // Counted, not judged. The number of hours whose floor fell
-                // under 90% is a direct read of stored data; what it means
-                // is a question for a clinician, and the app does not
-                // pretend otherwise.
-                label: 'Dips below 90%',
-                value: metrics.spO2Samples
-                    .where((sample) => sample.min < 90)
-                    .length
-                    .toString(),
-                unit: 'hrs',
-                accent: colors.awake,
-                detail: 'Hours the range dropped under 90%',
-              ),
-            ],
-          ],
-        ),
-        if (heartRate.length >= 2) ...[
-          const Gap(30),
-          _ChartBlock(
-            title: 'Heart rate',
-            color: colors.alert,
-            child: SeriesChart(
-              points: heartRate,
-              color: colors.alert,
-              unit: ' bpm',
-              referenceLine: metrics.restingHeartRate,
-              referenceLabel: metrics.restingHeartRate == null
-                  ? null
-                  : 'Dashed line is your resting rate '
-                      '(${metrics.restingHeartRate!.round()} bpm)',
-            ),
-          ),
-        ],
-        if (hrv.length >= 2) ...[
-          const Gap(30),
-          _ChartBlock(
-            title: 'HRV',
-            color: colors.readiness,
-            child: SeriesChart(
-              points: hrv,
-              color: colors.readiness,
-              unit: ' ms',
-            ),
-          ),
-        ],
-        if (spO2.length >= 2) ...[
-          const Gap(30),
-          _ChartBlock(
-            title: 'Blood oxygen',
-            color: colors.light,
-            child: SeriesChart(
-              points: spO2,
-              color: colors.light,
-              unit: '%',
-              referenceLine: 90,
-              referenceLabel: 'Band shows the hourly range. '
-                  'Dashed line marks 90%.',
-            ),
-          ),
-        ],
-        if (temperature.length >= 2) ...[
-          const Gap(30),
-          _ChartBlock(
-            title: 'Skin temperature',
-            color: colors.awake,
-            child: SeriesChart(
-              points: temperature,
-              color: colors.awake,
-              unit: ' °C',
-              decimals: 1,
-              referenceLabel: 'Only the shape matters — finger temperature '
-                  'is meaningful as a change, not a value.',
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A chart under a marked label, with no box around either.
-class _ChartBlock extends StatelessWidget {
-  const _ChartBlock({
-    required this.title,
-    required this.color,
-    required this.child,
-  });
-
-  final String title;
-  final Color color;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              title.toUpperCase(),
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        child,
       ],
     );
   }

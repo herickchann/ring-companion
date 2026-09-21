@@ -16,11 +16,16 @@ class Hypnogram extends StatefulWidget {
     required this.session,
     this.height = 168,
     this.interactive = true,
+    this.legendDurations = true,
   });
 
   final SleepSession session;
   final double height;
   final bool interactive;
+
+  /// Off where the stage totals are already set as figures beside the chart,
+  /// leaving the legend as a colour key only.
+  final bool legendDurations;
 
   @override
   State<Hypnogram> createState() => _HypnogramState();
@@ -185,7 +190,9 @@ class _HypnogramState extends State<Hypnogram>
                 (stage) => _LegendChip(
                   color: _stageColor(colors, stage),
                   label: stage.label,
-                  minutes: session.minutesIn(stage),
+                  minutes: widget.legendDurations
+                      ? session.minutesIn(stage)
+                      : null,
                 ),
               )
               .toList(),
@@ -204,7 +211,9 @@ class _LegendChip extends StatelessWidget {
 
   final Color color;
   final String label;
-  final int minutes;
+
+  /// Null leaves the chip as a colour key.
+  final int? minutes;
 
   @override
   Widget build(BuildContext context) {
@@ -222,14 +231,16 @@ class _LegendChip extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         Text(label, style: theme.textTheme.bodySmall),
-        const SizedBox(width: 5),
-        Text(
-          Format.duration(minutes),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: context.colors.ink,
-            fontWeight: FontWeight.w600,
+        if (minutes != null) ...[
+          const SizedBox(width: 5),
+          Text(
+            Format.duration(minutes!),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.ink,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

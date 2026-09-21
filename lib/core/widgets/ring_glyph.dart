@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 ///
 /// Every one is built from the same circle — the ring itself — with a single
 /// bold element laid over a faint track. That shared construction is what
-/// makes five unrelated concepts read as one family, and it is the reason
+/// makes six unrelated concepts read as one family, and it is the reason
 /// these are painted rather than assembled from [Icons], whose glyphs are
 /// drawn to unrelated grids and carry Material's voice rather than this app's.
 enum RingGlyphKind {
@@ -18,6 +18,9 @@ enum RingGlyphKind {
 
   /// A movement trace across the circle.
   activity,
+
+  /// A single beat across the circle: flat, a spike, flat.
+  heart,
 
   /// A rising quarter arc — change over time.
   trends,
@@ -118,6 +121,21 @@ class _RingGlyphPainter extends CustomPainter {
             ..lineTo(12.4, 13.0)
             ..lineTo(15.0, 8.4)
             ..lineTo(17.6, 12.2),
+          stroke,
+        );
+
+      case RingGlyphKind.heart:
+        // One beat rather than a wandering line, so at a glance it cannot be
+        // mistaken for activity's trace.
+        canvas.drawCircle(center, radius, track);
+        canvas.drawPath(
+          Path()
+            ..moveTo(5.8, 12.6)
+            ..lineTo(9.0, 12.6)
+            ..lineTo(10.6, 8.4)
+            ..lineTo(13.2, 16.2)
+            ..lineTo(14.8, 12.6)
+            ..lineTo(18.2, 12.6),
           stroke,
         );
 

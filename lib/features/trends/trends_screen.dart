@@ -11,6 +11,7 @@ import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/day_tag.dart';
 import 'package:colmi_portal/domain/services/correlation_engine.dart';
 import 'package:colmi_portal/domain/services/cycle_insights.dart';
+import 'package:colmi_portal/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -66,6 +67,16 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       slivers: [
         ScreenContent(
           children: [
+            // Tagging lives beside the analysis it feeds rather than on
+            // Today, where it was the one block asking for something on a
+            // page otherwise telling you things.
+            const SectionHeader(
+              'Marks',
+              rule: false,
+              subtitle: 'What happened today, so these trends can weigh it.',
+            ),
+            DayTagBar(date: startOfDay(DateTime.now())),
+            const Gap.section(),
             // The range picker rides with the content rather than pinned
             // under the title: it belongs to the charts it changes, and a
             // control band that never scrolls away costs a screen's worth of

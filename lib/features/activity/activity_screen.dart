@@ -1,32 +1,43 @@
 import 'package:colmi_portal/core/format/formatters.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/theme/app_theme.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/contributor_list.dart';
 import 'package:colmi_portal/core/widgets/day_bar_chart.dart';
-import 'package:colmi_portal/core/widgets/day_strip.dart';
+import 'package:colmi_portal/core/widgets/detail_screen.dart';
+import 'package:colmi_portal/core/widgets/fact_row.dart';
+import 'package:colmi_portal/core/widgets/hero_figure.dart';
 import 'package:colmi_portal/core/widgets/metric_tile.dart';
+import 'package:colmi_portal/core/widgets/more_details.dart';
 import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/score_figure.dart';
-import 'package:colmi_portal/core/widgets/series_chart.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
 import 'package:colmi_portal/domain/models/user_profile.dart';
+import 'package:colmi_portal/domain/services/day_brief.dart';
 import 'package:colmi_portal/domain/services/workout_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+/// A day of movement: steps against the goal, when they were taken, and what
+/// they added up to.
+///
+/// The score, workouts and the week's volume are under "More details". The
+/// stress curve that used to sit here moved to Heart: it is a reading of the
+/// nervous system, not of movement.
 class ActivityScreen extends ConsumerStatefulWidget {
-  const ActivityScreen({super.key});
+  const ActivityScreen({super.key, required this.date});
+
+  final DateTime date;
 
   @override
   ConsumerState<ActivityScreen> createState() => _ActivityScreenState();
 }
 
 class _ActivityScreenState extends ConsumerState<ActivityScreen> {
-  late DateTime _date = startOfDay(DateTime.now());
+  late DateTime _date = widget.date;
 
   @override
   Widget build(BuildContext context) {
@@ -34,53 +45,101 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final theme = Theme.of(context);
     final metrics = ref.watch(dailyMetricsProvider(_date)).value;
     final scores = ref.watch(scoresProvider(_date)).value ?? const [];
-    final score =
-        scores.where((s) => s.kind == ScoreKind.activity).firstOrNull;
+    final score = scores.where((s) => s.kind == ScoreKind.activity).firstOrNull;
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
     final workouts = ref.watch(detectedWorkoutsProvider(_date)).value ?? [];
     final history = ref.watch(historyProvider(7)).value ?? [];
+    final isToday = _date == startOfDay(DateTime.now());
+    final steps = metrics?.steps;
 
-    return AppScreen(
+    return DetailScreen(
       title: 'Activity',
-      slivers: [
-        ScreenContent(
+      pager: DayPager(
+        date: _date,
+        onChanged: (date) => setState(() => _date = date),
+      ),
+      children: [
+        DetailHeadline(
+          eyebrow: 'Steps',
+          color: colors.activity,
+          figure: HeroFigure.value(
+            steps == null ? null : Format.count(steps),
+            unit: 'steps',
+            size: HeroFigure.pageSize,
+          ),
+          meter: steps == null
+              ? null
+              : GoalBar(
+                  progress: steps / profile.stepGoal,
+                  color: colors.activity,
+                  height: 6,
+                ),
+          sentence: DayBrief.activitySentence(
+            steps ?? 0,
+            goal: profile.stepGoal,
+            isToday: isToday,
+          ),
+        ),
+        const Gap(28),
+        DayBarChart(
+          intervals: metrics?.activityIntervals ?? const [],
+          color: colors.activity,
+          date: _date,
+        ),
+        const Gap(22),
+        FactRow(
+          facts: [
+            Fact(
+              label: 'Distance',
+              value: metrics == null
+                  ? null
+                  : Format.distance(metrics.distanceMeters),
+            ),
+            Fact(
+              label: 'Active',
+              value: metrics == null
+                  ? null
+                  : Format.duration(metrics.activeMinutes),
+            ),
+            Fact(
+              // Energy the ring derives from step count. It carries no notion
+              // of intensity, so a racquet sport reads much like a brisk walk.
+              label: 'Calories',
+              value: metrics?.calories.toString(),
+              unit: 'kcal',
+            ),
+          ],
+        ),
+        const Gap(8),
+        MoreDetails(
+          summary: 'Score, workouts and this week',
           children: [
-            FullBleed(
-              child: DayStrip(
-                selected: _date,
-                accent: colors.activity,
-                onSelected: (date) => setState(() => _date = date),
-              ),
-            ),
-            const Gap(22),
-            Text(Format.longDate(_date), style: theme.textTheme.bodySmall),
-            const Gap(24),
-
-            _Headline(metrics: metrics, profile: profile, score: score),
-
-            const Gap.section(),
-            const SectionHeader('Totals'),
-            _Totals(metrics: metrics, profile: profile),
-
-            const Gap.section(),
-            const SectionHeader(
-              'Through the day',
-              subtitle: 'Steps per hour, from the ring\'s activity log.',
-            ),
-            DayBarChart(
-              intervals: metrics?.activityIntervals ?? const [],
+            ScoreRow(
+              kind: ScoreKind.activity,
+              score: score,
               color: colors.activity,
+              onTap: () =>
+                  context.push(AppRoutes.score(ScoreKind.activity, _date)),
             ),
-
-            _StressCurve(metrics: metrics),
-
+            if (metrics != null) ...[
+              const Rule(),
+              FactList(
+                rows: [
+                  (
+                    'Calorie goal',
+                    '${Format.count(metrics.calories)} of '
+                        '${Format.count(profile.calorieGoal)} kcal',
+                  ),
+                  ('Idle waking hours', '${metrics.inactiveHours}h'),
+                ],
+              ),
+            ],
             const Gap.section(),
             const SectionHeader(
               'Workouts',
               subtitle: 'Picked up automatically from sustained movement.',
             ),
             _Workouts(workouts: workouts),
-
             const Gap.section(),
             SectionHeader(
               'This week',
@@ -92,186 +151,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     ),
             ),
             _WeekSummary(history: history, profile: profile),
-
-            if (score != null && score.contributors.isNotEmpty) ...[
-              const Gap.section(),
-              const SectionHeader('What made this score'),
-              ContributorList(
-                contributors: score.contributors,
-                color: colors.activity,
-              ),
-            ],
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Steps against the goal, with the activity score beside them.
-///
-/// The step goal has been stored, pushed to the ring and fed to the score
-/// engine since the first launch, and the screen showed it as the words
-/// "Goal 8,000" under a number. A goal you cannot see yourself approaching is
-/// not a goal.
-class _Headline extends StatelessWidget {
-  const _Headline({
-    required this.metrics,
-    required this.profile,
-    required this.score,
-  });
-
-  final DailyMetrics? metrics;
-  final UserProfile profile;
-  final DailyScore? score;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-    final steps = metrics?.steps;
-
-    final headline = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('STEPS', style: theme.textTheme.labelSmall),
-        const SizedBox(height: 12),
-        Text(
-          steps == null ? '—' : Format.count(steps),
-          style: AppTheme.numeral(theme.textTheme.displaySmall)?.copyWith(
-            color: steps == null ? colors.inkFaint : colors.ink,
-          ),
-        ),
-        const SizedBox(height: 16),
-        GoalBar(
-          progress: (steps ?? 0) / profile.stepGoal,
-          color: colors.activity,
-          caption: 'of ${Format.count(profile.stepGoal)}',
-        ),
-      ],
-    );
-
-    if (score == null || !score!.isReady) return headline;
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(flex: 3, child: headline),
-          VerticalDivider(width: 33, thickness: 1, color: colors.line),
-          Expanded(
-            flex: 2,
-            child: ScoreFigure(
-              score: score!,
-              color: colors.activity,
-              compact: true,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Totals extends StatelessWidget {
-  const _Totals({required this.metrics, required this.profile});
-
-  final DailyMetrics? metrics;
-  final UserProfile profile;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return StatGrid(
-      children: [
-        MetricTile(
-          // Named for what the ring actually reports: energy derived from
-          // step count. It carries no notion of intensity, so a racquet sport
-          // reads much the same as a brisk walk.
-          label: 'Active calories',
-          value: metrics?.calories.toString(),
-          unit: 'kcal',
-          accent: colors.alert,
-          goal: metrics == null ? null : metrics!.calories / profile.calorieGoal,
-          detail: metrics == null
-              ? null
-              : 'of ${Format.count(profile.calorieGoal)}',
-        ),
-        MetricTile(
-          label: 'Active time',
-          value:
-              metrics == null ? null : Format.duration(metrics!.activeMinutes),
-          accent: colors.readiness,
-          detail: metrics == null || metrics!.inactiveHours == 0
-              ? 'Minutes the ring saw movement'
-              : '${metrics!.inactiveHours}h idle',
-        ),
-        MetricTile(
-          label: 'Distance',
-          value:
-              metrics == null ? null : Format.distance(metrics!.distanceMeters),
-          accent: colors.light,
-          detail: 'Derived from stride and step count',
-        ),
-        MetricTile(
-          label: 'Average HR',
-          value: metrics?.averageHeartRate?.round().toString(),
-          unit: 'bpm',
-          accent: colors.alert,
-          detail: 'Across every reading today',
-        ),
-      ],
-    );
-  }
-}
-
-/// The stress log, drawn.
-///
-/// The ring records a stress value every 30 minutes and the app reduced all
-/// 48 of them to a single row in Trends. The shape is the answer to the only
-/// question worth asking of it: which part of the day cost you.
-class _StressCurve extends StatelessWidget {
-  const _StressCurve({required this.metrics});
-
-  final DailyMetrics? metrics;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-    final samples = metrics?.stressSamples ?? const [];
-    if (samples.length < 2) return const SizedBox.shrink();
-
-    final points = samples
-        .map(
-          (sample) => SeriesPoint(
-            time: sample.timestamp,
-            value: sample.value.toDouble(),
-          ),
-        )
-        .toList();
-    final average =
-        samples.map((s) => s.value).reduce((a, b) => a + b) / samples.length;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Gap.section(),
-        SectionHeader(
-          'Stress',
-          trailing: Text(
-            'Average ${average.round()}',
-            style: AppTheme.numeral(theme.textTheme.bodySmall),
-          ),
-        ),
-        SeriesChart(
-          points: points,
-          color: colors.sleep,
-          // The ring reports stress on its own 0-100 index with no unit.
-          unit: '',
-          height: 120,
         ),
       ],
     );

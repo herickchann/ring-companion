@@ -1,10 +1,9 @@
 import 'package:colmi_portal/core/feedback/haptics.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/widgets/ring_glyph.dart';
-import 'package:colmi_portal/features/activity/activity_screen.dart';
 import 'package:colmi_portal/features/home/today_screen.dart';
 import 'package:colmi_portal/features/settings/settings_screen.dart';
-import 'package:colmi_portal/features/sleep/sleep_screen.dart';
 import 'package:colmi_portal/features/trends/trends_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -44,16 +43,6 @@ class MainShell extends StatelessWidget {
               label: 'Today',
             ),
             NavigationDestination(
-              icon: RingGlyph(RingGlyphKind.sleep),
-              selectedIcon: RingGlyph(RingGlyphKind.sleep, selected: true),
-              label: 'Sleep',
-            ),
-            NavigationDestination(
-              icon: RingGlyph(RingGlyphKind.activity),
-              selectedIcon: RingGlyph(RingGlyphKind.activity, selected: true),
-              label: 'Activity',
-            ),
-            NavigationDestination(
               icon: RingGlyph(RingGlyphKind.trends),
               selectedIcon: RingGlyph(RingGlyphKind.trends, selected: true),
               label: 'Trends',
@@ -70,15 +59,19 @@ class MainShell extends StatelessWidget {
   }
 }
 
+/// Three tabs: the day, the record over time, and the device.
+///
+/// Sleep and Activity used to be tabs of their own, which put five
+/// destinations at the bottom of every screen and made Today one page among
+/// equals rather than the place the app opens to. They now open from Today's
+/// cards, along with Heart, and the bar holds only what is not a reading.
 class MainShellBranches {
   MainShellBranches._();
 
   static List<StatefulShellBranch> build() => [
-    _branch('/', const TodayScreen()),
-    _branch('/sleep', const SleepScreen()),
-    _branch('/activity', const ActivityScreen()),
-    _branch('/trends', const TrendsScreen()),
-    _branch('/settings', const SettingsScreen()),
+    _branch(AppRoutes.today, const TodayScreen()),
+    _branch(AppRoutes.trends, const TrendsScreen()),
+    _branch(AppRoutes.ring, const SettingsScreen()),
   ];
 
   static StatefulShellBranch _branch(String path, Widget screen) {

@@ -1,11 +1,15 @@
 import 'package:colmi_portal/core/motion/motion.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:colmi_portal/features/activity/activity_screen.dart';
 import 'package:colmi_portal/features/gestures/gestures_screen.dart';
+import 'package:colmi_portal/features/heart/heart_screen.dart';
 import 'package:colmi_portal/features/onboarding/onboarding_screen.dart';
 import 'package:colmi_portal/features/pairing/pairing_screen.dart';
 import 'package:colmi_portal/features/score/score_detail_screen.dart';
 import 'package:colmi_portal/features/shell/main_shell.dart';
+import 'package:colmi_portal/features/sleep/sleep_screen.dart';
 import 'package:colmi_portal/features/vitals/vitals_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,8 +40,26 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PairingScreen(),
       ),
       GoRoute(
-        path: '/vitals',
+        path: AppRoutes.vitals,
         builder: (context, state) => const VitalsScreen(),
+      ),
+      // The three pillars, pushed over the tabs from Today's cards. The route
+      // only sets the day a page opens on; paging from there is the page's
+      // own state, so an open "More details" stays open from day to day.
+      GoRoute(
+        path: '/sleep',
+        builder: (context, state) =>
+            SleepScreen(date: AppRoutes.dayFrom(state.uri)),
+      ),
+      GoRoute(
+        path: '/heart',
+        builder: (context, state) =>
+            HeartScreen(date: AppRoutes.dayFrom(state.uri)),
+      ),
+      GoRoute(
+        path: '/activity',
+        builder: (context, state) =>
+            ActivityScreen(date: AppRoutes.dayFrom(state.uri)),
       ),
       GoRoute(
         path: '/gestures',
@@ -50,12 +72,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             (value) => value.name == state.pathParameters['kind'],
             orElse: () => ScoreKind.readiness,
           );
-          // The day views can be scrolled back through the month, so the day
+          // The day views can be paged back through the record, so the day
           // being read travels with the route. Without it the breakdown
           // always reported today, whichever night you opened it from.
-          final date = DateTime.tryParse(
-            state.uri.queryParameters['date'] ?? '',
-          );
+          final date = AppRoutes.dayFrom(state.uri);
           // Fade through: the score is set as type on the day views and as a
           // dial here, and cross-fading the page reads better than morphing
           // one into the other.

@@ -1,0 +1,189 @@
+import 'package:colmi_portal/core/feedback/haptics.dart';
+import 'package:colmi_portal/core/format/formatters.dart';
+import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:colmi_portal/core/widgets/app_screen.dart';
+import 'package:colmi_portal/data/local/app_database.dart';
+import 'package:flutter/material.dart';
+
+/// The shell for the pages that open from a Today card.
+///
+/// A plain bar rather than [AppScreen]'s large title: the page opens on its
+/// own figure, and a large title stacked over a large figure would put two
+/// headlines at the top of one screen. The bar holds the way back and the day
+/// being read, and nothing else.
+class DetailScreen extends StatelessWidget {
+  const DetailScreen({
+    super.key,
+    required this.title,
+    required this.pager,
+    required this.children,
+  });
+
+  final String title;
+  final DayPager pager;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            title: Text(title),
+            actions: [pager, const SizedBox(width: 6)],
+          ),
+          ScreenContent(children: [const Gap(14), ...children]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Steps the page a day at a time, and jumps anywhere from the label.
+///
+/// The chevrons alone could only walk back one day per tap, which is why the
+/// day views once swapped them for a strip of dates. The label opens a date
+/// picker instead, so any day in the record is still a single choice away
+/// without a row of numerals across the top of every page.
+class DayPager extends StatelessWidget {
+  const DayPager({
+    super.key,
+    required this.date,
+    required this.onChanged,
+    this.night = false,
+  });
+
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+
+  /// Names the day as the night that ended on it: "Last night" for today.
+  final bool night;
+
+  /// How far back the picker reaches.
+  static const _reachDays = 365;
+
+  static String labelFor(DateTime date, {bool night = false}) {
+    final today = startOfDay(DateTime.now());
+    final day = startOfDay(date);
+    if (day == today) return night ? 'Last night' : 'Today';
+    if (!night && day == DateTime(today.year, today.month, today.day - 1)) {
+      return 'Yesterday';
+    }
+    return '${Format.weekday(day)} ${Format.dayMonth(day)}';
+  }
+
+  void _step(int days) {
+    Haptics.tap();
+    // Calendar arithmetic rather than a 24-hour Duration, which lands on the
+    // wrong day across a daylight-saving change.
+    onChanged(DateTime(date.year, date.month, date.day + days));
+  }
+
+  Future<void> _pick(BuildContext context) async {
+    final today = startOfDay(DateTime.now());
+    final first = DateTime(today.year, today.month, today.day - _reachDays);
+    final picked = await showDatePicker(
+      context: context,
+      // The chevrons can walk past the picker's reach, and a picker opened
+      // on a day outside its own range asserts.
+      initialDate: date.isBefore(first) ? first : date,
+      firstDate: first,
+      lastDate: today,
+    );
+    if (picked == null) return;
+    final day = startOfDay(picked);
+    if (day != startOfDay(date)) onChanged(day);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final isToday = startOfDay(date) == startOfDay(DateTime.now());
+    final noun = night ? 'night' : 'day';
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Previous $noun',
+          onPressed: () => _step(-1),
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Tooltip(
+          message: 'Choose a $noun',
+          child: InkWell(
+            onTap: () => _pick(context),
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 72, minHeight: 44),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    labelFor(date, night: night),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Next $noun',
+          onPressed: isToday ? null : () => _step(1),
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    );
+  }
+}
+
+/// The head of a detail page: what the figure is, the figure, and one
+/// sentence on what it means.
+class DetailHeadline extends StatelessWidget {
+  const DetailHeadline({
+    super.key,
+    required this.eyebrow,
+    required this.color,
+    required this.figure,
+    required this.sentence,
+    this.meter,
+  });
+
+  final String eyebrow;
+  final Color color;
+  final Widget figure;
+  final String sentence;
+
+  /// Set directly under the figure, for a figure that has a goal to be read
+  /// against.
+  final Widget? meter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          eyebrow.toUpperCase(),
+          style: theme.textTheme.labelSmall?.copyWith(color: color),
+        ),
+        const SizedBox(height: 12),
+        figure,
+        if (meter != null) ...[const SizedBox(height: 16), meter!],
+        const SizedBox(height: 14),
+        Text(
+          sentence,
+          style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),
+        ),
+      ],
+    );
+  }
+}
