@@ -147,7 +147,8 @@ class _Device extends ConsumerWidget {
                   Text(
                     switch (status.connection) {
                       RingConnectionState.connected => 'Connected',
-                      RingConnectionState.reconnecting => 'Reconnecting…',
+                      RingConnectionState.reconnecting =>
+                        'Looking for your ring…',
                       RingConnectionState.connecting => 'Connecting…',
                       _ => 'Not connected',
                     },
@@ -159,11 +160,19 @@ class _Device extends ConsumerWidget {
                 ],
               ),
             ),
+            // Connecting is automatic. The button only exists to stop it, or
+            // to resume after it was stopped — so while the app is looking
+            // for the ring it offers the stop, not a Connect that would do
+            // nothing the app is not already doing.
             FilledButton.tonal(
-              onPressed: () => status.isConnected
+              onPressed: () => status.isConnected || status.isSearching
                   ? repository.disconnect()
                   : repository.reconnect(),
-              child: Text(status.isConnected ? 'Disconnect' : 'Connect'),
+              child: Text(
+                status.isConnected || status.isSearching
+                    ? 'Disconnect'
+                    : 'Connect',
+              ),
             ),
           ],
         ),
@@ -173,7 +182,12 @@ class _Device extends ConsumerWidget {
           label: 'Battery',
           value: status.battery == null
               ? 'Unknown'
-              : '${status.battery}%${status.charging ? ' · charging' : ''}',
+              : status.isConnected
+                  ? '${status.battery}%${status.charging ? ' · charging' : ''}'
+                  // Last known, and labelled as such: a level that stays on
+                  // screen through a disconnect otherwise reads as current.
+                  : '${status.battery}% · '
+                      '${Format.relative(status.batteryReadAt)}',
         ),
         const Rule(),
         _InfoRow(

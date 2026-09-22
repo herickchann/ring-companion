@@ -45,15 +45,25 @@ class RingRepository implements SyncSink {
           supportsBigData: _client.supportsBigData,
         ),
       );
-      if (state == RingConnectionState.disconnected) {
-        _update(
-          _status.copyWith(
-            liveHeartRateActive: false,
-            liveSpO2Active: false,
-            rawSensorActive: false,
-          ),
-        );
-        _scheduleAutoReconnect();
+      switch (state) {
+        case RingConnectionState.connected:
+          // Fires for every link-up, including the ones the operating system
+          // re-establishes on its own — which is exactly when nobody else
+          // would think to set the clock or catch up on history.
+          unawaited(_ensureSessionSetUp());
+        case RingConnectionState.disconnected ||
+              RingConnectionState.reconnecting:
+          _sessionSetUp = null;
+          _batteryPoll?.cancel();
+          _update(
+            _status.copyWith(
+              liveHeartRateActive: false,
+              liveSpO2Active: false,
+              rawSensorActive: false,
+            ),
+          );
+        case RingConnectionState.connecting || RingConnectionState.scanning:
+          break;
       }
     });
 
@@ -120,17 +130,21 @@ class RingRepository implements SyncSink {
   StreamSubscription<SyncProgress>? _syncSubscription;
   Timer? _liveKeepAlive;
   Timer? _refreshDebounce;
-  Timer? _autoReconnectTimer;
+  Timer? _watchRetry;
   int _liveHrPacketCount = 0;
   Timer? _liveHrFallback;
   Timer? _batteryPoll;
   bool _liveHrAnswered = false;
   bool _liveHrUsesStream = false;
-  bool _reconnectInProgress = false;
   bool _manualDisconnect = false;
-  Duration _autoReconnectDelay = const Duration(seconds: 3);
 
-  static const _maxAutoReconnectDelay = Duration(seconds: 60);
+  /// The handshake for the current link, shared by everyone who needs the
+  /// ring ready. Cleared when the link drops.
+  Future<void>? _sessionSetUp;
+
+  /// The name picked at pairing, which Apple platforms often do not report
+  /// on the device itself.
+  String? _pendingName;
 
   RingStatus _status = const RingStatus();
 
@@ -155,125 +169,131 @@ class RingRepository implements SyncSink {
         deviceName: device?.name,
         firmwareRevision: device?.firmwareRevision,
         battery: device?.battery,
+        batteryReadAt: device?.lastConnectedAt,
         charging: device?.charging ?? false,
       ),
     );
-    if (device != null) {
-      _scheduleAutoReconnect(delay: Duration.zero);
-    }
+    // Not awaited: waiting for the adapter can take seconds, and the first
+    // frame should not wait with it.
+    if (device != null) unawaited(_watchPairedRing());
   }
 
   Stream<List<DiscoveredRing>> scan() => _client.scan();
 
+  /// Pairs with [device] and waits until it is ready for commands.
   Future<void> connect(BluetoothDevice device, {String? name}) async {
     _manualDisconnect = false;
-    _autoReconnectTimer?.cancel();
-    _autoReconnectDelay = const Duration(seconds: 3);
+    _watchRetry?.cancel();
+    _pendingName = name;
     _update(_status.copyWith(clearError: true));
     try {
       await _client.connect(device);
-      await database.savePairedDevice(
-        deviceId: device.remoteId.str,
-        name: name ?? device.platformName,
-        firmwareRevision: _client.firmwareRevision,
-        hardwareRevision: _client.hardwareRevision,
-      );
-      _update(
-        _status.copyWith(
-          deviceId: device.remoteId.str,
-          deviceName: name ?? device.platformName,
-          firmwareRevision: _client.firmwareRevision,
-          supportsBigData: _client.supportsBigData,
-        ),
-      );
-      await _handshake();
+      // Returning before the handshake would let the caller start a sync
+      // against a ring whose clock has not been set.
+      await _ensureSessionSetUp();
     } on Exception catch (error) {
       _update(_status.copyWith(errorMessage: _describe(error)));
       rethrow;
     }
   }
 
-  /// Reconnects to the ring already paired on this device.
-  Future<bool> reconnect() async {
+  /// Resumes the standing connection after a manual disconnect.
+  Future<void> reconnect() async {
     _manualDisconnect = false;
-    return _attemptAutoConnect();
+    await _watchPairedRing();
   }
 
-  /// Keeps trying to reach a paired ring until connected or manually
-  /// disconnected.
+  /// Makes sure the paired ring is being looked for, unless the user
+  /// disconnected it on purpose.
   Future<void> ensureConnected() async {
-    if (!_status.isPaired) return;
+    if (!_status.isPaired || _manualDisconnect) return;
     if (_client.isConnected) return;
-    _manualDisconnect = false;
-    _scheduleAutoReconnect(delay: Duration.zero);
+    await _watchPairedRing();
   }
 
-  void _scheduleAutoReconnect({Duration? delay}) {
+  /// Hands the paired ring to the operating system's auto-connect.
+  ///
+  /// This replaces a timer that retried a 20-second direct connect with
+  /// back-off. That loop spent most of its life between attempts, showing
+  /// "Not connected" and the last failure in red, which invited pressing
+  /// Connect on every launch; a direct connect to a ring that had not
+  /// started advertising yet simply timed out. A pending OS connection has no
+  /// timeout and completes the moment the ring is in range. The only retry
+  /// left is for arming itself — Bluetooth off, or permission not yet given.
+  Future<void> _watchPairedRing() async {
     if (_manualDisconnect || !_status.isPaired) return;
-    if (_client.isConnected || _reconnectInProgress) return;
-
-    _autoReconnectTimer?.cancel();
-    final wait = delay ?? _autoReconnectDelay;
-    _autoReconnectTimer = Timer(wait, () {
-      unawaited(_attemptAutoConnect());
-    });
-  }
-
-  Future<bool> _attemptAutoConnect() async {
-    if (_manualDisconnect || !_status.isPaired) return false;
-    if (_client.isConnected) return true;
-    if (_reconnectInProgress) return false;
-
-    _reconnectInProgress = true;
-    _update(
-      _status.copyWith(
-        connection: RingConnectionState.reconnecting,
-        clearError: true,
-      ),
-    );
-
+    _watchRetry?.cancel();
     final saved = await database.getActiveDevice();
-    if (saved == null) {
-      _reconnectInProgress = false;
-      return false;
-    }
-
+    if (saved == null) return;
     try {
       await _client.ensureBluetoothReady();
-      final device = BluetoothDevice.fromId(saved.deviceId);
-      await connect(device, name: saved.name);
-      _autoReconnectDelay = const Duration(seconds: 3);
-      _reconnectInProgress = false;
-      // Reconnecting is not the same as catching up. `connect` only performs
-      // the handshake, so a cold launch that auto-reconnected would sit on a
-      // live connection showing yesterday's numbers until the user pulled to
-      // refresh. Going through the existing debounced refresh rather than
-      // calling syncNow directly keeps this off the connect path — syncNow
-      // reconnects when it finds no link, and calling it from inside the
-      // reconnect would close that loop on itself.
-      _scheduleQuickRefresh();
-      return true;
+      await _client.watch(BluetoothDevice.fromId(saved.deviceId));
+      _update(_status.copyWith(clearError: true));
     } on Exception catch (error) {
       // Logged as well as surfaced: the status field shows the user one
       // sentence, which is right for them and useless for working out why a
       // particular ring will not come back.
-      debugPrint('Auto-connect to ${saved.deviceId} failed: $error');
-      _reconnectInProgress = false;
-      _update(
-        _status.copyWith(
-          connection: RingConnectionState.disconnected,
-          errorMessage: _describe(error),
-        ),
-      );
-      _autoReconnectDelay = Duration(
-        milliseconds: (_autoReconnectDelay.inMilliseconds * 1.5).round().clamp(
-          3000,
-          _maxAutoReconnectDelay.inMilliseconds,
-        ),
-      );
-      _scheduleAutoReconnect();
-      return false;
+      debugPrint('Watching ${saved.deviceId} failed: $error');
+      _update(_status.copyWith(errorMessage: _describe(error)));
+      _watchRetry = Timer(const Duration(seconds: 15), () {
+        unawaited(_watchPairedRing());
+      });
     }
+  }
+
+  Future<void> _ensureSessionSetUp() => _sessionSetUp ??= _setUpSession();
+
+  /// Runs once per link: records the ring, performs the handshake, then
+  /// catches up.
+  Future<void> _setUpSession() async {
+    final device = _client.device;
+    if (device == null) return;
+    final id = device.remoteId.str;
+    final name = _pendingName ??
+        (_status.deviceId == id ? _status.deviceName : null) ??
+        device.platformName;
+    _pendingName = null;
+
+    try {
+      await database.savePairedDevice(
+        deviceId: id,
+        name: name,
+        firmwareRevision: _client.firmwareRevision,
+        hardwareRevision: _client.hardwareRevision,
+      );
+    } on Exception catch (error) {
+      debugPrint('Saving paired ring failed: $error');
+    }
+    _update(
+      _status.copyWith(
+        deviceId: id,
+        deviceName: name,
+        firmwareRevision: _client.firmwareRevision,
+        supportsBigData: _client.supportsBigData,
+        clearError: true,
+      ),
+    );
+    await _handshake();
+    // Reconnecting is not the same as catching up. Without this, a link the
+    // OS restored would sit showing yesterday's numbers until the user pulled
+    // to refresh. The debounced refresh keeps it out of the handshake itself
+    // and yields to a sync someone else has already started.
+    _scheduleQuickRefresh();
+  }
+
+  /// Waits for the paired ring to be connected and handshaken.
+  Future<bool> _waitForSession(Duration timeout) async {
+    if (!_client.isConnected) {
+      try {
+        await _client.connectionState
+            .firstWhere((state) => state == RingConnectionState.connected)
+            .timeout(timeout);
+      } on TimeoutException {
+        return false;
+      }
+    }
+    await _ensureSessionSetUp();
+    return _client.isConnected;
   }
 
   /// Everything that must happen before history is trustworthy.
@@ -339,15 +359,13 @@ class RingRepository implements SyncSink {
 
   Future<void> disconnect() async {
     _manualDisconnect = true;
-    _autoReconnectTimer?.cancel();
+    _watchRetry?.cancel();
     _batteryPoll?.cancel();
     _liveKeepAlive?.cancel();
     await _client.disconnect();
   }
 
   Future<void> forgetRing() async {
-    _manualDisconnect = true;
-    _autoReconnectTimer?.cancel();
     final id = _status.deviceId;
     await disconnect();
     if (id != null) await database.forgetDevice(id);
@@ -358,7 +376,10 @@ class RingRepository implements SyncSink {
 
   Future<void> syncNow({int? backfillDays}) async {
     if (!_client.isConnected) {
-      final reconnected = await reconnect();
+      if (!_status.isPaired) return;
+      _manualDisconnect = false;
+      unawaited(_watchPairedRing());
+      final reconnected = await _waitForSession(const Duration(seconds: 15));
       if (!reconnected) {
         _update(
           _status.copyWith(
@@ -377,7 +398,10 @@ class RingRepository implements SyncSink {
   Future<void> onAppResumed() async {
     if (_sync.isRunning) return;
     await ensureConnected();
-    if (_client.isConnected) await syncNow(backfillDays: 1);
+    if (_client.isConnected) {
+      await _ensureSessionSetUp();
+      await syncNow(backfillDays: 1);
+    }
     // Also the retry point. A sync that times out reports an error and no
     // finish time, so it never reaches [_afterSyncCompleted] — without this,
     // a flaky ring would quietly stop anything downstream from ever catching
@@ -823,6 +847,7 @@ class RingRepository implements SyncSink {
       _status.copyWith(
         live: merged,
         battery: merged.battery,
+        batteryReadAt: reading.battery != null ? reading.timestamp : null,
         charging: merged.charging ?? _status.charging,
       ),
     );
@@ -885,7 +910,7 @@ class RingRepository implements SyncSink {
     _liveHrFallback?.cancel();
     _batteryPoll?.cancel();
     _refreshDebounce?.cancel();
-    _autoReconnectTimer?.cancel();
+    _watchRetry?.cancel();
     await _connectionSubscription?.cancel();
     await _frameSubscription?.cancel();
     await _syncSubscription?.cancel();

@@ -101,6 +101,21 @@ class ColmiBleClient {
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
 
   RingConnectionState _state = RingConnectionState.disconnected;
+
+  /// True while the app wants a standing link to [_device]. The operating
+  /// system holds a pending connection for as long as this is set, and
+  /// re-establishes it whenever the ring comes back into range.
+  bool _watching = false;
+
+  /// Bumped whenever the link drops, so a session set-up that was still
+  /// discovering services when it happened abandons its results.
+  int _linkGeneration = 0;
+  bool _linkWasUp = false;
+
+  /// Completed when the next session is ready; only set while [connect] is
+  /// waiting for one.
+  Completer<void>? _sessionReady;
+
   String? _firmwareRevision;
   String? _hardwareRevision;
 
@@ -112,7 +127,11 @@ class ColmiBleClient {
   String? get firmwareRevision => _firmwareRevision;
   String? get hardwareRevision => _hardwareRevision;
 
-  bool get isConnected => _device?.isConnected ?? false;
+  /// True once the link is up *and* the command service is bound — the point
+  /// at which writes can actually reach the ring. The link alone is not
+  /// enough: between the two, every write would fail.
+  bool get isConnected =>
+      _writeV1 != null && (_device?.isConnected ?? false);
 
   /// True once the big-data service is bound. Sleep, SpO2 history and
   /// temperature are unavailable when this is false, and the UI says so
@@ -120,8 +139,17 @@ class ColmiBleClient {
   bool get supportsBigData => _writeV2 != null;
 
   void _emitState(RingConnectionState next) {
+    if (next == _state) return;
     _state = next;
     if (!_connection.isClosed) _connection.add(next);
+  }
+
+  /// What the link is doing when nothing is scanning over it.
+  RingConnectionState get _restingState {
+    if (isConnected) return RingConnectionState.connected;
+    return _watching
+        ? RingConnectionState.reconnecting
+        : RingConnectionState.disconnected;
   }
 
   Future<void> ensureBluetoothReady() async {
@@ -253,13 +281,7 @@ class ColmiBleClient {
       }
       debugPrint('BLE scan finished: ${found.length} device(s) seen, '
           '${found.values.where((r) => r.isRecognised).length} recognised');
-      if (_state == RingConnectionState.scanning) {
-        _emitState(
-          isConnected
-              ? RingConnectionState.connected
-              : RingConnectionState.disconnected,
-        );
-      }
+      if (_state == RingConnectionState.scanning) _emitState(_restingState);
     }
   }
 
@@ -274,45 +296,161 @@ class ColmiBleClient {
       });
   }
 
-  Future<void> connect(BluetoothDevice device) async {
-    _emitState(RingConnectionState.connecting);
-    _device = device;
-    _reassembler.reset();
-
-    await _connectionSubscription?.cancel();
-    _connectionSubscription = device.connectionState.listen((state) {
-      if (state == BluetoothConnectionState.disconnected) {
-        _releaseCharacteristics();
-        _emitState(RingConnectionState.disconnected);
-      }
-    });
-
-    await device.connect(
-      autoConnect: false,
-      timeout: const Duration(seconds: 20),
-    );
-
-    // A larger MTU keeps big-data frames from fragmenting excessively.
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        await device.requestMtu(247);
-      } on Exception catch (error) {
-        debugPrint('MTU negotiation declined: $error');
-      }
+  /// Connects to [device] and waits until it is ready for commands.
+  ///
+  /// Used when pairing, where the person is watching and needs an answer.
+  /// The link it leaves behind is a standing one, exactly as [watch] makes:
+  /// once paired, the ring reconnects on its own.
+  Future<void> connect(
+    BluetoothDevice device, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (_device != null && _device!.remoteId != device.remoteId) {
+      await disconnect();
     }
-
-    final services = await device.discoverServices();
-    await _bindV1(services);
-    await _bindV2(services);
-    await _readDeviceInfo(services);
-
-    if (_writeV1 == null) {
+    final ready = Completer<void>();
+    _sessionReady = ready;
+    try {
+      await watch(device);
+    } on Exception {
+      if (identical(_sessionReady, ready)) _sessionReady = null;
+      rethrow;
+    }
+    if (isConnected) {
+      if (identical(_sessionReady, ready)) _sessionReady = null;
+      return;
+    }
+    try {
+      await ready.future.timeout(timeout);
+    } on TimeoutException {
+      if (identical(_sessionReady, ready)) _sessionReady = null;
+      await disconnect();
       throw const RingException(
-        'This device does not expose the ring command service.',
+        "Couldn't reach the ring. Bring it closer and try again.",
       );
     }
+  }
 
-    _emitState(RingConnectionState.connected);
+  /// Keeps a standing connection to [device] without waiting for it.
+  ///
+  /// This is the operating system's auto-connect rather than a retry loop:
+  /// CoreBluetooth holds a connect request that never times out, and Android
+  /// reconnects an auto-connect GATT client in the background. Either way
+  /// the ring is picked up whenever it is in range, including after the app
+  /// was backgrounded or the ring walked out of range and came back — with
+  /// no timer here guessing when to try again. Every time the link comes up,
+  /// [_onLinkState] binds the services afresh.
+  ///
+  /// Safe to call repeatedly; it only re-arms what is missing.
+  Future<void> watch(BluetoothDevice device) async {
+    if (_device != null && _device!.remoteId != device.remoteId) {
+      await disconnect();
+    }
+    final alreadyWatching =
+        _watching && _device?.remoteId == device.remoteId;
+    _device = device;
+    _watching = true;
+
+    if (!alreadyWatching) {
+      _reassembler.reset();
+      await _connectionSubscription?.cancel();
+      _connectionSubscription = device.connectionState.listen(_onLinkState);
+      _emitState(_restingState);
+    }
+
+    if (!device.isAutoConnectEnabled) {
+      // `mtu: null` is required with auto-connect; the session set-up asks
+      // for a larger MTU itself once the link is up.
+      await device.connect(autoConnect: true, mtu: null);
+    }
+  }
+
+  void _onLinkState(BluetoothConnectionState state) {
+    final device = _device;
+    if (device == null) return;
+    if (state == BluetoothConnectionState.connected) {
+      _linkWasUp = true;
+      unawaited(_setUpSession(device));
+    } else if (state == BluetoothConnectionState.disconnected) {
+      final dropped = _linkWasUp;
+      _linkWasUp = false;
+      _linkGeneration++;
+      _releaseCharacteristics();
+      _emitState(_restingState);
+      // Apple platforms re-issue an auto-connect themselves; this covers a
+      // link that was dropped without one armed, so "watching" stays true
+      // to its word. Only after a real drop: the stream's initial
+      // "disconnected" arrives while [watch] is still arming.
+      if (dropped && _watching && !device.isAutoConnectEnabled) {
+        device.connect(autoConnect: true, mtu: null).catchError((Object e) {
+          debugPrint('Re-arming auto-connect failed: $e');
+        });
+      }
+    }
+  }
+
+  /// Everything between "the radio link is up" and "commands can be sent".
+  Future<void> _setUpSession(BluetoothDevice device) async {
+    final generation = ++_linkGeneration;
+    _emitState(RingConnectionState.connecting);
+    try {
+      // A larger MTU keeps big-data frames from fragmenting excessively.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await device.requestMtu(247);
+        } on Exception catch (error) {
+          debugPrint('MTU negotiation declined: $error');
+        }
+      }
+
+      final services = await device.discoverServices();
+      if (generation != _linkGeneration) return;
+      await _bindV1(services);
+      await _bindV2(services);
+      await _readDeviceInfo(services);
+      if (generation != _linkGeneration) return;
+
+      if (_writeV1 == null) {
+        throw const RingException(
+          'This device does not expose the ring command service.',
+        );
+      }
+
+      _emitState(RingConnectionState.connected);
+      final ready = _sessionReady;
+      _sessionReady = null;
+      ready?.complete();
+    } on Exception catch (error) {
+      if (generation != _linkGeneration) return;
+      debugPrint('Ring session set-up failed: $error');
+      final waiter = _sessionReady;
+      _sessionReady = null;
+      if (waiter != null) {
+        // Someone is pairing and waiting on exactly this attempt. Give them
+        // the failure and stop, rather than silently retrying a device that
+        // may not be a ring at all.
+        await disconnect();
+        waiter.completeError(error);
+        return;
+      }
+      // A standing link to a ring we already know. Drop this half-open link
+      // and let auto-connect bring it back; a link left up with nothing
+      // bound would sit there looking connected while every write failed.
+      _releaseCharacteristics();
+      try {
+        await device.disconnect();
+      } on Exception catch (disconnectError) {
+        debugPrint('Dropping half-open link failed: $disconnectError');
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+      if (_watching && identical(_device, device)) {
+        try {
+          await device.connect(autoConnect: true, mtu: null);
+        } on Exception catch (reconnectError) {
+          debugPrint('Re-arming auto-connect failed: $reconnectError');
+        }
+      }
+    }
   }
 
   BluetoothService? _findService(List<BluetoothService> services, String uuid) {
@@ -475,7 +613,12 @@ class ColmiBleClient {
     await characteristic.write(data, withoutResponse: withoutResponse);
   }
 
+  /// Drops the link and stops the operating system from re-establishing it.
   Future<void> disconnect() async {
+    _watching = false;
+    _linkGeneration++;
+    final waiter = _sessionReady;
+    _sessionReady = null;
     _writeQueue.clear();
     await _notifyV1Subscription?.cancel();
     await _notifyV2Subscription?.cancel();
@@ -483,11 +626,16 @@ class ColmiBleClient {
     _notifyV1Subscription = null;
     _notifyV2Subscription = null;
     _connectionSubscription = null;
-    if (_device != null && _device!.isConnected) {
-      await _device!.disconnect();
+    // Unconditional: a ring that is out of range still has a pending
+    // auto-connect request, and only a disconnect cancels it.
+    try {
+      await _device?.disconnect();
+    } on Exception catch (error) {
+      debugPrint('Disconnect failed: $error');
     }
     _releaseCharacteristics();
     _emitState(RingConnectionState.disconnected);
+    waiter?.completeError(const RingException('Connection cancelled.'));
   }
 
   void _releaseCharacteristics() {

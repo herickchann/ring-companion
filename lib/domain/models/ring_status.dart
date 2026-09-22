@@ -9,6 +9,7 @@ class RingStatus {
     this.deviceId,
     this.firmwareRevision,
     this.battery,
+    this.batteryReadAt,
     this.charging = false,
     this.supportsBigData = true,
     this.sync = const SyncProgress.idle(),
@@ -26,6 +27,10 @@ class RingStatus {
   final String? deviceId;
   final String? firmwareRevision;
   final int? battery;
+
+  /// When [battery] was read. The level survives restarts and disconnects,
+  /// so without this a figure from days ago reads as the current charge.
+  final DateTime? batteryReadAt;
   final bool charging;
 
   /// False when the ring exposes no big-data service, meaning sleep, SpO2
@@ -47,12 +52,19 @@ class RingStatus {
   bool get isConnected => connection == RingConnectionState.connected;
   bool get isPaired => deviceId != null;
 
+  /// Paired and wanted, but not ready yet: the app is waiting for the ring to
+  /// come into range, or setting up a link that just came up.
+  bool get isSearching =>
+      connection == RingConnectionState.reconnecting ||
+      connection == RingConnectionState.connecting;
+
   RingStatus copyWith({
     RingConnectionState? connection,
     String? deviceName,
     String? deviceId,
     String? firmwareRevision,
     int? battery,
+    DateTime? batteryReadAt,
     bool? charging,
     bool? supportsBigData,
     SyncProgress? sync,
@@ -72,6 +84,7 @@ class RingStatus {
       deviceId: deviceId ?? this.deviceId,
       firmwareRevision: firmwareRevision ?? this.firmwareRevision,
       battery: battery ?? this.battery,
+      batteryReadAt: batteryReadAt ?? this.batteryReadAt,
       charging: charging ?? this.charging,
       supportsBigData: supportsBigData ?? this.supportsBigData,
       sync: sync ?? this.sync,

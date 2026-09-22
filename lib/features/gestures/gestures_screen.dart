@@ -145,13 +145,21 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
               children: [
               if (!status.isConnected)
                 EmptyState(
-                  icon: Icons.bluetooth_disabled,
-                  title: 'Ring not connected',
-                  message: 'Gesture training needs an active connection.',
-                  action: FilledButton(
-                    onPressed: repository.reconnect,
-                    child: const Text('Reconnect'),
-                  ),
+                  icon: status.isSearching
+                      ? Icons.bluetooth_searching
+                      : Icons.bluetooth_disabled,
+                  title: status.isSearching
+                      ? 'Looking for your ring'
+                      : 'Ring not connected',
+                  message: status.isSearching
+                      ? 'Keep it nearby — it connects on its own.'
+                      : 'Gesture training needs an active connection.',
+                  action: status.isSearching
+                      ? null
+                      : FilledButton(
+                          onPressed: repository.reconnect,
+                          child: const Text('Connect'),
+                        ),
                 )
               else ...[
                 const SectionHeader(

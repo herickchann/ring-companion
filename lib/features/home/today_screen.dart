@@ -60,7 +60,7 @@ class TodayScreen extends ConsumerWidget {
         IconButton(
           tooltip: 'Ring',
           onPressed: () => context.go(AppRoutes.ring),
-          icon: _BatteryPip(status: status),
+          icon: _RingPip(status: status),
         ),
       ],
       slivers: [
@@ -250,41 +250,126 @@ class _HeartTrace extends StatelessWidget {
   }
 }
 
-class _BatteryPip extends StatelessWidget {
-  const _BatteryPip({required this.status});
+/// The ring's state in the corner of Today, in one of three unmistakable
+/// forms: the charge when linked, a breathing glyph and "Connecting" while
+/// the app looks for it, and "Offline" when it has stopped looking.
+///
+/// Greying the last charge was the only signal before, and a grey number
+/// reads the same whether the app is about to connect or never will.
+class _RingPip extends StatefulWidget {
+  const _RingPip({required this.status});
 
   final RingStatus status;
 
   @override
+  State<_RingPip> createState() => _RingPipState();
+}
+
+class _RingPipState extends State<_RingPip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  bool get _searching => widget.status.isPaired && widget.status.isSearching;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncBreath();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RingPip old) {
+    super.didUpdateWidget(old);
+    _syncBreath();
+  }
+
+  void _syncBreath() {
+    if (_searching && !Motion.reduced(context)) {
+      if (!_breath.isAnimating) _breath.repeat(reverse: true);
+    } else {
+      _breath.stop();
+      _breath.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final status = widget.status;
     if (!status.isPaired) {
       return Icon(Icons.add_circle_outline, color: colors.inkMuted);
     }
+
     final battery = status.battery;
-    final color = switch (battery) {
-      null => colors.inkFaint,
-      < 15 => colors.alert,
-      < 30 => colors.awake,
-      _ => colors.inkMuted,
-    };
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // The ring's own glyph rather than a battery pictogram: this is the
-        // ring's charge, and the drawn set already says "ring" everywhere.
-        IconTheme(
-          data: IconThemeData(color: color, size: 16),
-          child: const RingGlyph(RingGlyphKind.today, selected: true),
-        ),
-        const SizedBox(width: 5),
-        Text(
+    final (String label, Color color, String semantics) = switch (status) {
+      _ when status.isConnected => (
           battery == null ? '—' : '$battery%',
-          style: AppTheme.numeral(
-            Theme.of(context).textTheme.bodySmall,
-          )?.copyWith(color: color, fontWeight: FontWeight.w600),
+          switch (battery) {
+            null => colors.inkFaint,
+            < 15 => colors.alert,
+            < 30 => colors.awake,
+            _ => colors.inkMuted,
+          },
+          battery == null
+              ? 'Ring connected.'
+              : 'Ring connected, battery $battery percent.',
         ),
-      ],
+      _ when _searching => (
+          'Connecting',
+          colors.inkMuted,
+          'Connecting to your ring.',
+        ),
+      _ => ('Offline', colors.inkFaint, 'Ring offline.'),
+    };
+
+    final textStyle = AppTheme.numeral(
+      Theme.of(context).textTheme.bodySmall,
+    )?.copyWith(color: color, fontWeight: FontWeight.w600);
+
+    // The glyph breathes only while connecting; everywhere else it holds
+    // still, so motion itself means "working on it".
+    final glyph = FadeTransition(
+      opacity: _breath.drive(
+        Tween<double>(begin: 0.3, end: 1).chain(
+          CurveTween(curve: Curves.easeInOut),
+        ),
+      ),
+      child: IconTheme(
+        data: IconThemeData(color: color, size: 16),
+        child: RingGlyph(
+          RingGlyphKind.today,
+          // Hollow when offline, filled once there is something to talk to.
+          selected: status.isConnected || _searching,
+        ),
+      ),
+    );
+
+    return Semantics(
+      label: semantics,
+      liveRegion: true,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          glyph,
+          const SizedBox(width: 5),
+          AnimatedSwitcher(
+            duration: Motion.scaled(context, Motion.quick),
+            transitionBuilder: (child, animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: Text(label, key: ValueKey(label), style: textStyle),
+          ),
+        ],
+      ),
     );
   }
 }
