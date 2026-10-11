@@ -15,12 +15,14 @@ class DetailScreen extends StatelessWidget {
   const DetailScreen({
     super.key,
     required this.title,
-    required this.pager,
+    this.pager,
     required this.children,
   });
 
   final String title;
-  final DayPager pager;
+
+  /// Absent on a page that reads a span of days rather than one.
+  final DayPager? pager;
   final List<Widget> children;
 
   @override
@@ -31,7 +33,7 @@ class DetailScreen extends StatelessWidget {
           SliverAppBar(
             pinned: true,
             title: Text(title),
-            actions: [pager, const SizedBox(width: 6)],
+            actions: [?pager, const SizedBox(width: 6)],
           ),
           ScreenContent(children: [const Gap(14), ...children]),
         ],

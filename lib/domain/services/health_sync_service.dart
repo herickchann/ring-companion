@@ -5,6 +5,7 @@ import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/data/repositories/metrics_repository.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:colmi_portal/domain/models/workout_kind.dart';
 import 'package:colmi_portal/domain/services/workout_detector.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
@@ -618,13 +619,37 @@ class HealthSyncService {
           )
           .fold<int>(0, (sum, interval) => sum + interval.distanceMeters);
 
-      final activity = switch (workout.kind) {
+      // Health keeps whatever it is given, and a wrong "badminton" sits in it
+      // as fact. So a session the wearer has not confirmed is only ever
+      // written as the broad kind movement alone justifies, and a candidate
+      // found from heart rate with no movement — which could as easily be a
+      // stressful meeting — is not written at all until it is confirmed.
+      final trusted =
+          workout.confirmed || workout.origin == WorkoutOrigin.recorded;
+      if (!trusted && workout.origin == WorkoutOrigin.heartRate) continue;
+      final kind = trusted ||
+              workout.kind == WorkoutKind.walk ||
+              workout.kind == WorkoutKind.brisk ||
+              workout.kind == WorkoutKind.run
+          ? workout.kind
+          : WorkoutKind.other;
+
+      final activity = switch (kind) {
         WorkoutKind.run => HealthWorkoutActivityType.RUNNING,
         // Health Connect has no brisk-walk type of its own.
         WorkoutKind.walk ||
         WorkoutKind.brisk =>
           HealthWorkoutActivityType.WALKING,
-        WorkoutKind.other => HealthWorkoutActivityType.OTHER,
+        WorkoutKind.cycle => HealthWorkoutActivityType.BIKING,
+        WorkoutKind.badminton => HealthWorkoutActivityType.BADMINTON,
+        WorkoutKind.tennis => HealthWorkoutActivityType.TENNIS,
+        WorkoutKind.strength => HealthWorkoutActivityType.STRENGTH_TRAINING,
+        WorkoutKind.hiit =>
+          HealthWorkoutActivityType.HIGH_INTENSITY_INTERVAL_TRAINING,
+        // Soccer, basketball and the rest look the same to a ring, and
+        // Health wants one of them by name.
+        WorkoutKind.teamSport || WorkoutKind.other =>
+          HealthWorkoutActivityType.OTHER,
       };
 
       final ok = await _writeOne(
@@ -634,7 +659,7 @@ class HealthSyncService {
           end: workout.end,
           totalEnergyBurned: workout.calories > 0 ? workout.calories : null,
           totalDistance: metres > 0 ? metres : null,
-          title: workout.kind.label,
+          title: kind.label,
         ),
       );
       if (ok) written++;

@@ -7,10 +7,15 @@ import 'package:colmi_portal/domain/models/samples.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// The day's 15-minute activity buckets.
+/// The day's activity buckets, at whatever length the ring logged them.
 ///
 /// Idle stretches during waking hours are shaded rather than left blank, so
 /// the inactivity penalty on the activity score has a visible cause.
+///
+/// The chart used to assume quarter-hours. The R09 logs whole hours, so each
+/// hour's steps landed in its first quarter and the other three were shaded
+/// as idle: every active hour read as three-quarters still. The slot length
+/// now follows the log's own bucket length.
 class DayBarChart extends StatefulWidget {
   const DayBarChart({
     super.key,
@@ -41,6 +46,13 @@ class _DayBarChartState extends State<DayBarChart>
 
   int? _selected;
 
+  /// Minutes each bar covers: an hour for an hourly log, otherwise the
+  /// quarter-hour the protocol indexes by.
+  int get _slotMinutes =>
+      widget.intervals.bucketSpan.inMinutes >= 45 ? 60 : 15;
+
+  int get _slotCount => Duration.minutesPerDay ~/ _slotMinutes;
+
   @override
   void dispose() {
     _grow.dispose();
@@ -48,7 +60,9 @@ class _DayBarChartState extends State<DayBarChart>
   }
 
   void _select(Offset position, double width) {
-    final index = ((position.dx / width) * 96).floor().clamp(0, 95);
+    final index = ((position.dx / width) * _slotCount)
+        .floor()
+        .clamp(0, _slotCount - 1);
     if (index != _selected) {
       HapticFeedback.selectionClick();
       setState(() => _selected = index);
@@ -60,18 +74,23 @@ class _DayBarChartState extends State<DayBarChart>
     final theme = Theme.of(context);
     final colors = context.colors;
 
-    // Fill all 96 buckets so the axis is a real day, not just the busy parts.
-    final buckets = List<int>.filled(96, 0);
+    final slotMinutes = _slotMinutes;
+    int slotOf(DateTime time) =>
+        (time.hour * 60 + time.minute) ~/ slotMinutes;
+
+    // Fill every slot so the axis is a real day, not just the busy parts.
+    final buckets = List<int>.filled(_slotCount, 0);
     for (final interval in widget.intervals) {
-      final index =
-          (interval.timestamp.hour * 4) + (interval.timestamp.minute ~/ 15);
-      if (index >= 0 && index < 96) buckets[index] += interval.steps;
+      final index = slotOf(interval.timestamp);
+      if (index >= 0 && index < buckets.length) {
+        buckets[index] += interval.steps;
+      }
     }
     final peak = buckets.isEmpty ? 0 : buckets.reduce(math.max);
     final now = DateTime.now();
     final elapsed =
         widget.date != null && DateUtils.isSameDay(widget.date, now)
-            ? now.hour * 4 + now.minute ~/ 15
+            ? slotOf(now)
             : buckets.length;
 
     return Column(
@@ -83,7 +102,8 @@ class _DayBarChartState extends State<DayBarChart>
               ? Text(
                   peak == 0
                       ? 'No movement recorded yet'
-                      : 'Busiest 15 min: ${Format.count(peak)} steps',
+                      : 'Busiest ${slotMinutes == 60 ? 'hour' : '15 min'}: '
+                          '${Format.count(peak)} steps',
                   style: theme.textTheme.bodySmall,
                 )
               : Text(
@@ -113,6 +133,7 @@ class _DayBarChartState extends State<DayBarChart>
                     size: Size(width, widget.height),
                     painter: _DayBarPainter(
                       buckets: buckets,
+                      slotMinutes: slotMinutes,
                       elapsed: elapsed,
                       peak: peak,
                       grow: Motion.reduced(context) ? 1 : _grow.value,
@@ -132,16 +153,16 @@ class _DayBarChartState extends State<DayBarChart>
   }
 
   String _labelFor(int index) {
-    final hour = index ~/ 4;
-    final minute = (index % 4) * 15;
-    return '${hour.toString().padLeft(2, '0')}:'
-        '${minute.toString().padLeft(2, '0')}';
+    final minutes = index * _slotMinutes;
+    return '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(minutes % 60).toString().padLeft(2, '0')}';
   }
 }
 
 class _DayBarPainter extends CustomPainter {
   const _DayBarPainter({
     required this.buckets,
+    required this.slotMinutes,
     required this.elapsed,
     required this.peak,
     required this.grow,
@@ -152,8 +173,9 @@ class _DayBarPainter extends CustomPainter {
   });
 
   final List<int> buckets;
+  final int slotMinutes;
 
-  /// Quarters of the day that have already happened.
+  /// Slots of the day that have already happened.
   final int elapsed;
 
   final int peak;
@@ -167,6 +189,10 @@ class _DayBarPainter extends CustomPainter {
   static const _wakingStart = 8;
   static const _wakingEnd = 22;
 
+  /// Steps in an hour below which it counts as idle — the activity score's
+  /// own threshold, scaled to the slot.
+  static const _idleStepsPerHour = 50;
+
   @override
   void paint(Canvas canvas, Size size) {
     const gutter = 18.0;
@@ -175,12 +201,12 @@ class _DayBarPainter extends CustomPainter {
     final scale = peak <= 0 ? 0.0 : chartHeight / peak;
 
     for (var i = 0; i < buckets.length; i++) {
-      final hour = i ~/ 4;
+      final hour = i * slotMinutes ~/ 60;
       final x = i * barWidth;
       final steps = buckets[i];
 
-      // Shade idle waking quarters so the gaps are legible as gaps.
-      if (steps < 20 &&
+      // Shade idle waking slots so the gaps are legible as gaps.
+      if (steps < _idleStepsPerHour * slotMinutes / 60 &&
           i < elapsed &&
           hour >= _wakingStart &&
           hour < _wakingEnd) {
@@ -229,5 +255,6 @@ class _DayBarPainter extends CustomPainter {
       old.grow != grow ||
       old.elapsed != elapsed ||
       old.selected != selected ||
+      old.slotMinutes != slotMinutes ||
       old.buckets != buckets;
 }

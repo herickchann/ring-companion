@@ -66,7 +66,7 @@ class CycleInsights {
 
     final signals = <CycleSignal>[];
     for (final day in withTemperature) {
-      final delta = day.skinTemperature! - temperatureBaseline.mean;
+      final delta = day.skinTemperature! - temperatureBaseline.typical;
       signals.add(
         CycleSignal(
           date: day.date,

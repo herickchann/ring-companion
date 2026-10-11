@@ -1,6 +1,7 @@
 import 'package:colmi_portal/core/feedback/haptics.dart';
 import 'package:colmi_portal/core/format/formatters.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/theme/app_theme.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
@@ -8,12 +9,16 @@ import 'package:colmi_portal/core/widgets/section.dart';
 import 'package:colmi_portal/core/widgets/sparkline.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:colmi_portal/core/widgets/workout_icon.dart';
 import 'package:colmi_portal/domain/models/day_tag.dart';
+import 'package:colmi_portal/domain/models/workout_kind.dart';
+import 'package:colmi_portal/domain/services/body_week.dart';
 import 'package:colmi_portal/domain/services/correlation_engine.dart';
 import 'package:colmi_portal/domain/services/cycle_insights.dart';
 import 'package:colmi_portal/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 class TrendsScreen extends ConsumerStatefulWidget {
   const TrendsScreen({super.key});
@@ -32,7 +37,11 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   static const _groups = <({String title, List<String> metrics})>[
     (
       title: 'Recovery',
-      metrics: [BaselineMetric.hrv, BaselineMetric.restingHeartRate],
+      metrics: [
+        BaselineMetric.hrv,
+        BaselineMetric.restingHeartRate,
+        BaselineMetric.heartRateDip,
+      ],
     ),
     (
       title: 'Sleep',
@@ -45,7 +54,9 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       title: 'Body',
       metrics: [
         BaselineMetric.skinTemperature,
+        BaselineMetric.temperatureRange,
         BaselineMetric.spO2,
+        BaselineMetric.spO2Dips,
         BaselineMetric.stress,
       ],
     ),
@@ -67,12 +78,20 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       slivers: [
         ScreenContent(
           children: [
+            SectionHeader(
+              'Your week',
+              rule: false,
+              subtitle: 'The last seven nights against the four weeks before '
+                  'them.',
+              onTap: () => context.push(AppRoutes.body),
+            ),
+            const _WeekReview(),
+            const Gap.section(),
             // Tagging lives beside the analysis it feeds rather than on
             // Today, where it was the one block asking for something on a
             // page otherwise telling you things.
             const SectionHeader(
               'Marks',
-              rule: false,
               subtitle: 'What happened today, so these trends can weigh it.',
             ),
             DayTagBar(date: startOfDay(DateTime.now())),
@@ -151,9 +170,13 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   }
 
   Color _colorFor(AppColors colors, String metric) => switch (metric) {
-        BaselineMetric.restingHeartRate => colors.alert,
+        BaselineMetric.restingHeartRate ||
+        BaselineMetric.heartRateDip =>
+          colors.alert,
         BaselineMetric.hrv => colors.readiness,
-        BaselineMetric.skinTemperature => colors.awake,
+        BaselineMetric.skinTemperature ||
+        BaselineMetric.temperatureRange =>
+          colors.awake,
         BaselineMetric.sleepDuration ||
         BaselineMetric.sleepEfficiency =>
           colors.sleep,
@@ -241,12 +264,75 @@ class _MetricRow extends StatelessWidget {
       BaselineMetric.sleepDuration => Format.duration(value.round()),
       BaselineMetric.sleepEfficiency => '${value.round()}%',
       BaselineMetric.spO2 => '${value.round()}%',
-      BaselineMetric.skinTemperature => '${value.toStringAsFixed(2)} °C',
+      BaselineMetric.skinTemperature ||
+      BaselineMetric.temperatureRange =>
+        '${value.toStringAsFixed(2)} °C',
+      BaselineMetric.heartRateDip => '${value.round()}%',
+      BaselineMetric.spO2Dips => '${value.round()} h',
       BaselineMetric.hrv => '${value.round()} ms',
       BaselineMetric.restingHeartRate => '${value.round()} bpm',
       BaselineMetric.steps => Format.count(value.round()),
       _ => value.toStringAsFixed(0),
     };
+  }
+}
+
+/// The week in a few sentences, each only there because something passed a
+/// threshold — a quiet week reads short.
+class _WeekReview extends ConsumerWidget {
+  const _WeekReview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final week = ref.watch(bodyWeekProvider).value;
+    if (week == null) return const SizedBox.shrink();
+
+    if (week.review.isEmpty) {
+      return const EmptyState(
+        icon: Icons.calendar_view_week_outlined,
+        title: 'Nothing to review yet',
+        message: 'A weekly review needs about a week of nights, and a few '
+            'weeks before them to compare against.',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < week.review.length; i++) ...[
+          if (i > 0) const Rule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.only(top: 7, right: 13),
+                  decoration: BoxDecoration(
+                    color: switch (week.review[i].tone) {
+                      ReviewTone.good => colors.deep,
+                      ReviewTone.attention => colors.awake,
+                      ReviewTone.neutral => colors.inkFaint,
+                    },
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    week.review[i].text,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -382,7 +468,8 @@ class _TagImpact extends ConsumerWidget {
                 child: Row(
                   children: [
                     Icon(
-                      DayTagKind.byId(impacts[i].tag)?.icon ??
+                      _afterWorkout(impacts[i].tag)?.icon ??
+                          DayTagKind.byId(impacts[i].tag)?.icon ??
                           Icons.sell_outlined,
                       size: 17,
                       color: colors.inkMuted,
@@ -395,13 +482,19 @@ class _TagImpact extends ConsumerWidget {
                           Text(
                             // The stored key is a slug; nobody wants to read
                             // "hard_session" as a finding.
-                            DayTagKind.labelOf(impacts[i].tag),
+                            _afterWorkout(impacts[i].tag) != null
+                                ? 'After ${_afterWorkout(impacts[i].tag)!.label.toLowerCase()}'
+                                : DayTagKind.labelOf(impacts[i].tag),
                             style: theme.textTheme.titleMedium,
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${BaselineMetric.labelOf(impacts[i].metric)} '
-                            'across ${impacts[i].taggedDays} tagged days',
+                            _afterWorkout(impacts[i].tag) != null
+                                ? '${BaselineMetric.labelOf(impacts[i].metric)} '
+                                    'that night, across '
+                                    '${impacts[i].taggedDays} sessions'
+                                : '${BaselineMetric.labelOf(impacts[i].metric)} '
+                                    'across ${impacts[i].taggedDays} tagged days',
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
@@ -411,8 +504,15 @@ class _TagImpact extends ConsumerWidget {
                       Format.signed(impacts[i].delta.round()),
                       style: AppTheme.numeral(theme.textTheme.titleMedium)
                           ?.copyWith(
-                        color:
-                            impacts[i].delta >= 0 ? colors.deep : colors.alert,
+                        // Better is higher for most of what a tag moves, but
+                        // a higher resting heart rate is the cost of a hard
+                        // day, not a gain.
+                        color: (impacts[i].metric ==
+                                    BaselineMetric.restingHeartRate
+                                ? impacts[i].delta <= 0
+                                : impacts[i].delta >= 0)
+                            ? colors.deep
+                            : colors.alert,
                       ),
                     ),
                   ],
@@ -457,8 +557,44 @@ class _TagImpact extends ConsumerWidget {
       );
       if (impact != null && impact.isMeaningful) results.add(impact);
     }
+
+    // What each kind of session costs the night after it. Only sessions the
+    // wearer has named — a guess that is wrong would teach the wrong lesson —
+    // and the *next* day's record, since a night is filed under the morning
+    // it ends on and a session cannot change the night before it.
+    final sessions = await database.workoutsBetween(
+      history.last.date,
+      DateTime.now().add(const Duration(days: 1)),
+    );
+    final byWorkout = <WorkoutKind, Set<DateTime>>{};
+    for (final session in sessions) {
+      if (!session.confirmed) continue;
+      byWorkout.putIfAbsent(session.kind, () => <DateTime>{}).add(
+            DateTime(
+              session.start.year,
+              session.start.month,
+              session.start.day + 1,
+            ),
+          );
+    }
+    for (final entry in byWorkout.entries) {
+      final impact = engine.tagImpact(
+        history: history,
+        metric: BaselineMetric.restingHeartRate,
+        tag: '$_afterPrefix${entry.key.name}',
+        taggedDays: entry.value,
+      );
+      if (impact != null && impact.isMeaningful) results.add(impact);
+    }
     return results;
   }
+
+  static const _afterPrefix = 'after:';
+
+  /// The kind of session a tag key stands for, or null for an ordinary tag.
+  static WorkoutKind? _afterWorkout(String tag) => tag.startsWith(_afterPrefix)
+      ? WorkoutKind.fromName(tag.substring(_afterPrefix.length))
+      : null;
 }
 
 class _CycleCard extends ConsumerWidget {

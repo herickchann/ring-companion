@@ -67,6 +67,7 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
           sentence: DayBrief.heartSentence(
             resting,
             baseline: baselines[BaselineMetric.restingHeartRate],
+            nightSamples: metrics?.nightHeartRateSamples ?? 0,
           ),
         ),
         const Gap(28),

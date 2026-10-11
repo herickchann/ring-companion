@@ -4,11 +4,15 @@ import 'package:colmi_portal/data/colmi/colmi_constants.dart';
 import 'package:colmi_portal/data/colmi/parsers/parse_result.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 
-/// Decodes the 15-minute activity log (`0x43`).
+/// Decodes the activity log (`0x43`).
 ///
 /// One packet per populated bucket. The date is transmitted as literal BCD —
-/// `0x24 0x08 0x18` means 2024-08-18 — and byte 4 is the quarter-of-day index,
-/// so 15-minute resolution is preserved rather than collapsed to the hour.
+/// `0x24 0x08 0x18` means 2024-08-18 — and byte 4 is the quarter-of-day index.
+///
+/// The index counts quarter-hours but the buckets are hours: every index seen
+/// is a multiple of four, one packet per hour, with the header's packet count
+/// matching the packets that arrive. So nothing is collapsed on the way in —
+/// each row is a full hour's steps, timestamped at the top of the hour.
 class ActivityLogParser {
   StreamParseResult<ActivityInterval> parse(Uint8List packet) {
     final marker = packet[1] & 0xff;
@@ -54,15 +58,28 @@ class ActivityLogParser {
   }
 }
 
-/// Decodes the 5-minute heart-rate log (`0x15`) for one day.
+/// Decodes the periodic heart-rate log (`0x15`) for one day.
 ///
-/// Packet 0 announces the total packet count. Packet 1 carries a 4-byte
-/// sync-from timestamp then 9 values; packets 2..n carry 13 values each. A
-/// zero means "no reading in this slot", not a heart rate of zero.
+/// Packet 0 announces the total packet count and the interval the log was
+/// recorded at. Packet 1 carries a 4-byte sync-from timestamp then 9 values;
+/// packets 2..n carry 13 values each. A zero means "no reading in this slot",
+/// not a heart rate of zero.
+///
+/// Sample times are anchored to midnight of the requested day and stepped by
+/// the interval. The timestamp in packet 1 is the ring's sync marker rather
+/// than the time of the first value, and both reference clients ignore it for
+/// placement too.
 class HeartRateLogParser {
-  int _totalPackets = 0;
+  /// Values carried by packet 1, after its four timestamp bytes.
+  static const _firstPacketValues = 9;
 
-  void reset() => _totalPackets = 0;
+  int _totalPackets = 0;
+  int _intervalMinutes = ColmiLimits.heartRateIntervalMinutes;
+
+  void reset() {
+    _totalPackets = 0;
+    _intervalMinutes = ColmiLimits.heartRateIntervalMinutes;
+  }
 
   StreamParseResult<HeartRateSample> parse(Uint8List packet, DateTime day) {
     final packetNumber = packet[1] & 0xff;
@@ -73,6 +90,7 @@ class HeartRateLogParser {
     }
     if (packetNumber == 0) {
       _totalPackets = packet[2] & 0xff;
+      _intervalMinutes = _resolveInterval(packet[3] & 0xff, _totalPackets);
       return const StreamParseResult.progress([]);
     }
 
@@ -80,10 +98,10 @@ class HeartRateLogParser {
     final startIndex = packetNumber == 1 ? 6 : 2;
     var minutesBefore = 0;
     if (packetNumber > 1) {
-      minutesBefore = 9 * ColmiLimits.heartRateIntervalMinutes;
+      minutesBefore = _firstPacketValues * _intervalMinutes;
       minutesBefore += (packetNumber - 2) *
           ColmiLimits.laterLogPacketValues *
-          ColmiLimits.heartRateIntervalMinutes;
+          _intervalMinutes;
     }
 
     final midnight = DateTime(day.year, day.month, day.day);
@@ -91,9 +109,17 @@ class HeartRateLogParser {
     for (var i = startIndex; i < packet.length - 1; i++) {
       final bpm = packet[i] & 0xff;
       if (bpm == 0) continue;
-      final minuteOfDay = minutesBefore +
-          (i - startIndex) * ColmiLimits.heartRateIntervalMinutes;
-      if (minuteOfDay >= 1440) break;
+      // A byte outside the sensor's range is not a slow or a racing heart, it
+      // is a slot the ring could not measure: 0xFF padding, or a reading taken
+      // while the optics had no skin contact. Dropped rather than stored —
+      // these are the values that turn a night's resting heart rate into a
+      // number the wearer does not recognise.
+      if (bpm < ColmiLimits.minPlausibleBpm ||
+          bpm > ColmiLimits.maxPlausibleBpm) {
+        continue;
+      }
+      final minuteOfDay = minutesBefore + (i - startIndex) * _intervalMinutes;
+      if (minuteOfDay >= ColmiLimits.minutesPerDay) break;
       samples.add(
         HeartRateSample(
           timestamp: midnight.add(Duration(minutes: minuteOfDay)),
@@ -107,6 +133,41 @@ class HeartRateLogParser {
     return isLast
         ? StreamParseResult.complete(samples)
         : StreamParseResult.progress(samples);
+  }
+
+  /// The interval the log was recorded at, in minutes.
+  ///
+  /// The app lets the wearer log every 5, 10, 15, 30 or 60 minutes, and this
+  /// used to assume 5 regardless. At any other setting every sample landed at
+  /// a fraction of its real time of day, so a whole day of readings piled up
+  /// in the small hours — inside the window resting heart rate is read from,
+  /// which then answered with the wearer's afternoon.
+  ///
+  /// The header byte is trusted only when it names a real interval *and* the
+  /// announced packet count could actually carry a day of it. Neither
+  /// reference client reads this byte at all, so a firmware that puts
+  /// something else there falls back to the old assumption rather than having
+  /// samples scattered on the strength of a guess.
+  static int _resolveInterval(int rangeByte, int totalPackets) {
+    if (!ColmiLimits.logIntervalMinutes.contains(rangeByte)) {
+      return ColmiLimits.heartRateIntervalMinutes;
+    }
+
+    // Slots the announced packets can hold: 9 in packet 1, 13 in each later
+    // one. Packet 0 is the header and carries no values.
+    final capacity = totalPackets > 1
+        ? _firstPacketValues +
+            (totalPackets - 2) * ColmiLimits.laterLogPacketValues
+        : 0;
+    if (capacity <= 0) return rangeByte;
+
+    // A day at this interval has to fit, and has to need more than one fewer
+    // packet would have held — otherwise the ring sized the response for a
+    // different interval than the one it named.
+    final needed = ColmiLimits.minutesPerDay ~/ rangeByte;
+    final fits = needed <= capacity &&
+        needed > capacity - ColmiLimits.laterLogPacketValues;
+    return fits ? rangeByte : ColmiLimits.heartRateIntervalMinutes;
   }
 }
 

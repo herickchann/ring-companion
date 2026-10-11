@@ -114,6 +114,37 @@ class ActivityInterval {
   double get kilocalories => calories / ringEnergyUnitsPerKcal;
 }
 
+/// What a stretch of the activity log says about its own bucket length.
+///
+/// The ring's activity log is hourly: every row on a real R09 sits on the hour,
+/// and the protocol numbers its slots in quarter-hours but only ever fills
+/// every fourth. Anything that treats a bucket as 15 minutes — a workout's
+/// end, a pace in steps a minute — is wrong by a factor of four, so the length
+/// is read from the gaps between the rows, and falls back to the hour the
+/// protocol actually uses.
+extension ActivityIntervalSpan on List<ActivityInterval> {
+  static const defaultSpan = Duration(minutes: 60);
+  static const _shortest = Duration(minutes: 15);
+
+  /// The usual gap between consecutive rows, never more than an hour and never
+  /// less than a quarter of one, or [defaultSpan] where there are too few rows
+  /// to tell. Gaps longer than an hour are the ring being off the wrist, not a
+  /// bucket, and are left out.
+  Duration get bucketSpan {
+    if (length < 2) return defaultSpan;
+    final times = [for (final interval in this) interval.timestamp]..sort();
+    final gaps = <Duration>[
+      for (var i = 1; i < times.length; i++)
+        if (times[i].difference(times[i - 1]) > Duration.zero &&
+            times[i].difference(times[i - 1]) <= defaultSpan)
+          times[i].difference(times[i - 1]),
+    ]..sort();
+    if (gaps.isEmpty) return defaultSpan;
+    final median = gaps[gaps.length ~/ 2];
+    return median < _shortest ? _shortest : median;
+  }
+}
+
 /// Raw accelerometer frame from the `0xA1` stream, used for gesture
 /// recognition and automatic workout detection.
 class AccelerometerSample {

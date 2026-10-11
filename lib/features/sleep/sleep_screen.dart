@@ -178,9 +178,9 @@ class _StageBreakdown extends ConsumerWidget {
       final baseline = baselines[key];
       if (baseline == null || !baseline.isUsable) return null;
       final share = session.stageShare(stage) * 100;
-      final delta = share - baseline.mean;
+      final delta = share - baseline.typical;
       return '${Format.signed(delta, unit: '%')} vs your usual '
-          '${baseline.mean.round()}%';
+          '${baseline.typical.round()}%';
     }
 
     return Column(

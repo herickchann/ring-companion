@@ -173,7 +173,8 @@ class ColmiCommands {
 
   // --------------------------------------------------------------- history
 
-  /// One day of 15-minute activity buckets. `daysAgo` 0 is today.
+  /// One day of activity buckets — hourly in practice, though indexed in
+  /// quarter-hours. `daysAgo` 0 is today.
   static Uint8List syncActivity(int daysAgo) => ColmiV1Codec.build(
         ColmiCommand.syncActivity,
         [daysAgo, 0x0f, 0x00, 0x5f, 0x01],

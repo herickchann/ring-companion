@@ -216,7 +216,7 @@ class ScoreEngine {
           '(${session.minutesIn(stage)} min)',
       value: share,
       baseline: baseline != null && baseline.isUsable
-          ? baseline.mean
+          ? baseline.typical
           : fallbackTarget,
     );
   }
@@ -259,7 +259,7 @@ class ScoreEngine {
     final bedtime = today.metric(BaselineMetric.bedtimeMinutes);
     if (bedtime == null || baseline == null || !baseline.isUsable) return null;
 
-    final driftMinutes = (bedtime - baseline.mean).abs();
+    final driftMinutes = (bedtime - baseline.typical).abs();
     // Half an hour of drift is unremarkable; two hours is not.
     final ratio = (1 - ((driftMinutes - 30) / 90)).clamp(0.0, 1.0);
     return ScoreContributor(
@@ -270,7 +270,7 @@ class ScoreEngine {
           ? 'Went to bed at your usual time'
           : '${driftMinutes.round()} min from your usual bedtime',
       value: bedtime,
-      baseline: baseline.mean,
+      baseline: baseline.typical,
     );
   }
 
@@ -311,10 +311,10 @@ class ScoreEngine {
           earned: 20 * _rampDown(z),
           weight: 20,
           detail: '${restingHeartRate.round()} bpm, '
-              '${_signed(restingHeartRate - rhrBaseline.mean, decimals: 0)} '
-              'vs your ${rhrBaseline.mean.round()} bpm baseline',
+              '${_signed(restingHeartRate - rhrBaseline.typical, decimals: 0)} '
+              'vs your ${rhrBaseline.typical.round()} bpm baseline',
           value: restingHeartRate,
-          baseline: rhrBaseline.mean,
+          baseline: rhrBaseline.typical,
         ),
       );
     }
@@ -329,10 +329,10 @@ class ScoreEngine {
           earned: 20 * _rampUp(z),
           weight: 20,
           detail: '${hrv.round()} ms, '
-              '${_signed(hrv - hrvBaseline.mean, decimals: 0, unit: ' ms')} '
+              '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' ms')} '
               'vs baseline',
           value: hrv,
-          baseline: hrvBaseline.mean,
+          baseline: hrvBaseline.typical,
         ),
       );
     }
@@ -343,7 +343,7 @@ class ScoreEngine {
         tempBaseline != null &&
         tempBaseline.isUsable) {
       final z = tempBaseline.zScore(temperature);
-      final delta = temperature - tempBaseline.mean;
+      final delta = temperature - tempBaseline.typical;
       contributors.add(
         ScoreContributor(
           label: 'Body temperature',
@@ -352,7 +352,7 @@ class ScoreEngine {
           // Absolute finger temperature means nothing; the deviation does.
           detail: '${_signed(delta, unit: ' °C')} from your baseline',
           value: temperature,
-          baseline: tempBaseline.mean,
+          baseline: tempBaseline.typical,
         ),
       );
     }
@@ -450,9 +450,9 @@ class ScoreEngine {
       earned: 10 * _deviation(z),
       weight: 10,
       detail: '${yesterday.activeMinutes} active minutes vs your usual '
-          '${baseline.mean.round()}',
+          '${baseline.typical.round()}',
       value: yesterday.activeMinutes.toDouble(),
-      baseline: baseline.mean,
+      baseline: baseline.typical,
     );
   }
 

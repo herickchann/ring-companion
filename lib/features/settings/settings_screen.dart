@@ -1,16 +1,21 @@
 import 'package:colmi_portal/core/feedback/haptics.dart';
 import 'package:colmi_portal/core/format/formatters.dart';
+import 'package:colmi_portal/core/platform/background_link.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/theme/app_theme.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
 import 'package:colmi_portal/core/widgets/section.dart';
+import 'package:colmi_portal/core/widgets/ring_finish_picker.dart';
 import 'package:colmi_portal/core/widgets/ring_model.dart';
 import 'package:colmi_portal/core/widgets/setting_row.dart';
 import 'package:colmi_portal/core/widgets/sync_sonar.dart';
 import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/ring_alarm.dart';
+import 'package:colmi_portal/domain/models/battery_report.dart';
+import 'package:colmi_portal/domain/models/ring_finish.dart';
 import 'package:colmi_portal/domain/models/ring_status.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 import 'package:colmi_portal/domain/models/user_profile.dart';
@@ -50,6 +55,10 @@ class SettingsScreen extends ConsumerWidget {
             ),
             _Sync(status: status),
             const Gap.section(),
+            if (BackgroundLink.isSupported) ...[
+              const _KeepConnected(),
+              const Gap.section(),
+            ],
             _RingControls(status: status),
             const Gap.section(),
             _SensorScheduling(status: status),
@@ -113,6 +122,8 @@ class _Device extends ConsumerWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final repository = ref.watch(ringRepositoryProvider);
+    final report =
+        ref.watch(batteryReportProvider).value ?? const BatteryReport();
 
     if (!status.isPaired) {
       return EmptyState(
@@ -131,7 +142,13 @@ class _Device extends ConsumerWidget {
       children: [
         // The one drawn object on the page, and the only thing here that is
         // a thing rather than a setting.
-        Center(child: RingModel(state: ringModelStateFor(status), size: 168)),
+        Center(
+          child: RingModel(
+            state: ringModelStateFor(status),
+            finish: status.finish ?? RingFinish.silver,
+            size: 168,
+          ),
+        ),
         const SizedBox(height: 24),
         Row(
           children: [
@@ -178,21 +195,32 @@ class _Device extends ConsumerWidget {
         ),
         const SizedBox(height: 22),
         const Rule(),
+        // The number verbatim and what it has been doing, counted in readings
+        // rather than in days. "Flat for 15 days" claimed a fortnight of
+        // watching when the app had asked the ring eight times; the page
+        // behind this row shows when those readings were taken.
         _InfoRow(
           label: 'Battery',
-          value: status.battery == null
-              ? 'Unknown'
-              : status.isConnected
-                  ? '${status.battery}%${status.charging ? ' · charging' : ''}'
-                  // Last known, and labelled as such: a level that stays on
-                  // screen through a disconnect otherwise reads as current.
-                  : '${status.battery}% · '
-                      '${Format.relative(status.batteryReadAt)}',
+          value: switch (report.trend) {
+            BatteryTrend.unknown => 'Unknown',
+            BatteryTrend.charging =>
+              'Charging · ${Format.relative(report.readAt)}',
+            BatteryTrend.holding when report.steadyReadings > 1 =>
+              '${report.level}% · unchanged in ${report.steadyReadings} readings',
+            BatteryTrend.holding =>
+              '${report.level}% · read ${Format.relative(report.readAt)}',
+            BatteryTrend.falling =>
+              '${report.level}% · falling for ${Format.elapsed(report.steadySince)}',
+          },
+          onTap: () => context.push(AppRoutes.battery),
         ),
         const Rule(),
         _InfoRow(
           label: 'Firmware',
           value: status.firmwareRevision ?? 'Unknown',
+          // The version is also the way in to installing another one, which
+          // is rare enough to live behind the number rather than beside it.
+          onTap: () => context.push(AppRoutes.firmware),
         ),
         const Rule(),
         _InfoRow(
@@ -200,6 +228,31 @@ class _Device extends ConsumerWidget {
           value: status.supportsBigData
               ? 'Supported'
               : 'Not available on this ring',
+        ),
+        const Rule(),
+        // The one setting on this page that changes nothing about the ring.
+        // It is here because the ring cannot be asked.
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Finish', style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 3),
+              Text(
+                'Your ring cannot report its own colour, so this only '
+                'changes the picture.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.inkFaint,
+                ),
+              ),
+              const SizedBox(height: 14),
+              RingFinishPicker(
+                selected: status.finish,
+                onSelected: repository.setFinish,
+              ),
+            ],
+          ),
         ),
         if (status.errorMessage != null) ...[
           const SizedBox(height: 14),
@@ -214,15 +267,16 @@ class _Device extends ConsumerWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+  const _InfoRow({required this.label, required this.value, this.onTap});
 
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
         children: [
@@ -231,9 +285,20 @@ class _InfoRow extends StatelessWidget {
             value,
             style: AppTheme.numeral(theme.textTheme.bodySmall),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: context.colors.inkFaint,
+            ),
+          ],
         ],
       ),
     );
+
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, child: row);
   }
 }
 
@@ -317,6 +382,43 @@ class _Sync extends ConsumerWidget {
         FilledButton(
           onPressed: () => repository.syncNow(),
           child: const Text('Sync now'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The one switch for the foreground service that holds the ring's link while
+/// the app is closed. Android only: Apple platforms need nothing of the kind.
+class _KeepConnected extends ConsumerWidget {
+  const _KeepConnected();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final database = ref.watch(appDatabaseProvider);
+    final notifications = ref.watch(notificationServiceProvider);
+    final prefs = ref.watch(preferencesProvider).value;
+    if (prefs == null) return const SizedBox.shrink();
+
+    return SettingGroup(
+      title: 'Connection',
+      footer: 'Android can still stop the app overnight to save power. For '
+          'the most reliable link, set this app\'s battery usage to '
+          'Unrestricted in the system settings.',
+      children: [
+        SettingSwitch(
+          title: 'Stay connected in the background',
+          subtitle: 'Shows a quiet notification so Android keeps reading the '
+              'ring while the app is closed',
+          value: prefs.keepConnectedInBackground,
+          onChanged: (value) async {
+            // Without the permission the notification is hidden, though the
+            // service still runs — asked for at the moment it matters.
+            if (value) await notifications.requestPermission();
+            await database.savePreferences(
+              PreferencesCompanion(keepConnectedInBackground: Value(value)),
+            );
+          },
         ),
       ],
     );
@@ -1004,7 +1106,13 @@ class _Data extends ConsumerWidget {
       final messenger = ScaffoldMessenger.of(context);
       final history = await ref.read(historyProvider(365).future);
       final withData = history.where((day) => day.hasAnyData).toList();
-      if (withData.isEmpty) {
+      // The charge log is exported too, and is worth having on its own: a
+      // ring that has reported nothing but battery still has something to
+      // say about what it has been claiming.
+      final battery = await ref
+          .read(appDatabaseProvider)
+          .recentBatteryReadings(limit: 1);
+      if (withData.isEmpty && battery.isEmpty) {
         messenger.showSnackBar(
           const SnackBar(content: Text('Nothing to export yet.')),
         );
@@ -1021,13 +1129,13 @@ class _Data extends ConsumerWidget {
         SettingRow(
           icon: Icons.table_chart_outlined,
           title: 'Export as CSV',
-          subtitle: 'One row per day, every metric',
+          subtitle: 'One row per day, plus the charge log',
           onTap: () => export(ExportFormat.csv),
         ),
         SettingRow(
           icon: Icons.data_object,
           title: 'Export as JSON',
-          subtitle: 'Includes every sleep stage segment',
+          subtitle: 'Every sleep stage segment and the charge log',
           onTap: () => export(ExportFormat.json),
         ),
         SettingRow(

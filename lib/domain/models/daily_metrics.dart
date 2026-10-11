@@ -8,12 +8,16 @@ class DailyMetrics {
     required this.date,
     this.sleep,
     this.restingHeartRate,
+    this.nightHeartRateSamples = 0,
     this.averageHeartRate,
     this.averageHrv,
     this.averageStress,
     this.averageSpO2,
     this.lowestSpO2,
+    this.spO2Dips,
     this.skinTemperature,
+    this.temperatureRange,
+    this.heartRateDip,
     this.steps = 0,
     this.calories = 0,
     this.distanceMeters = 0,
@@ -30,15 +34,40 @@ class DailyMetrics {
   final DateTime date;
   final SleepSession? sleep;
 
-  /// Tenth percentile of the night's logged heart rate — resilient to the
-  /// single-sample artefacts a nightly minimum would pick up.
+  /// The quietest sustained ten minutes of the night, from the ring's own
+  /// periodic log and after artefact rejection. Null when the night holds too
+  /// few good samples to answer — a dash is honest, a number built from four
+  /// readings is not. See `HeartRateQuality.resting`.
   final double? restingHeartRate;
+
+  /// Readings the ring logged overnight, before any were rejected.
+  ///
+  /// The difference between "no resting heart rate because the ring was on the
+  /// nightstand" and "no resting heart rate because it was too loose to read
+  /// through" is the difference between two pieces of advice, so the count is
+  /// carried rather than guessed at from a null.
+  final int nightHeartRateSamples;
   final double? averageHeartRate;
   final double? averageHrv;
   final double? averageStress;
   final double? averageSpO2;
   final int? lowestSpO2;
+
+  /// Hours of the night whose oxygen floor fell well below the night's own
+  /// typical level. Null when the ring logged no oxygen at all, so a night
+  /// without the sensor is never read as a night without dips.
+  final int? spO2Dips;
+
   final double? skinTemperature;
+
+  /// The warmest overnight reading less the coolest, in °C. How much the
+  /// night's temperature moved, which a single average cannot show.
+  final double? temperatureRange;
+
+  /// How far the sleeping heart rate fell below the waking rate of the hours
+  /// before bed, as a percentage of the waking rate. The usual night falls a
+  /// steady amount; one that barely falls is a body still working.
+  final double? heartRateDip;
 
   final int steps;
   final int calories;
@@ -65,7 +94,10 @@ class DailyMetrics {
         BaselineMetric.restingHeartRate => restingHeartRate,
         BaselineMetric.hrv => averageHrv,
         BaselineMetric.skinTemperature => skinTemperature,
+        BaselineMetric.temperatureRange => temperatureRange,
+        BaselineMetric.heartRateDip => heartRateDip,
         BaselineMetric.spO2 => averageSpO2,
+        BaselineMetric.spO2Dips => spO2Dips?.toDouble(),
         BaselineMetric.stress => averageStress,
         BaselineMetric.sleepDuration =>
           hasSleep ? sleep!.asleepMinutes.toDouble() : null,
@@ -101,7 +133,10 @@ class BaselineMetric {
   static const restingHeartRate = 'restingHeartRate';
   static const hrv = 'hrv';
   static const skinTemperature = 'skinTemperature';
+  static const temperatureRange = 'temperatureRange';
+  static const heartRateDip = 'heartRateDip';
   static const spO2 = 'spO2';
+  static const spO2Dips = 'spO2Dips';
   static const stress = 'stress';
   static const sleepDuration = 'sleepDuration';
   static const sleepEfficiency = 'sleepEfficiency';
@@ -116,7 +151,10 @@ class BaselineMetric {
     restingHeartRate,
     hrv,
     skinTemperature,
+    temperatureRange,
+    heartRateDip,
     spO2,
+    spO2Dips,
     stress,
     sleepDuration,
     sleepEfficiency,
@@ -137,7 +175,10 @@ class BaselineMetric {
         restingHeartRate => 1.5,
         hrv => 3,
         skinTemperature => 0.08,
+        temperatureRange => 0.1,
+        heartRateDip => 2,
         spO2 => 0.5,
+        spO2Dips => 1,
         stress => 2,
         sleepDuration => 15,
         sleepEfficiency => 2,
@@ -154,7 +195,10 @@ class BaselineMetric {
         restingHeartRate => 'Resting heart rate',
         hrv => 'HRV',
         skinTemperature => 'Skin temperature',
+        temperatureRange => 'Night temperature swing',
+        heartRateDip => 'Heart rate dip',
         spO2 => 'Blood oxygen',
+        spO2Dips => 'Oxygen dips',
         stress => 'Stress',
         sleepDuration => 'Sleep duration',
         sleepEfficiency => 'Sleep efficiency',

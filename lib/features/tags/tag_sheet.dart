@@ -15,6 +15,31 @@ Future<void> showDayTagSheet(BuildContext context, DateTime date) {
   );
 }
 
+/// Marks [date] with [kind], or clears the mark if [existing] is it.
+Future<void> toggleDayTag(
+  WidgetRef ref, {
+  required DateTime date,
+  required DayTagKind kind,
+  DayTagRow? existing,
+}) async {
+  Haptics.tap();
+  final database = ref.read(appDatabaseProvider);
+  if (existing != null) {
+    await database.deleteTag(existing.id);
+  } else {
+    // Midday for a past date so the row lands inside the day it marks; the
+    // real clock for today, which is the more honest timestamp when one is
+    // available.
+    final day = startOfDay(date);
+    final isToday = day == startOfDay(DateTime.now());
+    await database.addTag(
+      kind.id,
+      at: isToday ? DateTime.now() : day.add(const Duration(hours: 12)),
+    );
+  }
+  ref.read(dataVersionProvider.notifier).state++;
+}
+
 class _TagSheet extends ConsumerWidget {
   const _TagSheet({required this.date});
 
@@ -24,28 +49,15 @@ class _TagSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    final database = ref.watch(appDatabaseProvider);
     final rows = ref.watch(tagsProvider(date)).value ?? const <DayTagRow>[];
     final byKind = {for (final row in rows) row.kind: row};
 
-    Future<void> toggle(DayTagKind kind) async {
-      Haptics.tap();
-      final existing = byKind[kind.id];
-      if (existing != null) {
-        await database.deleteTag(existing.id);
-      } else {
-        // Midday for a past date so the row lands inside the day it marks;
-        // the real clock for today, which is the more honest timestamp when
-        // one is available.
-        final day = startOfDay(date);
-        final isToday = day == startOfDay(DateTime.now());
-        await database.addTag(
-          kind.id,
-          at: isToday ? DateTime.now() : day.add(const Duration(hours: 12)),
+    Future<void> toggle(DayTagKind kind) => toggleDayTag(
+          ref,
+          date: date,
+          kind: kind,
+          existing: byKind[kind.id],
         );
-      }
-      ref.read(dataVersionProvider.notifier).state++;
-    }
 
     return SafeArea(
       child: Padding(

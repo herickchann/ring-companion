@@ -3,6 +3,11 @@ import 'package:colmi_portal/core/providers/app_providers.dart';
 import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
 import 'package:colmi_portal/features/activity/activity_screen.dart';
+import 'package:colmi_portal/features/activity/training_screen.dart';
+import 'package:colmi_portal/features/activity/workout_session_screen.dart';
+import 'package:colmi_portal/features/battery/battery_screen.dart';
+import 'package:colmi_portal/features/body/body_screen.dart';
+import 'package:colmi_portal/features/firmware/firmware_screen.dart';
 import 'package:colmi_portal/features/gestures/gestures_screen.dart';
 import 'package:colmi_portal/features/heart/heart_screen.dart';
 import 'package:colmi_portal/features/onboarding/onboarding_screen.dart';
@@ -62,8 +67,28 @@ final routerProvider = Provider<GoRouter>((ref) {
             ActivityScreen(date: AppRoutes.dayFrom(state.uri)),
       ),
       GoRoute(
+        path: AppRoutes.workout,
+        builder: (context, state) => const WorkoutSessionScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.training,
+        builder: (context, state) => const TrainingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.body,
+        builder: (context, state) => const BodyScreen(),
+      ),
+      GoRoute(
         path: '/gestures',
         builder: (context, state) => const GesturesScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.firmware,
+        builder: (context, state) => const FirmwareScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.battery,
+        builder: (context, state) => const BatteryScreen(),
       ),
       GoRoute(
         path: '/score/:kind',

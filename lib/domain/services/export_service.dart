@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:colmi_portal/domain/services/workout_features.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -18,32 +20,82 @@ class ExportService {
 
   final AppDatabase _database;
 
-  Future<File> exportDailyMetrics(
+  /// Writes the export, as one file for JSON and up to two for CSV.
+  ///
+  /// The charge log goes out with the rest because it is the only record of
+  /// what the ring has claimed about its own battery over time, and that
+  /// claim is the thing most worth checking: this firmware answers 100 for
+  /// long stretches, and a flat column here is the difference between a ring
+  /// that never moves and an app that stopped asking.
+  Future<List<File>> exportDailyMetrics(
     List<DailyMetrics> history, {
     ExportFormat format = ExportFormat.csv,
   }) async {
     final directory = await getApplicationDocumentsDirectory();
     final stamp = DateTime.now().toIso8601String().split('T').first;
-    final extension = format == ExportFormat.csv ? 'csv' : 'json';
-    final file = File('${directory.path}/colmi-portal-$stamp.$extension');
+    final battery = await _database.allBatteryReadings();
+    final workouts = await _database.workoutsBetween(
+      DateTime(2000),
+      DateTime.now().add(const Duration(days: 1)),
+    );
 
-    final content = format == ExportFormat.csv
-        ? _toCsv(history)
-        : _toJson(history);
-    return file.writeAsString(content);
+    if (format == ExportFormat.json) {
+      final file = File('${directory.path}/colmi-portal-$stamp.json');
+      await file.writeAsString(_toJson(history, battery, workouts));
+      return [file];
+    }
+
+    // Two series of different shapes — one row per day, one row per change in
+    // reported charge. Sharing a sheet would mean padding one of them with
+    // empty columns the whole way down, so they go out as two files.
+    final files = <File>[
+      await File('${directory.path}/colmi-portal-$stamp.csv')
+          .writeAsString(_toCsv(history)),
+    ];
+    if (battery.isNotEmpty) {
+      files.add(
+        await File('${directory.path}/colmi-portal-battery-$stamp.csv')
+            .writeAsString(_batteryCsv(battery)),
+      );
+    }
+    // One row per session, with the measurements it was recognised by. This is
+    // the file to take elsewhere: labelled sessions and their features are
+    // exactly what any other classifier would need to be trained on.
+    if (workouts.isNotEmpty) {
+      files.add(
+        await File('${directory.path}/colmi-portal-workouts-$stamp.csv')
+            .writeAsString(_workoutsCsv(workouts)),
+      );
+    }
+    return files;
   }
 
   Future<void> shareDailyMetrics(
     List<DailyMetrics> history, {
     ExportFormat format = ExportFormat.csv,
   }) async {
-    final file = await exportDailyMetrics(history, format: format);
+    final files = await exportDailyMetrics(history, format: format);
     await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path)],
+        files: [for (final file in files) XFile(file.path)],
         subject: 'Colmi Portal export',
       ),
     );
+  }
+
+  /// Every change in the charge the ring reported, oldest first.
+  String _batteryCsv(List<BatteryReadingRow> readings) {
+    final rows = <String>['timestamp,level,charging'];
+    for (final reading in readings) {
+      rows.add(
+        [
+          reading.timestamp.toIso8601String(),
+          '${reading.level}',
+          reading.charging ? '1' : '0',
+        ].join(','),
+      );
+    }
+    return rows.join('\n');
   }
 
   String _toCsv(List<DailyMetrics> history) {
@@ -101,10 +153,94 @@ class ExportService {
     return rows.join('\n');
   }
 
-  String _toJson(List<DailyMetrics> history) {
+  static const _featureKeys = [
+    Feature.duration,
+    Feature.cadence,
+    Feature.burstiness,
+    Feature.meanIntensity,
+    Feature.peakIntensity,
+    Feature.spread,
+    Feature.met,
+    Feature.recovery,
+    Feature.startHour,
+    Feature.heartRateSamples,
+    Feature.motionEnergy,
+    Feature.motionFrequency,
+    Feature.motionRegularity,
+    Feature.motionBurstiness,
+  ];
+
+  String _workoutsCsv(List<DetectedWorkout> workouts) {
+    final rows = <String>[
+      [
+        'start',
+        'end',
+        'kind',
+        'confirmed',
+        'origin',
+        'confidence',
+        'steps',
+        'kcal',
+        'kcal_from_heart_rate',
+        'avg_hr',
+        'peak_hr',
+        ..._featureKeys,
+      ].join(','),
+    ];
+    for (final w in workouts) {
+      rows.add(
+        [
+          w.start.toIso8601String(),
+          w.end.toIso8601String(),
+          w.kind.name,
+          w.confirmed,
+          w.origin.name,
+          _num(w.confidence, decimals: 2),
+          w.steps,
+          w.calories,
+          w.caloriesFromHeartRate,
+          w.averageHeartRate ?? '',
+          w.peakHeartRate ?? '',
+          for (final key in _featureKeys) _num(w.features[key], decimals: 3),
+        ].join(','),
+      );
+    }
+    return rows.join('\n');
+  }
+
+  String _toJson(
+    List<DailyMetrics> history,
+    List<BatteryReadingRow> battery,
+    List<DetectedWorkout> workouts,
+  ) {
     return const JsonEncoder.withIndent('  ').convert({
       'exportedAt': DateTime.now().toIso8601String(),
       'source': 'Colmi Portal',
+      'batteryReadings': [
+        for (final reading in battery)
+          {
+            'timestamp': reading.timestamp.toIso8601String(),
+            'level': reading.level,
+            'charging': reading.charging,
+          },
+      ],
+      'workouts': [
+        for (final w in workouts)
+          {
+            'start': w.start.toIso8601String(),
+            'end': w.end.toIso8601String(),
+            'kind': w.kind.name,
+            'confirmed': w.confirmed,
+            'origin': w.origin.name,
+            'confidence': w.confidence,
+            'steps': w.steps,
+            'calories': w.calories,
+            'caloriesFromHeartRate': w.caloriesFromHeartRate,
+            'averageHeartRate': w.averageHeartRate,
+            'peakHeartRate': w.peakHeartRate,
+            'features': w.features.values,
+          },
+      ],
       'days': history.map((day) {
         final sleep = day.sleep;
         return {

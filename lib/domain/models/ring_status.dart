@@ -1,5 +1,6 @@
 import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
 import 'package:colmi_portal/data/colmi/colmi_sync_engine.dart';
+import 'package:colmi_portal/domain/models/ring_finish.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 
 class RingStatus {
@@ -8,9 +9,13 @@ class RingStatus {
     this.deviceName,
     this.deviceId,
     this.firmwareRevision,
+    this.hardwareRevision,
+    this.finish,
     this.battery,
     this.batteryReadAt,
+    this.batteryReply,
     this.charging = false,
+    this.gattServices = const [],
     this.supportsBigData = true,
     this.sync = const SyncProgress.idle(),
     this.live,
@@ -26,12 +31,32 @@ class RingStatus {
   final String? deviceName;
   final String? deviceId;
   final String? firmwareRevision;
+
+  /// The ring's own model and board revision, e.g. `RT09_V3.1`. The only
+  /// thing that says which firmware images belong to it.
+  final String? hardwareRevision;
+
+  /// What the user said their ring looks like, or null if they have not been
+  /// asked yet. The ring cannot tell us, so null is a real state and not a
+  /// missing value to paper over with a default.
+  final RingFinish? finish;
+
   final int? battery;
 
   /// When [battery] was read. The level survives restarts and disconnects,
   /// so without this a figure from days ago reads as the current charge.
   final DateTime? batteryReadAt;
+
+  /// The ring's last answer to the battery command, as hex, exactly as it
+  /// arrived. Kept beside the decoded [battery] so the two can be compared
+  /// when the figure looks wrong: it is the only way to tell a ring that
+  /// reports 100 from a decoder that reads the wrong byte.
+  final String? batteryReply;
   final bool charging;
+
+  /// The GATT services the ring offered on this link. Empty until it has
+  /// connected once this run.
+  final List<String> gattServices;
 
   /// False when the ring exposes no big-data service, meaning sleep, SpO2
   /// history and temperature are genuinely unavailable rather than empty.
@@ -63,9 +88,13 @@ class RingStatus {
     String? deviceName,
     String? deviceId,
     String? firmwareRevision,
+    String? hardwareRevision,
+    RingFinish? finish,
     int? battery,
     DateTime? batteryReadAt,
+    String? batteryReply,
     bool? charging,
+    List<String>? gattServices,
     bool? supportsBigData,
     SyncProgress? sync,
     LiveReading? live,
@@ -83,9 +112,13 @@ class RingStatus {
       deviceName: deviceName ?? this.deviceName,
       deviceId: deviceId ?? this.deviceId,
       firmwareRevision: firmwareRevision ?? this.firmwareRevision,
+      hardwareRevision: hardwareRevision ?? this.hardwareRevision,
+      finish: finish ?? this.finish,
       battery: battery ?? this.battery,
       batteryReadAt: batteryReadAt ?? this.batteryReadAt,
+      batteryReply: batteryReply ?? this.batteryReply,
       charging: charging ?? this.charging,
+      gattServices: gattServices ?? this.gattServices,
       supportsBigData: supportsBigData ?? this.supportsBigData,
       sync: sync ?? this.sync,
       live: live ?? this.live,

@@ -4,6 +4,7 @@ import 'package:colmi_portal/core/platform/ble_permissions.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
+import 'package:colmi_portal/core/widgets/ring_finish_picker.dart';
 import 'package:colmi_portal/core/widgets/ring_model.dart';
 import 'package:colmi_portal/core/widgets/section.dart';
 import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
@@ -104,6 +105,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           .connect(ring.device, name: ring.name);
       unawaited(ref.read(ringRepositoryProvider).syncNow(backfillDays: 7));
       if (!mounted) return;
+      // Asked here because the ring cannot be asked, and because this is the
+      // one moment we can be sure the user is holding it and looking at it.
+      // Only once: a finish already on record is not re-litigated.
+      if (ref.read(ringRepositoryProvider).currentStatus.finish == null) {
+        await showRingFinishSheet(context);
+        if (!mounted) return;
+      }
       widget.onPaired?.call();
     } on Exception catch (error) {
       if (!mounted) return;

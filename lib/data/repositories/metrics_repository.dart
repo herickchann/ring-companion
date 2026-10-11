@@ -4,6 +4,8 @@ import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:colmi_portal/domain/services/heart_rate_quality.dart';
+import 'package:colmi_portal/domain/services/robust_stats.dart';
 
 /// Rolls raw samples up into one [DailyMetrics] per day.
 ///
@@ -16,12 +18,31 @@ class MetricsRepository {
 
   final AppDatabase _database;
 
-  /// An interval this busy counts as active movement rather than fidgeting.
-  static const _activeStepsPerInterval = 150;
+  /// A bucket averaging fewer steps a minute than this is fidgeting, not
+  /// movement.
+  static const _activeStepsPerMinute = 10;
+
+  /// The cadence at which walking becomes moderate effort, about 3 METs
+  /// (CADENCE-Adults, Tudor-Locke et al. 2019).
+  static const _moderateCadence = 100;
 
   /// Hours of the day a person is expected to be up and about.
   static const _wakingStartHour = 8;
   static const _wakingEndHour = 22;
+
+  /// How far before bed the waking heart rate is read from, for the dip.
+  static const _wakingWindow = Duration(hours: 12);
+
+  /// An hour whose oxygen floor sits this many points under the night's own
+  /// typical level counts as a dip. Three is the clinical desaturation mark,
+  /// but that is for a fingertip oximeter sampling every second; an hourly
+  /// minimum from a ring is noisier, and one point of headroom keeps a loose
+  /// fit from reading as a breathing problem.
+  static const _spO2DipPoints = 4;
+
+  /// Below this many readings a night's spread or dip count is two numbers
+  /// pretending to be a shape.
+  static const _minimumNightReadings = 3;
 
   Future<DailyMetrics> metricsFor(DateTime date) async {
     final day = startOfDay(date);
@@ -35,7 +56,12 @@ class MetricsRepository {
         day.subtract(const Duration(hours: 2));
     final nightEnd = session?.end ?? day.add(const Duration(hours: 8));
 
-    final dayHeartRate = await _database.heartRateBetween(day, nextDay);
+    // Cleaned once, here, so the chart, the day average and anything mirrored
+    // into Apple Health all see the same readings. A rejected sample leaves a
+    // gap rather than an interpolated line: a gap is what actually happened.
+    final dayHeartRate = HeartRateQuality.clean(
+      await _database.heartRateBetween(day, nextDay),
+    );
     final nightHeartRate =
         await _database.heartRateBetween(nightStart, nightEnd);
     final nightHrv = await _database.hrvBetween(nightStart, nightEnd);
@@ -44,6 +70,16 @@ class MetricsRepository {
         await _database.temperatureBetween(nightStart, nightEnd);
     final dayStress = await _database.stressBetween(day, nextDay);
     final intervals = await _database.activityBetween(day, nextDay);
+
+    // Only against a recorded session: the dip is the difference between
+    // asleep and awake, and the fallback window is a guess at where that
+    // line falls.
+    final beforeBed = session == null
+        ? const <HeartRateSample>[]
+        : await _database.heartRateBetween(
+            session.start.subtract(_wakingWindow),
+            session.start,
+          );
 
     final steps = intervals.fold<int>(0, (sum, i) => sum + i.steps);
     // Summed in the ring's units and converted once, so no bucket loses its
@@ -58,6 +94,9 @@ class MetricsRepository {
       date: day,
       sleep: session,
       restingHeartRate: restingHeartRateFrom(nightHeartRate),
+      nightHeartRateSamples: nightHeartRate
+          .where((s) => s.source == HeartRateSource.log)
+          .length,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
       averageHrv: _mean(nightHrv.map((s) => s.milliseconds.toDouble())),
       averageStress: _mean(dayStress.map((s) => s.value.toDouble())),
@@ -65,7 +104,10 @@ class MetricsRepository {
       lowestSpO2: nightSpO2.isEmpty
           ? null
           : nightSpO2.map((s) => s.min).reduce(math.min),
+      spO2Dips: _spO2Dips(nightSpO2),
       skinTemperature: _mean(nightTemperature.map((s) => s.celsius)),
+      temperatureRange: _temperatureRange(nightTemperature),
+      heartRateDip: _heartRateDip(awake: beforeBed, asleep: nightHeartRate),
       steps: steps,
       calories: calories,
       distanceMeters: distance,
@@ -95,20 +137,51 @@ class MetricsRepository {
     return result;
   }
 
-  /// Tenth percentile of the night's logged heart rate. A nightly minimum
-  /// would track single artefacts; the tenth percentile does not.
-  static double? restingHeartRateFrom(List<HeartRateSample> samples) {
-    final logged = samples
-        .where((s) => s.source == HeartRateSource.log)
-        .map((s) => s.bpm)
-        .toList();
-    final values = logged.isNotEmpty
-        ? logged
-        : samples.map((s) => s.bpm).toList();
-    if (values.isEmpty) return null;
-    values.sort();
-    final index = math.max(0, ((values.length - 1) * 0.1).round());
-    return values[index].toDouble();
+  /// The night's resting heart rate, or null when the night was not measured
+  /// well enough to have one.
+  ///
+  /// See [HeartRateQuality.resting] for the method. Two things changed here,
+  /// and both mattered. It used to fall back to live and manual readings when
+  /// the ring's own log was empty, so a night with no log took its "resting"
+  /// figure from whatever spot checks the wearer had taken while awake. And it
+  /// was a bare tenth percentile of every value in the window, which will
+  /// happily report 150 if that is what the window contains — a percentile
+  /// rejects outliers, it does not rescue a window full of them.
+  static double? restingHeartRateFrom(List<HeartRateSample> samples) =>
+      HeartRateQuality.resting(samples)?.bpm;
+
+  /// The percentage by which the sleeping heart rate sat below the waking rate
+  /// before bed, or null when either side has too few clean readings.
+  ///
+  /// Both sides are the ring's own periodic log, cleaned the same way, so a
+  /// spot check taken mid-workout cannot inflate the waking side.
+  static double? _heartRateDip({
+    required List<HeartRateSample> awake,
+    required List<HeartRateSample> asleep,
+  }) {
+    List<double> logged(List<HeartRateSample> samples) => HeartRateQuality.clean(
+          samples.where((s) => s.source == HeartRateSource.log),
+        ).map((s) => s.bpm.toDouble()).toList();
+
+    final waking = logged(awake);
+    final sleeping = logged(asleep);
+    if (waking.length < HeartRateQuality.minimumRestingSamples ||
+        sleeping.length < HeartRateQuality.minimumRestingSamples) {
+      return null;
+    }
+    return (1 - _mean(sleeping)! / _mean(waking)!) * 100;
+  }
+
+  static int? _spO2Dips(List<SpO2Sample> night) {
+    if (night.length < _minimumNightReadings) return null;
+    final typical = RobustStats.median(night.map((s) => s.average))!;
+    return night.where((s) => s.min <= typical - _spO2DipPoints).length;
+  }
+
+  static double? _temperatureRange(List<TemperatureSample> night) {
+    if (night.length < _minimumNightReadings) return null;
+    final readings = night.map((s) => s.celsius);
+    return readings.reduce(math.max) - readings.reduce(math.min);
   }
 
   static double? _mean(Iterable<double> values) {
@@ -117,11 +190,23 @@ class MetricsRepository {
     return list.reduce((a, b) => a + b) / list.length;
   }
 
+  /// Minutes of moderate movement: each busy bucket's steps at a moderate
+  /// cadence, never more than the bucket lasted.
+  ///
+  /// This used to count every bucket over 150 steps as a whole fifteen
+  /// minutes. The R09 logs hours, not quarter-hours, so a 1,200-step hour
+  /// scored fifteen active minutes — and an hour of 160 steps scored the same.
+  /// Steps at a known cadence say how long the movement actually took,
+  /// whatever the bucket length.
   static int _activeMinutes(List<ActivityInterval> intervals) {
-    return intervals
-        .where((i) => i.steps >= _activeStepsPerInterval)
-        .length *
-        15;
+    if (intervals.isEmpty) return 0;
+    final span = intervals.bucketSpan.inMinutes;
+    var minutes = 0;
+    for (final interval in intervals) {
+      if (interval.steps < _activeStepsPerMinute * span) continue;
+      minutes += math.min(span, interval.steps ~/ _moderateCadence);
+    }
+    return minutes;
   }
 
   /// Waking hours that saw essentially no movement.

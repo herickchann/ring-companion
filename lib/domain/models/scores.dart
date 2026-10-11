@@ -98,18 +98,29 @@ class DailyScore {
       };
 }
 
-/// Rolling mean and spread for one metric, the reference every contributor is
-/// scored against.
+/// The typical value and spread for one metric, the reference every
+/// contributor is scored against.
 class MetricBaseline {
   const MetricBaseline({
     required this.metric,
-    required this.mean,
+    required this.typical,
     required this.standardDeviation,
     required this.sampleCount,
   });
 
+  /// An empty baseline, for a metric with no history at all.
+  const MetricBaseline.none(this.metric)
+      : typical = 0,
+        standardDeviation = 0,
+        sampleCount = 0;
+
   final String metric;
-  final double mean;
+
+  /// The median of the window. See `BaselineEngine` for why not the mean.
+  final double typical;
+
+  /// A robust estimate of the standard deviation, from the median absolute
+  /// deviation, so it reads on the same scale a z-score expects.
   final double standardDeviation;
   final int sampleCount;
 
@@ -117,9 +128,9 @@ class MetricBaseline {
   /// floored by the baseline engine, so it is always positive.
   bool get isUsable => sampleCount >= 3 && standardDeviation > 0;
 
-  /// How far [value] sits from the personal mean, in standard deviations.
+  /// How far [value] sits from the personal norm, in standard deviations.
   double zScore(double value) {
     if (!isUsable) return 0;
-    return (value - mean) / standardDeviation;
+    return (value - typical) / standardDeviation;
   }
 }

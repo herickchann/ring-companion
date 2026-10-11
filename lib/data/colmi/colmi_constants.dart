@@ -70,6 +70,33 @@ class ColmiBigDataType {
   static const alarm = 0x2c;
 }
 
+/// Steps of the firmware upload, carried in byte 1 of a `0xBC` frame in the
+/// place a [ColmiBigDataType] normally occupies.
+///
+/// The conversation is strictly turn-taking: the ring answers each step with
+/// an empty frame of the same type, and the next step only goes out once that
+/// answer arrives. Reverse-engineered from the ATC_RF03_Ring flasher, which
+/// was in turn derived from the vendor app's own traffic.
+class ColmiOtaStep {
+  ColmiOtaStep._();
+
+  /// Opens the upload. Empty payload.
+  static const begin = 0x01;
+
+  /// Declares what is about to be sent: length, CRC and checksum of the
+  /// whole image. The ring decides here whether it will accept it.
+  static const declare = 0x02;
+
+  /// One numbered block of firmware.
+  static const block = 0x03;
+
+  /// No blocks left. The ring verifies what it received.
+  static const complete = 0x04;
+
+  /// Install and restart. Not acknowledged — the ring drops the link.
+  static const reboot = 0x05;
+}
+
 /// Read/write/delete selector shared by every `auto*Pref` command.
 class ColmiPrefOp {
   ColmiPrefOp._();
@@ -130,17 +157,38 @@ class ColmiLimits {
   /// Header size of a V2 big-data frame before the payload begins.
   static const v2HeaderLength = 6;
 
-  /// The activity log is bucketed into 15-minute slots, 96 per day.
+  /// Firmware is uploaded in 1 KiB blocks, each acknowledged before the next.
+  static const otaBlockBytes = 0x400;
+
+  /// The activity log's time index counts quarter-hours, 96 to a day.
+  ///
+  /// That is the unit of the index, not the length of a bucket. Every bucket
+  /// read back — from an R09 on RT09_3.10.22, and in the captures behind the
+  /// reference Python client — is a whole hour on an index that is a
+  /// multiple of four. Use `ActivityIntervalSpan.bucketSpan` for the length.
   static const activityIntervalsPerDay = 96;
   static const activityIntervalMinutes = 15;
 
-  /// The heart-rate log is 288 five-minute slots covering a full day.
+  /// The heart-rate log is 288 five-minute slots covering a full day, when the
+  /// ring is logging every five minutes. It need not be: the interval is set
+  /// through [ColmiCommand.autoHeartRatePref], and the header packet of a log
+  /// response reports the one that log was actually recorded at.
   static const heartRateSamplesPerDay = 288;
   static const heartRateIntervalMinutes = 5;
 
-  /// Sensible bounds for live readings — rejects mis-parsed protocol bytes.
-  static const minPlausibleBpm = 35;
-  static const maxPlausibleBpm = 220;
+  /// Log intervals the ring accepts, in minutes. A header byte outside this
+  /// set is not an interval and is not trusted as one.
+  static const logIntervalMinutes = [5, 10, 15, 30, 45, 60];
+
+  /// Minutes in a day, the numerator for samples-per-day arithmetic.
+  static const minutesPerDay = 1440;
+
+  /// Bounds for a single heart-rate reading, matching the published range of
+  /// this class of optical sensor — Apple documents 30–210 bpm for the same
+  /// hardware category. Outside it a value is a mis-parsed protocol byte or a
+  /// sensor that has lost the pulse, never a heartbeat.
+  static const minPlausibleBpm = 30;
+  static const maxPlausibleBpm = 210;
 
   /// Stress, HRV and temperature all sample on a 30-minute grid.
   static const halfHourIntervalMinutes = 30;

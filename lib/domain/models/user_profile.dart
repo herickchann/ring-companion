@@ -57,6 +57,11 @@ class UserProfile {
     );
   }
 
-  /// Age-predicted maximum heart rate, used for zone boundaries.
-  int get maxHeartRate => 220 - age;
+  /// Age-predicted maximum heart rate, from Tanaka, Monahan & Seals (2001):
+  /// 208 − 0.7 × age. Pooled from 351 studies, it holds better than the old
+  /// 220 − age, which runs high in the young and low in the old.
+  double get predictedMaxHeartRate => 208 - 0.7 * age;
+
+  /// [predictedMaxHeartRate], to the beat, for zone boundaries.
+  int get maxHeartRate => predictedMaxHeartRate.round();
 }

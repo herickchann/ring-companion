@@ -61,6 +61,20 @@ class Format {
   }
 
   /// "just now", "12 min ago", "3 h ago", "yesterday", or a date.
+  /// How long ago something was, as a span rather than as a moment: "3 days"
+  /// rather than "3 days ago", for sentences that bring their own verb.
+  static String elapsed(DateTime? value, {DateTime? now}) {
+    if (value == null) return 'unknown';
+    return span((now ?? DateTime.now()).difference(value));
+  }
+
+  /// A length of time in the one unit that reads naturally for its size.
+  static String span(Duration difference) {
+    if (difference.inMinutes < 60) return '${difference.inMinutes} min';
+    if (difference.inHours < 48) return '${difference.inHours} h';
+    return '${difference.inDays} days';
+  }
+
   static String relative(DateTime? value, {DateTime? now}) {
     if (value == null) return 'never';
     final clock = now ?? DateTime.now();

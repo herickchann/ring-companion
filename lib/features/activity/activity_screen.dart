@@ -11,6 +11,9 @@ import 'package:colmi_portal/core/widgets/hero_figure.dart';
 import 'package:colmi_portal/core/widgets/metric_tile.dart';
 import 'package:colmi_portal/core/widgets/more_details.dart';
 import 'package:colmi_portal/core/widgets/section.dart';
+import 'package:colmi_portal/core/widgets/setting_row.dart';
+import 'package:colmi_portal/core/widgets/workout_icon.dart';
+import 'package:colmi_portal/features/activity/workout_sheet.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
@@ -111,6 +114,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           ],
         ),
         const Gap(8),
+        const _RecordRow(),
+        const Gap(8),
         MoreDetails(
           summary: 'Score, workouts and this week',
           children: [
@@ -137,9 +142,17 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             const Gap.section(),
             const SectionHeader(
               'Workouts',
-              subtitle: 'Picked up automatically from sustained movement.',
+              subtitle: 'Found from your steps and heart rate. Tell it what '
+                  'each one was and it learns how you train.',
             ),
             _Workouts(workouts: workouts),
+            const Rule(),
+            SettingRow(
+              icon: Icons.insights_outlined,
+              title: 'Your training profile',
+              subtitle: 'What it has learned about your heart and sessions',
+              onTap: () => context.push(AppRoutes.training),
+            ),
             const Gap.section(),
             SectionHeader(
               'This week',
@@ -158,6 +171,27 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   }
 }
 
+/// The way into recording a workout, or back to the one already running.
+class _RecordRow extends ConsumerWidget {
+  const _RecordRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(activeWorkoutProvider).value;
+
+    return SettingRow(
+      icon: active?.kind?.icon ?? Icons.play_circle_outline,
+      title: active == null
+          ? 'Record a workout'
+          : 'Recording${active.kind == null ? '' : ' · ${active.kind!.label}'}',
+      subtitle: active == null
+          ? 'Start one here and it learns what you do'
+          : 'Since ${Format.time(active.start)} — tap to open',
+      onTap: () => context.push(AppRoutes.workout),
+    );
+  }
+}
+
 class _Workouts extends StatelessWidget {
   const _Workouts({required this.workouts});
 
@@ -172,8 +206,8 @@ class _Workouts extends StatelessWidget {
       return const EmptyState(
         icon: Icons.directions_run,
         title: 'No workouts on this day',
-        message: 'Twenty minutes of sustained movement is enough to be '
-            'picked up.',
+        message: 'Twenty minutes of sustained movement, or a stretch of '
+            'raised heart rate, is enough to be picked up.',
       );
     }
 
@@ -181,54 +215,63 @@ class _Workouts extends StatelessWidget {
       children: [
         for (var i = 0; i < workouts.length; i++) ...[
           if (i > 0) const Rule(indent: 47),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: colors.activity.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(11),
+          InkWell(
+            onTap: () => showWorkoutSheet(context, workouts[i]),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.activity.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      workouts[i].kind.icon,
+                      size: 18,
+                      color: colors.activity,
+                    ),
                   ),
-                  child: Icon(
-                    switch (workouts[i].kind) {
-                      WorkoutKind.run => Icons.directions_run,
-                      WorkoutKind.brisk => Icons.directions_walk,
-                      WorkoutKind.walk => Icons.directions_walk,
-                      WorkoutKind.other => Icons.bolt_outlined,
-                    },
-                    size: 18,
-                    color: colors.activity,
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          workouts[i].kind.label,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${Format.time(workouts[i].start)} · '
+                          '${Format.duration(workouts[i].duration.inMinutes)}'
+                          '${workouts[i].steps > 0 ? ' · ${Format.count(workouts[i].steps)} steps' : ''}'
+                          '${workouts[i].averageHeartRate == null ? '' : ' · '
+                              '${workouts[i].averageHeartRate} bpm'}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        if (!workouts[i].confirmed) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Best guess — tap to say what it was',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.inkFaint,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        workouts[i].kind.label,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${Format.time(workouts[i].start)} · '
-                        '${Format.duration(workouts[i].duration.inMinutes)} · '
-                        '${Format.count(workouts[i].steps)} steps'
-                        '${workouts[i].averageHeartRate == null ? '' : ' · '
-                            '${workouts[i].averageHeartRate} bpm'}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
+                  Text(
+                    '${workouts[i].calories} kcal',
+                    style: AppTheme.numeral(theme.textTheme.bodySmall),
                   ),
-                ),
-                Text(
-                  '${workouts[i].calories} kcal',
-                  style: AppTheme.numeral(theme.textTheme.bodySmall),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

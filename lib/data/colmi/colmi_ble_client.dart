@@ -119,6 +119,8 @@ class ColmiBleClient {
   String? _firmwareRevision;
   String? _hardwareRevision;
 
+  List<String> _serviceUuids = const [];
+
   Stream<ColmiFrame> get frames => _frames.stream;
   Stream<RingConnectionState> get connectionState => _connection.stream;
 
@@ -126,6 +128,11 @@ class ColmiBleClient {
   BluetoothDevice? get device => _device;
   String? get firmwareRevision => _firmwareRevision;
   String? get hardwareRevision => _hardwareRevision;
+
+  /// Every GATT service the ring offered on the current link, as
+  /// flutter_blue_plus names them: four hex digits for the standard ones, the
+  /// full UUID for the rest.
+  List<String> get serviceUuids => _serviceUuids;
 
   /// True once the link is up *and* the command service is bound — the point
   /// at which writes can actually reach the ring. The link alone is not
@@ -209,11 +216,25 @@ class ColmiBleClient {
           // room turns a full dump into noise. The scan summary reports the
           // total either way.
           if (previous == null && ring.isRecognised) {
+            // The advertisement is dumped whole because some rings in this
+            // family carry their charge in it, and it is the one battery
+            // source that can be read without the vendor command — which on
+            // this firmware answers a flat 100.
+            final manufacturer = result.advertisementData.manufacturerData
+                .entries
+                .map((e) => '0x${e.key.toRadixString(16)}='
+                    '${DebugTrace.hex(e.value)}')
+                .join(' ');
+            final serviceData = result.advertisementData.serviceData.entries
+                .map((e) => '${e.key.str}=${DebugTrace.hex(e.value)}')
+                .join(' ');
             debugPrint(
               'BLE ring found: id=${ring.id} name="${ring.name}" '
               'rssi=${ring.rssi} '
               'byName=${ring.matchedByName} '
-              'byService=${ring.matchedByService}',
+              'byService=${ring.matchedByService} '
+              'manufacturerData=[$manufacturer] '
+              'serviceData=[$serviceData]',
             );
           }
           found[ring.id] = ring;
@@ -404,6 +425,12 @@ class ColmiBleClient {
       }
 
       final services = await device.discoverServices();
+      // One line per connection, and the map of what this firmware actually
+      // offers. RT09_3.10.22 carries no standard battery service (180f), so
+      // the vendor command is the only way to read the charge; the list is
+      // kept for the battery page, which shows it.
+      _serviceUuids = [for (final service in services) service.uuid.str];
+      debugPrint('BLE services: ${_serviceUuids.join(', ')}');
       if (generation != _linkGeneration) return;
       await _bindV1(services);
       await _bindV2(services);
@@ -562,6 +589,42 @@ class ColmiBleClient {
   /// Queues a big-data frame on the V2 service.
   Future<void> sendV2(Uint8List frame) =>
       _enqueue(frame, ColmiTransport.v2);
+
+  /// Queues a V2 frame too large for a single GATT write.
+  ///
+  /// Only the firmware upload needs this: its blocks are just over a
+  /// kilobyte, where every other frame the app sends fits in one write. The
+  /// ring reassembles by the length in the frame header, so where the splits
+  /// fall is ours to choose — what matters is that no other write lands
+  /// between them, which the shared queue already guarantees.
+  Future<void> sendV2Fragmented(Uint8List frame) async {
+    final limit = _fragmentBytes;
+    if (frame.length <= limit) return sendV2(frame);
+
+    final writes = <Future<void>>[];
+    for (var offset = 0; offset < frame.length; offset += limit) {
+      final end =
+          offset + limit < frame.length ? offset + limit : frame.length;
+      writes.add(
+        _enqueue(
+          Uint8List.sublistView(frame, offset, end),
+          ColmiTransport.v2,
+        ),
+      );
+    }
+    await Future.wait(writes);
+  }
+
+  /// The most one GATT write can carry on this link.
+  ///
+  /// Three bytes of every packet are ATT header. The floor is the 23-byte
+  /// default MTU every link starts at; the ceiling is what the reference
+  /// flasher uses, and a ring that accepts a larger MTU has not been seen to
+  /// accept larger writes reliably.
+  int get _fragmentBytes {
+    final mtu = _device?.mtuNow ?? 23;
+    return (mtu - 3).clamp(20, 200);
+  }
 
   Future<void> _enqueue(Uint8List data, ColmiTransport transport) {
     DebugTrace.log('TX ${transport.name} ${DebugTrace.hex(data)}');

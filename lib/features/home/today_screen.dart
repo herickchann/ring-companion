@@ -1,3 +1,4 @@
+import 'package:colmi_portal/core/feedback/haptics.dart';
 import 'package:colmi_portal/core/format/formatters.dart';
 import 'package:colmi_portal/core/motion/motion.dart';
 import 'package:colmi_portal/core/providers/app_providers.dart';
@@ -5,6 +6,7 @@ import 'package:colmi_portal/core/routing/routes.dart';
 import 'package:colmi_portal/core/theme/app_colors.dart';
 import 'package:colmi_portal/core/theme/app_theme.dart';
 import 'package:colmi_portal/core/widgets/app_screen.dart';
+import 'package:colmi_portal/core/widgets/detail_screen.dart';
 import 'package:colmi_portal/core/widgets/entrance.dart';
 import 'package:colmi_portal/core/widgets/hero_figure.dart';
 import 'package:colmi_portal/core/widgets/metric_tile.dart';
@@ -12,13 +14,19 @@ import 'package:colmi_portal/core/widgets/ring_glyph.dart';
 import 'package:colmi_portal/core/widgets/series_chart.dart';
 import 'package:colmi_portal/core/widgets/sparkline.dart';
 import 'package:colmi_portal/core/widgets/sync_sonar.dart';
+import 'package:colmi_portal/core/widgets/workout_icon.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:colmi_portal/domain/models/battery_report.dart';
 import 'package:colmi_portal/domain/models/ring_status.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
 import 'package:colmi_portal/domain/models/user_profile.dart';
 import 'package:colmi_portal/domain/services/day_brief.dart';
+import 'package:colmi_portal/domain/services/strain_watch.dart';
+import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:colmi_portal/features/activity/workout_sheet.dart';
+import 'package:colmi_portal/features/body/body_screen.dart';
 import 'package:colmi_portal/features/home/pillar_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +56,8 @@ class TodayScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
     final scoreList = ref.watch(scoresProvider(today)).value ?? const [];
     final scores = {for (final score in scoreList) score.kind: score};
+    final strain = ref.watch(strainReportProvider).value;
+    final pendingWorkouts = ref.watch(pendingWorkoutsProvider).value ?? const [];
 
     final session = metrics?.sleep;
     final resting = metrics?.restingHeartRate?.round();
@@ -60,7 +70,12 @@ class TodayScreen extends ConsumerWidget {
         IconButton(
           tooltip: 'Ring',
           onPressed: () => context.go(AppRoutes.ring),
-          icon: _RingPip(status: status),
+          icon: _RingPip(
+            status: status,
+            battery:
+                ref.watch(batteryReportProvider).value ??
+                const BatteryReport(),
+          ),
         ),
       ],
       slivers: [
@@ -75,6 +90,26 @@ class TodayScreen extends ConsumerWidget {
               Center(child: SyncSonar(progress: status.sync))
             else
               _Summary(scores: scores, status: status),
+
+            // Only when there is something to say. A standing "all clear"
+            // would be one more line to read past every morning.
+            if (strain != null && strain.isNotable) ...[
+              const Gap(20),
+              Entrance(child: _BodyWatch(report: strain)),
+            ],
+
+            // A session the app found and is not sure about. One at a time:
+            // a stack of questions reads as a chore, and answering the newest
+            // reveals the next.
+            if (pendingWorkouts.isNotEmpty) ...[
+              const Gap(20),
+              Entrance(
+                child: _WorkoutAsk(
+                  workout: pendingWorkouts.first,
+                  more: pendingWorkouts.length - 1,
+                ),
+              ),
+            ],
 
             const Gap(26),
             Entrance(
@@ -106,6 +141,7 @@ class TodayScreen extends ConsumerWidget {
                 caption: DayBrief.heartCaption(
                   resting,
                   baseline: baselines[BaselineMetric.restingHeartRate],
+                  nightSamples: metrics?.nightHeartRateSamples ?? 0,
                 ),
                 visual: _HeartTrace.fits(metrics)
                     ? _HeartTrace(metrics: metrics!)
@@ -197,6 +233,142 @@ class _Summary extends StatelessWidget {
   }
 }
 
+/// The strain watch's verdict, set under the summary when the last few
+/// nights have been off your usual, or are just settling back.
+class _BodyWatch extends StatelessWidget {
+  const _BodyWatch({required this.report});
+
+  final StrainReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final accent = BodyScreen.accentFor(colors, report.level);
+
+    return InkWell(
+      onTap: () {
+        Haptics.tap();
+        context.push(AppRoutes.body);
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        // Ruled down the left like a [Notice], for the same reason: this is
+        // a conclusion, and should read as one rather than as another card.
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: 2,
+                margin: const EdgeInsets.only(right: 16, top: 2, bottom: 2),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 2, right: 11),
+                child: Icon(Icons.thermostat_outlined, size: 18, color: accent),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(report.headline, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      report.caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks what a session the app found was, so that it can learn.
+class _WorkoutAsk extends StatelessWidget {
+  const _WorkoutAsk({required this.workout, required this.more});
+
+  final DetectedWorkout workout;
+
+  /// How many others are waiting behind this one.
+  final int more;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final confident = (workout.confidence ?? 0) >= 0.55;
+
+    return InkWell(
+      onTap: () {
+        Haptics.tap();
+        showWorkoutSheet(context, workout);
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: 2,
+                margin: const EdgeInsets.only(right: 16, top: 2, bottom: 2),
+                decoration: BoxDecoration(
+                  color: colors.awake.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 2, right: 11),
+                child: Icon(workout.kind.icon, size: 18, color: colors.awake),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      confident
+                          ? 'Was that ${workout.kind.label.toLowerCase()}?'
+                          : 'What was that?',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${DayPager.labelFor(workout.start)} '
+                      '${Format.time(workout.start)} · '
+                      '${Format.duration(workout.duration.inMinutes)}'
+                      '${more > 0 ? ' · $more more to name' : ''}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Last night's stages in the order they happened, as one thin strip.
 class _NightStrip extends StatelessWidget {
   const _NightStrip({required this.session});
@@ -257,9 +429,10 @@ class _HeartTrace extends StatelessWidget {
 /// Greying the last charge was the only signal before, and a grey number
 /// reads the same whether the app is about to connect or never will.
 class _RingPip extends StatefulWidget {
-  const _RingPip({required this.status});
+  const _RingPip({required this.status, required this.battery});
 
   final RingStatus status;
+  final BatteryReport battery;
 
   @override
   State<_RingPip> createState() => _RingPipState();
@@ -309,19 +482,29 @@ class _RingPipState extends State<_RingPip>
       return Icon(Icons.add_circle_outline, color: colors.inkMuted);
     }
 
-    final battery = status.battery;
+    final battery = widget.battery;
     final (String label, Color color, String semantics) = switch (status) {
+      // A ring holding its post-charge level says nothing: the glyph alone is
+      // the "all is well". Words appear only once the charge starts moving,
+      // which on this firmware is the only moment the number means anything —
+      // it reads 100 until it collapses, so a threshold on the level itself
+      // would never get to speak.
       _ when status.isConnected => (
-          battery == null ? '—' : '$battery%',
-          switch (battery) {
-            null => colors.inkFaint,
-            < 15 => colors.alert,
-            < 30 => colors.awake,
+          switch (battery.trend) {
+            BatteryTrend.falling => '${battery.level}%',
+            _ => '',
+          },
+          switch (battery.trend) {
+            BatteryTrend.falling when battery.needsAttention => colors.alert,
+            BatteryTrend.falling => colors.awake,
             _ => colors.inkMuted,
           },
-          battery == null
-              ? 'Ring connected.'
-              : 'Ring connected, battery $battery percent.',
+          switch (battery.trend) {
+            BatteryTrend.falling =>
+              'Ring connected, battery at ${battery.level} percent '
+                  'and falling.',
+            _ => 'Ring connected.',
+          },
         ),
       _ when _searching => (
           'Connecting',
@@ -361,13 +544,15 @@ class _RingPipState extends State<_RingPip>
         mainAxisSize: MainAxisSize.min,
         children: [
           glyph,
-          const SizedBox(width: 5),
-          AnimatedSwitcher(
-            duration: Motion.scaled(context, Motion.quick),
-            transitionBuilder: (child, animation) =>
-                FadeTransition(opacity: animation, child: child),
-            child: Text(label, key: ValueKey(label), style: textStyle),
-          ),
+          if (label.isNotEmpty) ...[
+            const SizedBox(width: 5),
+            AnimatedSwitcher(
+              duration: Motion.scaled(context, Motion.quick),
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              child: Text(label, key: ValueKey(label), style: textStyle),
+            ),
+          ],
         ],
       ),
     );

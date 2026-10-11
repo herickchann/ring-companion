@@ -138,11 +138,16 @@ class FactList extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  rows[i].$2,
-                  style: AppTheme.numeral(
-                    theme.textTheme.bodyLarge,
-                  )?.copyWith(fontWeight: FontWeight.w500),
+                // Flexible so a value carrying its comparison ("54 bpm ·
+                // usual 52") wraps on a narrow phone instead of overflowing.
+                Flexible(
+                  child: Text(
+                    rows[i].$2,
+                    textAlign: TextAlign.end,
+                    style: AppTheme.numeral(
+                      theme.textTheme.bodyLarge,
+                    )?.copyWith(fontWeight: FontWeight.w500),
+                  ),
                 ),
               ],
             ),

@@ -84,6 +84,15 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _finishMeta = const VerificationMeta('finish');
+  @override
+  late final GeneratedColumn<String> finish = GeneratedColumn<String>(
+    'finish',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _chargingMeta = const VerificationMeta(
     'charging',
   );
@@ -123,6 +132,7 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
     firmwareRevision,
     hardwareRevision,
     battery,
+    finish,
     charging,
     isActive,
   ];
@@ -195,6 +205,12 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
         battery.isAcceptableOrUnknown(data['battery']!, _batteryMeta),
       );
     }
+    if (data.containsKey('finish')) {
+      context.handle(
+        _finishMeta,
+        finish.isAcceptableOrUnknown(data['finish']!, _finishMeta),
+      );
+    }
     if (data.containsKey('charging')) {
       context.handle(
         _chargingMeta,
@@ -244,6 +260,10 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
         DriftSqlType.int,
         data['${effectivePrefix}battery'],
       ),
+      finish: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}finish'],
+      ),
       charging: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}charging'],
@@ -269,6 +289,10 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
   final String? firmwareRevision;
   final String? hardwareRevision;
   final int? battery;
+
+  /// The finish the user told us this ring is, by [RingFinish] name. Null
+  /// until they have been asked — which is what drives the asking.
+  final String? finish;
   final bool charging;
   final bool isActive;
   const DeviceRow({
@@ -279,6 +303,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     this.firmwareRevision,
     this.hardwareRevision,
     this.battery,
+    this.finish,
     required this.charging,
     required this.isActive,
   });
@@ -299,6 +324,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     }
     if (!nullToAbsent || battery != null) {
       map['battery'] = Variable<int>(battery);
+    }
+    if (!nullToAbsent || finish != null) {
+      map['finish'] = Variable<String>(finish);
     }
     map['charging'] = Variable<bool>(charging);
     map['is_active'] = Variable<bool>(isActive);
@@ -322,6 +350,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       battery: battery == null && nullToAbsent
           ? const Value.absent()
           : Value(battery),
+      finish: finish == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finish),
       charging: Value(charging),
       isActive: Value(isActive),
     );
@@ -340,6 +371,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       firmwareRevision: serializer.fromJson<String?>(json['firmwareRevision']),
       hardwareRevision: serializer.fromJson<String?>(json['hardwareRevision']),
       battery: serializer.fromJson<int?>(json['battery']),
+      finish: serializer.fromJson<String?>(json['finish']),
       charging: serializer.fromJson<bool>(json['charging']),
       isActive: serializer.fromJson<bool>(json['isActive']),
     );
@@ -355,6 +387,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       'firmwareRevision': serializer.toJson<String?>(firmwareRevision),
       'hardwareRevision': serializer.toJson<String?>(hardwareRevision),
       'battery': serializer.toJson<int?>(battery),
+      'finish': serializer.toJson<String?>(finish),
       'charging': serializer.toJson<bool>(charging),
       'isActive': serializer.toJson<bool>(isActive),
     };
@@ -368,6 +401,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     Value<String?> firmwareRevision = const Value.absent(),
     Value<String?> hardwareRevision = const Value.absent(),
     Value<int?> battery = const Value.absent(),
+    Value<String?> finish = const Value.absent(),
     bool? charging,
     bool? isActive,
   }) => DeviceRow(
@@ -384,6 +418,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
         ? hardwareRevision.value
         : this.hardwareRevision,
     battery: battery.present ? battery.value : this.battery,
+    finish: finish.present ? finish.value : this.finish,
     charging: charging ?? this.charging,
     isActive: isActive ?? this.isActive,
   );
@@ -402,6 +437,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           ? data.hardwareRevision.value
           : this.hardwareRevision,
       battery: data.battery.present ? data.battery.value : this.battery,
+      finish: data.finish.present ? data.finish.value : this.finish,
       charging: data.charging.present ? data.charging.value : this.charging,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
     );
@@ -417,6 +453,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           ..write('firmwareRevision: $firmwareRevision, ')
           ..write('hardwareRevision: $hardwareRevision, ')
           ..write('battery: $battery, ')
+          ..write('finish: $finish, ')
           ..write('charging: $charging, ')
           ..write('isActive: $isActive')
           ..write(')'))
@@ -432,6 +469,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     firmwareRevision,
     hardwareRevision,
     battery,
+    finish,
     charging,
     isActive,
   );
@@ -446,6 +484,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           other.firmwareRevision == this.firmwareRevision &&
           other.hardwareRevision == this.hardwareRevision &&
           other.battery == this.battery &&
+          other.finish == this.finish &&
           other.charging == this.charging &&
           other.isActive == this.isActive);
 }
@@ -458,6 +497,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
   final Value<String?> firmwareRevision;
   final Value<String?> hardwareRevision;
   final Value<int?> battery;
+  final Value<String?> finish;
   final Value<bool> charging;
   final Value<bool> isActive;
   final Value<int> rowid;
@@ -469,6 +509,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     this.firmwareRevision = const Value.absent(),
     this.hardwareRevision = const Value.absent(),
     this.battery = const Value.absent(),
+    this.finish = const Value.absent(),
     this.charging = const Value.absent(),
     this.isActive = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -481,6 +522,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     this.firmwareRevision = const Value.absent(),
     this.hardwareRevision = const Value.absent(),
     this.battery = const Value.absent(),
+    this.finish = const Value.absent(),
     this.charging = const Value.absent(),
     this.isActive = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -495,6 +537,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     Expression<String>? firmwareRevision,
     Expression<String>? hardwareRevision,
     Expression<int>? battery,
+    Expression<String>? finish,
     Expression<bool>? charging,
     Expression<bool>? isActive,
     Expression<int>? rowid,
@@ -507,6 +550,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
       if (firmwareRevision != null) 'firmware_revision': firmwareRevision,
       if (hardwareRevision != null) 'hardware_revision': hardwareRevision,
       if (battery != null) 'battery': battery,
+      if (finish != null) 'finish': finish,
       if (charging != null) 'charging': charging,
       if (isActive != null) 'is_active': isActive,
       if (rowid != null) 'rowid': rowid,
@@ -521,6 +565,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     Value<String?>? firmwareRevision,
     Value<String?>? hardwareRevision,
     Value<int?>? battery,
+    Value<String?>? finish,
     Value<bool>? charging,
     Value<bool>? isActive,
     Value<int>? rowid,
@@ -533,6 +578,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
       firmwareRevision: firmwareRevision ?? this.firmwareRevision,
       hardwareRevision: hardwareRevision ?? this.hardwareRevision,
       battery: battery ?? this.battery,
+      finish: finish ?? this.finish,
       charging: charging ?? this.charging,
       isActive: isActive ?? this.isActive,
       rowid: rowid ?? this.rowid,
@@ -563,6 +609,9 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     if (battery.present) {
       map['battery'] = Variable<int>(battery.value);
     }
+    if (finish.present) {
+      map['finish'] = Variable<String>(finish.value);
+    }
     if (charging.present) {
       map['charging'] = Variable<bool>(charging.value);
     }
@@ -585,8 +634,278 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
           ..write('firmwareRevision: $firmwareRevision, ')
           ..write('hardwareRevision: $hardwareRevision, ')
           ..write('battery: $battery, ')
+          ..write('finish: $finish, ')
           ..write('charging: $charging, ')
           ..write('isActive: $isActive, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BatteryReadingsTable extends BatteryReadings
+    with TableInfo<$BatteryReadingsTable, BatteryReadingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BatteryReadingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _timestampMeta = const VerificationMeta(
+    'timestamp',
+  );
+  @override
+  late final GeneratedColumn<DateTime> timestamp = GeneratedColumn<DateTime>(
+    'timestamp',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _levelMeta = const VerificationMeta('level');
+  @override
+  late final GeneratedColumn<int> level = GeneratedColumn<int>(
+    'level',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _chargingMeta = const VerificationMeta(
+    'charging',
+  );
+  @override
+  late final GeneratedColumn<bool> charging = GeneratedColumn<bool>(
+    'charging',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("charging" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [timestamp, level, charging];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'battery_readings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BatteryReadingRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('timestamp')) {
+      context.handle(
+        _timestampMeta,
+        timestamp.isAcceptableOrUnknown(data['timestamp']!, _timestampMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timestampMeta);
+    }
+    if (data.containsKey('level')) {
+      context.handle(
+        _levelMeta,
+        level.isAcceptableOrUnknown(data['level']!, _levelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_levelMeta);
+    }
+    if (data.containsKey('charging')) {
+      context.handle(
+        _chargingMeta,
+        charging.isAcceptableOrUnknown(data['charging']!, _chargingMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {timestamp};
+  @override
+  BatteryReadingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BatteryReadingRow(
+      timestamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}timestamp'],
+      )!,
+      level: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}level'],
+      )!,
+      charging: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}charging'],
+      )!,
+    );
+  }
+
+  @override
+  $BatteryReadingsTable createAlias(String alias) {
+    return $BatteryReadingsTable(attachedDatabase, alias);
+  }
+}
+
+class BatteryReadingRow extends DataClass
+    implements Insertable<BatteryReadingRow> {
+  final DateTime timestamp;
+  final int level;
+  final bool charging;
+  const BatteryReadingRow({
+    required this.timestamp,
+    required this.level,
+    required this.charging,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['timestamp'] = Variable<DateTime>(timestamp);
+    map['level'] = Variable<int>(level);
+    map['charging'] = Variable<bool>(charging);
+    return map;
+  }
+
+  BatteryReadingsCompanion toCompanion(bool nullToAbsent) {
+    return BatteryReadingsCompanion(
+      timestamp: Value(timestamp),
+      level: Value(level),
+      charging: Value(charging),
+    );
+  }
+
+  factory BatteryReadingRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BatteryReadingRow(
+      timestamp: serializer.fromJson<DateTime>(json['timestamp']),
+      level: serializer.fromJson<int>(json['level']),
+      charging: serializer.fromJson<bool>(json['charging']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'timestamp': serializer.toJson<DateTime>(timestamp),
+      'level': serializer.toJson<int>(level),
+      'charging': serializer.toJson<bool>(charging),
+    };
+  }
+
+  BatteryReadingRow copyWith({
+    DateTime? timestamp,
+    int? level,
+    bool? charging,
+  }) => BatteryReadingRow(
+    timestamp: timestamp ?? this.timestamp,
+    level: level ?? this.level,
+    charging: charging ?? this.charging,
+  );
+  BatteryReadingRow copyWithCompanion(BatteryReadingsCompanion data) {
+    return BatteryReadingRow(
+      timestamp: data.timestamp.present ? data.timestamp.value : this.timestamp,
+      level: data.level.present ? data.level.value : this.level,
+      charging: data.charging.present ? data.charging.value : this.charging,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BatteryReadingRow(')
+          ..write('timestamp: $timestamp, ')
+          ..write('level: $level, ')
+          ..write('charging: $charging')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(timestamp, level, charging);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BatteryReadingRow &&
+          other.timestamp == this.timestamp &&
+          other.level == this.level &&
+          other.charging == this.charging);
+}
+
+class BatteryReadingsCompanion extends UpdateCompanion<BatteryReadingRow> {
+  final Value<DateTime> timestamp;
+  final Value<int> level;
+  final Value<bool> charging;
+  final Value<int> rowid;
+  const BatteryReadingsCompanion({
+    this.timestamp = const Value.absent(),
+    this.level = const Value.absent(),
+    this.charging = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BatteryReadingsCompanion.insert({
+    required DateTime timestamp,
+    required int level,
+    this.charging = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : timestamp = Value(timestamp),
+       level = Value(level);
+  static Insertable<BatteryReadingRow> custom({
+    Expression<DateTime>? timestamp,
+    Expression<int>? level,
+    Expression<bool>? charging,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (timestamp != null) 'timestamp': timestamp,
+      if (level != null) 'level': level,
+      if (charging != null) 'charging': charging,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BatteryReadingsCompanion copyWith({
+    Value<DateTime>? timestamp,
+    Value<int>? level,
+    Value<bool>? charging,
+    Value<int>? rowid,
+  }) {
+    return BatteryReadingsCompanion(
+      timestamp: timestamp ?? this.timestamp,
+      level: level ?? this.level,
+      charging: charging ?? this.charging,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (timestamp.present) {
+      map['timestamp'] = Variable<DateTime>(timestamp.value);
+    }
+    if (level.present) {
+      map['level'] = Variable<int>(level.value);
+    }
+    if (charging.present) {
+      map['charging'] = Variable<bool>(charging.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BatteryReadingsCompanion(')
+          ..write('timestamp: $timestamp, ')
+          ..write('level: $level, ')
+          ..write('charging: $charging, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3971,6 +4290,95 @@ class $WorkoutsTable extends Workouts
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _peakHeartRateMeta = const VerificationMeta(
+    'peakHeartRate',
+  );
+  @override
+  late final GeneratedColumn<int> peakHeartRate = GeneratedColumn<int>(
+    'peak_heart_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _originMeta = const VerificationMeta('origin');
+  @override
+  late final GeneratedColumn<String> origin = GeneratedColumn<String>(
+    'origin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('steps'),
+  );
+  static const VerificationMeta _confirmedMeta = const VerificationMeta(
+    'confirmed',
+  );
+  @override
+  late final GeneratedColumn<bool> confirmed = GeneratedColumn<bool>(
+    'confirmed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("confirmed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dismissedMeta = const VerificationMeta(
+    'dismissed',
+  );
+  @override
+  late final GeneratedColumn<bool> dismissed = GeneratedColumn<bool>(
+    'dismissed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dismissed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _confidenceMeta = const VerificationMeta(
+    'confidence',
+  );
+  @override
+  late final GeneratedColumn<double> confidence = GeneratedColumn<double>(
+    'confidence',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _featuresJsonMeta = const VerificationMeta(
+    'featuresJson',
+  );
+  @override
+  late final GeneratedColumn<String> featuresJson = GeneratedColumn<String>(
+    'features_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _caloriesFromHeartRateMeta =
+      const VerificationMeta('caloriesFromHeartRate');
+  @override
+  late final GeneratedColumn<bool> caloriesFromHeartRate =
+      GeneratedColumn<bool>(
+        'calories_from_heart_rate',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("calories_from_heart_rate" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     start,
@@ -3980,6 +4388,13 @@ class $WorkoutsTable extends Workouts
     calories,
     averageHeartRate,
     autoDetected,
+    peakHeartRate,
+    origin,
+    confirmed,
+    dismissed,
+    confidence,
+    featuresJson,
+    caloriesFromHeartRate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4047,6 +4462,57 @@ class $WorkoutsTable extends Workouts
         ),
       );
     }
+    if (data.containsKey('peak_heart_rate')) {
+      context.handle(
+        _peakHeartRateMeta,
+        peakHeartRate.isAcceptableOrUnknown(
+          data['peak_heart_rate']!,
+          _peakHeartRateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('origin')) {
+      context.handle(
+        _originMeta,
+        origin.isAcceptableOrUnknown(data['origin']!, _originMeta),
+      );
+    }
+    if (data.containsKey('confirmed')) {
+      context.handle(
+        _confirmedMeta,
+        confirmed.isAcceptableOrUnknown(data['confirmed']!, _confirmedMeta),
+      );
+    }
+    if (data.containsKey('dismissed')) {
+      context.handle(
+        _dismissedMeta,
+        dismissed.isAcceptableOrUnknown(data['dismissed']!, _dismissedMeta),
+      );
+    }
+    if (data.containsKey('confidence')) {
+      context.handle(
+        _confidenceMeta,
+        confidence.isAcceptableOrUnknown(data['confidence']!, _confidenceMeta),
+      );
+    }
+    if (data.containsKey('features_json')) {
+      context.handle(
+        _featuresJsonMeta,
+        featuresJson.isAcceptableOrUnknown(
+          data['features_json']!,
+          _featuresJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('calories_from_heart_rate')) {
+      context.handle(
+        _caloriesFromHeartRateMeta,
+        caloriesFromHeartRate.isAcceptableOrUnknown(
+          data['calories_from_heart_rate']!,
+          _caloriesFromHeartRateMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4084,6 +4550,34 @@ class $WorkoutsTable extends Workouts
         DriftSqlType.bool,
         data['${effectivePrefix}auto_detected'],
       )!,
+      peakHeartRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}peak_heart_rate'],
+      ),
+      origin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin'],
+      )!,
+      confirmed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}confirmed'],
+      )!,
+      dismissed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dismissed'],
+      )!,
+      confidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}confidence'],
+      ),
+      featuresJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}features_json'],
+      )!,
+      caloriesFromHeartRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}calories_from_heart_rate'],
+      )!,
     );
   }
 
@@ -4103,6 +4597,34 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
 
   /// Detected automatically from movement rather than logged by hand.
   final bool autoDetected;
+
+  /// Hardest effort of the session, in bpm. What the maximum heart rate is
+  /// learned from, so it is kept whatever the session turns out to be.
+  final int? peakHeartRate;
+
+  /// How the session came to be on record, by `WorkoutOrigin` name. Decides
+  /// what a re-sync may do to it: see `AppDatabase.replaceWorkoutsForDay`.
+  final String origin;
+
+  /// The wearer has said what this was, so `kind` is theirs rather than a
+  /// guess, and the session is something the classifier learns from.
+  final bool confirmed;
+
+  /// "Not a workout." Kept rather than deleted, so the same stretch is not
+  /// found and asked about again on the next sync.
+  final bool dismissed;
+
+  /// For a guess: how far ahead of the next-best kind it was.
+  final double? confidence;
+
+  /// What the session looked like, as `WorkoutFeatures` JSON. Kept in place of
+  /// the samples it was measured from, so a better classifier can be run over
+  /// every labelled session without having kept the sensor data.
+  final String featuresJson;
+
+  /// Whether `calories` was worked out from heart rate rather than taken from
+  /// the ring's step-derived counter.
+  final bool caloriesFromHeartRate;
   const WorkoutRow({
     required this.start,
     required this.end,
@@ -4111,6 +4633,13 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     required this.calories,
     this.averageHeartRate,
     required this.autoDetected,
+    this.peakHeartRate,
+    required this.origin,
+    required this.confirmed,
+    required this.dismissed,
+    this.confidence,
+    required this.featuresJson,
+    required this.caloriesFromHeartRate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4124,6 +4653,17 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       map['average_heart_rate'] = Variable<int>(averageHeartRate);
     }
     map['auto_detected'] = Variable<bool>(autoDetected);
+    if (!nullToAbsent || peakHeartRate != null) {
+      map['peak_heart_rate'] = Variable<int>(peakHeartRate);
+    }
+    map['origin'] = Variable<String>(origin);
+    map['confirmed'] = Variable<bool>(confirmed);
+    map['dismissed'] = Variable<bool>(dismissed);
+    if (!nullToAbsent || confidence != null) {
+      map['confidence'] = Variable<double>(confidence);
+    }
+    map['features_json'] = Variable<String>(featuresJson);
+    map['calories_from_heart_rate'] = Variable<bool>(caloriesFromHeartRate);
     return map;
   }
 
@@ -4138,6 +4678,17 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           ? const Value.absent()
           : Value(averageHeartRate),
       autoDetected: Value(autoDetected),
+      peakHeartRate: peakHeartRate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(peakHeartRate),
+      origin: Value(origin),
+      confirmed: Value(confirmed),
+      dismissed: Value(dismissed),
+      confidence: confidence == null && nullToAbsent
+          ? const Value.absent()
+          : Value(confidence),
+      featuresJson: Value(featuresJson),
+      caloriesFromHeartRate: Value(caloriesFromHeartRate),
     );
   }
 
@@ -4154,6 +4705,15 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       calories: serializer.fromJson<int>(json['calories']),
       averageHeartRate: serializer.fromJson<int?>(json['averageHeartRate']),
       autoDetected: serializer.fromJson<bool>(json['autoDetected']),
+      peakHeartRate: serializer.fromJson<int?>(json['peakHeartRate']),
+      origin: serializer.fromJson<String>(json['origin']),
+      confirmed: serializer.fromJson<bool>(json['confirmed']),
+      dismissed: serializer.fromJson<bool>(json['dismissed']),
+      confidence: serializer.fromJson<double?>(json['confidence']),
+      featuresJson: serializer.fromJson<String>(json['featuresJson']),
+      caloriesFromHeartRate: serializer.fromJson<bool>(
+        json['caloriesFromHeartRate'],
+      ),
     );
   }
   @override
@@ -4167,6 +4727,13 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       'calories': serializer.toJson<int>(calories),
       'averageHeartRate': serializer.toJson<int?>(averageHeartRate),
       'autoDetected': serializer.toJson<bool>(autoDetected),
+      'peakHeartRate': serializer.toJson<int?>(peakHeartRate),
+      'origin': serializer.toJson<String>(origin),
+      'confirmed': serializer.toJson<bool>(confirmed),
+      'dismissed': serializer.toJson<bool>(dismissed),
+      'confidence': serializer.toJson<double?>(confidence),
+      'featuresJson': serializer.toJson<String>(featuresJson),
+      'caloriesFromHeartRate': serializer.toJson<bool>(caloriesFromHeartRate),
     };
   }
 
@@ -4178,6 +4745,13 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     int? calories,
     Value<int?> averageHeartRate = const Value.absent(),
     bool? autoDetected,
+    Value<int?> peakHeartRate = const Value.absent(),
+    String? origin,
+    bool? confirmed,
+    bool? dismissed,
+    Value<double?> confidence = const Value.absent(),
+    String? featuresJson,
+    bool? caloriesFromHeartRate,
   }) => WorkoutRow(
     start: start ?? this.start,
     end: end ?? this.end,
@@ -4188,6 +4762,15 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
         ? averageHeartRate.value
         : this.averageHeartRate,
     autoDetected: autoDetected ?? this.autoDetected,
+    peakHeartRate: peakHeartRate.present
+        ? peakHeartRate.value
+        : this.peakHeartRate,
+    origin: origin ?? this.origin,
+    confirmed: confirmed ?? this.confirmed,
+    dismissed: dismissed ?? this.dismissed,
+    confidence: confidence.present ? confidence.value : this.confidence,
+    featuresJson: featuresJson ?? this.featuresJson,
+    caloriesFromHeartRate: caloriesFromHeartRate ?? this.caloriesFromHeartRate,
   );
   WorkoutRow copyWithCompanion(WorkoutsCompanion data) {
     return WorkoutRow(
@@ -4202,6 +4785,21 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       autoDetected: data.autoDetected.present
           ? data.autoDetected.value
           : this.autoDetected,
+      peakHeartRate: data.peakHeartRate.present
+          ? data.peakHeartRate.value
+          : this.peakHeartRate,
+      origin: data.origin.present ? data.origin.value : this.origin,
+      confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
+      dismissed: data.dismissed.present ? data.dismissed.value : this.dismissed,
+      confidence: data.confidence.present
+          ? data.confidence.value
+          : this.confidence,
+      featuresJson: data.featuresJson.present
+          ? data.featuresJson.value
+          : this.featuresJson,
+      caloriesFromHeartRate: data.caloriesFromHeartRate.present
+          ? data.caloriesFromHeartRate.value
+          : this.caloriesFromHeartRate,
     );
   }
 
@@ -4214,7 +4812,14 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           ..write('steps: $steps, ')
           ..write('calories: $calories, ')
           ..write('averageHeartRate: $averageHeartRate, ')
-          ..write('autoDetected: $autoDetected')
+          ..write('autoDetected: $autoDetected, ')
+          ..write('peakHeartRate: $peakHeartRate, ')
+          ..write('origin: $origin, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('dismissed: $dismissed, ')
+          ..write('confidence: $confidence, ')
+          ..write('featuresJson: $featuresJson, ')
+          ..write('caloriesFromHeartRate: $caloriesFromHeartRate')
           ..write(')'))
         .toString();
   }
@@ -4228,6 +4833,13 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     calories,
     averageHeartRate,
     autoDetected,
+    peakHeartRate,
+    origin,
+    confirmed,
+    dismissed,
+    confidence,
+    featuresJson,
+    caloriesFromHeartRate,
   );
   @override
   bool operator ==(Object other) =>
@@ -4239,7 +4851,14 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           other.steps == this.steps &&
           other.calories == this.calories &&
           other.averageHeartRate == this.averageHeartRate &&
-          other.autoDetected == this.autoDetected);
+          other.autoDetected == this.autoDetected &&
+          other.peakHeartRate == this.peakHeartRate &&
+          other.origin == this.origin &&
+          other.confirmed == this.confirmed &&
+          other.dismissed == this.dismissed &&
+          other.confidence == this.confidence &&
+          other.featuresJson == this.featuresJson &&
+          other.caloriesFromHeartRate == this.caloriesFromHeartRate);
 }
 
 class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
@@ -4250,6 +4869,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
   final Value<int> calories;
   final Value<int?> averageHeartRate;
   final Value<bool> autoDetected;
+  final Value<int?> peakHeartRate;
+  final Value<String> origin;
+  final Value<bool> confirmed;
+  final Value<bool> dismissed;
+  final Value<double?> confidence;
+  final Value<String> featuresJson;
+  final Value<bool> caloriesFromHeartRate;
   final Value<int> rowid;
   const WorkoutsCompanion({
     this.start = const Value.absent(),
@@ -4259,6 +4885,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     this.calories = const Value.absent(),
     this.averageHeartRate = const Value.absent(),
     this.autoDetected = const Value.absent(),
+    this.peakHeartRate = const Value.absent(),
+    this.origin = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.dismissed = const Value.absent(),
+    this.confidence = const Value.absent(),
+    this.featuresJson = const Value.absent(),
+    this.caloriesFromHeartRate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutsCompanion.insert({
@@ -4269,6 +4902,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     this.calories = const Value.absent(),
     this.averageHeartRate = const Value.absent(),
     this.autoDetected = const Value.absent(),
+    this.peakHeartRate = const Value.absent(),
+    this.origin = const Value.absent(),
+    this.confirmed = const Value.absent(),
+    this.dismissed = const Value.absent(),
+    this.confidence = const Value.absent(),
+    this.featuresJson = const Value.absent(),
+    this.caloriesFromHeartRate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : start = Value(start),
        end = Value(end),
@@ -4281,6 +4921,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     Expression<int>? calories,
     Expression<int>? averageHeartRate,
     Expression<bool>? autoDetected,
+    Expression<int>? peakHeartRate,
+    Expression<String>? origin,
+    Expression<bool>? confirmed,
+    Expression<bool>? dismissed,
+    Expression<double>? confidence,
+    Expression<String>? featuresJson,
+    Expression<bool>? caloriesFromHeartRate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4291,6 +4938,14 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
       if (calories != null) 'calories': calories,
       if (averageHeartRate != null) 'average_heart_rate': averageHeartRate,
       if (autoDetected != null) 'auto_detected': autoDetected,
+      if (peakHeartRate != null) 'peak_heart_rate': peakHeartRate,
+      if (origin != null) 'origin': origin,
+      if (confirmed != null) 'confirmed': confirmed,
+      if (dismissed != null) 'dismissed': dismissed,
+      if (confidence != null) 'confidence': confidence,
+      if (featuresJson != null) 'features_json': featuresJson,
+      if (caloriesFromHeartRate != null)
+        'calories_from_heart_rate': caloriesFromHeartRate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4303,6 +4958,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     Value<int>? calories,
     Value<int?>? averageHeartRate,
     Value<bool>? autoDetected,
+    Value<int?>? peakHeartRate,
+    Value<String>? origin,
+    Value<bool>? confirmed,
+    Value<bool>? dismissed,
+    Value<double?>? confidence,
+    Value<String>? featuresJson,
+    Value<bool>? caloriesFromHeartRate,
     Value<int>? rowid,
   }) {
     return WorkoutsCompanion(
@@ -4313,6 +4975,14 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
       calories: calories ?? this.calories,
       averageHeartRate: averageHeartRate ?? this.averageHeartRate,
       autoDetected: autoDetected ?? this.autoDetected,
+      peakHeartRate: peakHeartRate ?? this.peakHeartRate,
+      origin: origin ?? this.origin,
+      confirmed: confirmed ?? this.confirmed,
+      dismissed: dismissed ?? this.dismissed,
+      confidence: confidence ?? this.confidence,
+      featuresJson: featuresJson ?? this.featuresJson,
+      caloriesFromHeartRate:
+          caloriesFromHeartRate ?? this.caloriesFromHeartRate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4341,6 +5011,29 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     if (autoDetected.present) {
       map['auto_detected'] = Variable<bool>(autoDetected.value);
     }
+    if (peakHeartRate.present) {
+      map['peak_heart_rate'] = Variable<int>(peakHeartRate.value);
+    }
+    if (origin.present) {
+      map['origin'] = Variable<String>(origin.value);
+    }
+    if (confirmed.present) {
+      map['confirmed'] = Variable<bool>(confirmed.value);
+    }
+    if (dismissed.present) {
+      map['dismissed'] = Variable<bool>(dismissed.value);
+    }
+    if (confidence.present) {
+      map['confidence'] = Variable<double>(confidence.value);
+    }
+    if (featuresJson.present) {
+      map['features_json'] = Variable<String>(featuresJson.value);
+    }
+    if (caloriesFromHeartRate.present) {
+      map['calories_from_heart_rate'] = Variable<bool>(
+        caloriesFromHeartRate.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4357,6 +5050,13 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
           ..write('calories: $calories, ')
           ..write('averageHeartRate: $averageHeartRate, ')
           ..write('autoDetected: $autoDetected, ')
+          ..write('peakHeartRate: $peakHeartRate, ')
+          ..write('origin: $origin, ')
+          ..write('confirmed: $confirmed, ')
+          ..write('dismissed: $dismissed, ')
+          ..write('confidence: $confidence, ')
+          ..write('featuresJson: $featuresJson, ')
+          ..write('caloriesFromHeartRate: $caloriesFromHeartRate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5222,6 +5922,21 @@ class $PreferencesTable extends Preferences
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _keepConnectedInBackgroundMeta =
+      const VerificationMeta('keepConnectedInBackground');
+  @override
+  late final GeneratedColumn<bool> keepConnectedInBackground =
+      GeneratedColumn<bool>(
+        'keep_connected_in_background',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("keep_connected_in_background" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
   static const VerificationMeta _cycleInsightsMeta = const VerificationMeta(
     'cycleInsights',
   );
@@ -5310,6 +6025,29 @@ class $PreferencesTable extends Preferences
         requiredDuringInsert: false,
         defaultValue: const Constant('[]'),
       );
+  static const VerificationMeta _activeWorkoutStartMeta =
+      const VerificationMeta('activeWorkoutStart');
+  @override
+  late final GeneratedColumn<DateTime> activeWorkoutStart =
+      GeneratedColumn<DateTime>(
+        'active_workout_start',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _activeWorkoutKindMeta = const VerificationMeta(
+    'activeWorkoutKind',
+  );
+  @override
+  late final GeneratedColumn<String> activeWorkoutKind =
+      GeneratedColumn<String>(
+        'active_workout_kind',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5327,6 +6065,7 @@ class $PreferencesTable extends Preferences
     morningSummary,
     moveReminders,
     lowBatteryAlert,
+    keepConnectedInBackground,
     cycleInsights,
     backfillDays,
     themeMode,
@@ -5334,6 +6073,8 @@ class $PreferencesTable extends Preferences
     healthLastMirroredAt,
     healthLastError,
     gestureTemplatesJson,
+    activeWorkoutStart,
+    activeWorkoutKind,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5461,6 +6202,15 @@ class $PreferencesTable extends Preferences
         ),
       );
     }
+    if (data.containsKey('keep_connected_in_background')) {
+      context.handle(
+        _keepConnectedInBackgroundMeta,
+        keepConnectedInBackground.isAcceptableOrUnknown(
+          data['keep_connected_in_background']!,
+          _keepConnectedInBackgroundMeta,
+        ),
+      );
+    }
     if (data.containsKey('cycle_insights')) {
       context.handle(
         _cycleInsightsMeta,
@@ -5518,6 +6268,24 @@ class $PreferencesTable extends Preferences
         gestureTemplatesJson.isAcceptableOrUnknown(
           data['gesture_templates_json']!,
           _gestureTemplatesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active_workout_start')) {
+      context.handle(
+        _activeWorkoutStartMeta,
+        activeWorkoutStart.isAcceptableOrUnknown(
+          data['active_workout_start']!,
+          _activeWorkoutStartMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active_workout_kind')) {
+      context.handle(
+        _activeWorkoutKindMeta,
+        activeWorkoutKind.isAcceptableOrUnknown(
+          data['active_workout_kind']!,
+          _activeWorkoutKindMeta,
         ),
       );
     }
@@ -5590,6 +6358,10 @@ class $PreferencesTable extends Preferences
         DriftSqlType.bool,
         data['${effectivePrefix}low_battery_alert'],
       )!,
+      keepConnectedInBackground: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}keep_connected_in_background'],
+      )!,
       cycleInsights: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}cycle_insights'],
@@ -5618,6 +6390,14 @@ class $PreferencesTable extends Preferences
         DriftSqlType.string,
         data['${effectivePrefix}gesture_templates_json'],
       )!,
+      activeWorkoutStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}active_workout_start'],
+      ),
+      activeWorkoutKind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}active_workout_kind'],
+      ),
     );
   }
 
@@ -5650,6 +6430,16 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
   final bool morningSummary;
   final bool moveReminders;
   final bool lowBatteryAlert;
+
+  /// Hold the ring's connection while the app is not on screen.
+  ///
+  /// Android stops an app's process soon after it leaves the foreground, and
+  /// a stopped process cannot read the ring: the charge, the day's data and
+  /// the moments the ring goes on and off the charger are then seen only when
+  /// the app happens to be open. Staying alive costs a standing notification,
+  /// so it can be turned off. On by default because without it the rest of
+  /// the app is working from a record with most of its days missing.
+  final bool keepConnectedInBackground;
   final bool cycleInsights;
   final int backfillDays;
   final int themeMode;
@@ -5671,6 +6461,14 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
 
   /// JSON array of trained gesture templates for accelerometer matching.
   final String gestureTemplatesJson;
+
+  /// A workout the wearer started in the app and has not yet ended. Held here
+  /// rather than in memory so that closing the app does not lose it — what the
+  /// ring logged meanwhile is still there to be read once it is finished.
+  final DateTime? activeWorkoutStart;
+
+  /// What they said it was, by `WorkoutKind` name, or null for "decide later".
+  final String? activeWorkoutKind;
   const PreferenceRow({
     required this.id,
     required this.onboardingComplete,
@@ -5687,6 +6485,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     required this.morningSummary,
     required this.moveReminders,
     required this.lowBatteryAlert,
+    required this.keepConnectedInBackground,
     required this.cycleInsights,
     required this.backfillDays,
     required this.themeMode,
@@ -5694,6 +6493,8 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     this.healthLastMirroredAt,
     this.healthLastError,
     required this.gestureTemplatesJson,
+    this.activeWorkoutStart,
+    this.activeWorkoutKind,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5713,6 +6514,9 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     map['morning_summary'] = Variable<bool>(morningSummary);
     map['move_reminders'] = Variable<bool>(moveReminders);
     map['low_battery_alert'] = Variable<bool>(lowBatteryAlert);
+    map['keep_connected_in_background'] = Variable<bool>(
+      keepConnectedInBackground,
+    );
     map['cycle_insights'] = Variable<bool>(cycleInsights);
     map['backfill_days'] = Variable<int>(backfillDays);
     map['theme_mode'] = Variable<int>(themeMode);
@@ -5724,6 +6528,12 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       map['health_last_error'] = Variable<String>(healthLastError);
     }
     map['gesture_templates_json'] = Variable<String>(gestureTemplatesJson);
+    if (!nullToAbsent || activeWorkoutStart != null) {
+      map['active_workout_start'] = Variable<DateTime>(activeWorkoutStart);
+    }
+    if (!nullToAbsent || activeWorkoutKind != null) {
+      map['active_workout_kind'] = Variable<String>(activeWorkoutKind);
+    }
     return map;
   }
 
@@ -5744,6 +6554,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       morningSummary: Value(morningSummary),
       moveReminders: Value(moveReminders),
       lowBatteryAlert: Value(lowBatteryAlert),
+      keepConnectedInBackground: Value(keepConnectedInBackground),
       cycleInsights: Value(cycleInsights),
       backfillDays: Value(backfillDays),
       themeMode: Value(themeMode),
@@ -5755,6 +6566,12 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
           ? const Value.absent()
           : Value(healthLastError),
       gestureTemplatesJson: Value(gestureTemplatesJson),
+      activeWorkoutStart: activeWorkoutStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeWorkoutStart),
+      activeWorkoutKind: activeWorkoutKind == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeWorkoutKind),
     );
   }
 
@@ -5779,6 +6596,9 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       morningSummary: serializer.fromJson<bool>(json['morningSummary']),
       moveReminders: serializer.fromJson<bool>(json['moveReminders']),
       lowBatteryAlert: serializer.fromJson<bool>(json['lowBatteryAlert']),
+      keepConnectedInBackground: serializer.fromJson<bool>(
+        json['keepConnectedInBackground'],
+      ),
       cycleInsights: serializer.fromJson<bool>(json['cycleInsights']),
       backfillDays: serializer.fromJson<int>(json['backfillDays']),
       themeMode: serializer.fromJson<int>(json['themeMode']),
@@ -5789,6 +6609,12 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       healthLastError: serializer.fromJson<String?>(json['healthLastError']),
       gestureTemplatesJson: serializer.fromJson<String>(
         json['gestureTemplatesJson'],
+      ),
+      activeWorkoutStart: serializer.fromJson<DateTime?>(
+        json['activeWorkoutStart'],
+      ),
+      activeWorkoutKind: serializer.fromJson<String?>(
+        json['activeWorkoutKind'],
       ),
     );
   }
@@ -5811,6 +6637,9 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       'morningSummary': serializer.toJson<bool>(morningSummary),
       'moveReminders': serializer.toJson<bool>(moveReminders),
       'lowBatteryAlert': serializer.toJson<bool>(lowBatteryAlert),
+      'keepConnectedInBackground': serializer.toJson<bool>(
+        keepConnectedInBackground,
+      ),
       'cycleInsights': serializer.toJson<bool>(cycleInsights),
       'backfillDays': serializer.toJson<int>(backfillDays),
       'themeMode': serializer.toJson<int>(themeMode),
@@ -5820,6 +6649,8 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       ),
       'healthLastError': serializer.toJson<String?>(healthLastError),
       'gestureTemplatesJson': serializer.toJson<String>(gestureTemplatesJson),
+      'activeWorkoutStart': serializer.toJson<DateTime?>(activeWorkoutStart),
+      'activeWorkoutKind': serializer.toJson<String?>(activeWorkoutKind),
     };
   }
 
@@ -5839,6 +6670,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     bool? morningSummary,
     bool? moveReminders,
     bool? lowBatteryAlert,
+    bool? keepConnectedInBackground,
     bool? cycleInsights,
     int? backfillDays,
     int? themeMode,
@@ -5846,6 +6678,8 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     Value<DateTime?> healthLastMirroredAt = const Value.absent(),
     Value<String?> healthLastError = const Value.absent(),
     String? gestureTemplatesJson,
+    Value<DateTime?> activeWorkoutStart = const Value.absent(),
+    Value<String?> activeWorkoutKind = const Value.absent(),
   }) => PreferenceRow(
     id: id ?? this.id,
     onboardingComplete: onboardingComplete ?? this.onboardingComplete,
@@ -5862,6 +6696,8 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     morningSummary: morningSummary ?? this.morningSummary,
     moveReminders: moveReminders ?? this.moveReminders,
     lowBatteryAlert: lowBatteryAlert ?? this.lowBatteryAlert,
+    keepConnectedInBackground:
+        keepConnectedInBackground ?? this.keepConnectedInBackground,
     cycleInsights: cycleInsights ?? this.cycleInsights,
     backfillDays: backfillDays ?? this.backfillDays,
     themeMode: themeMode ?? this.themeMode,
@@ -5873,6 +6709,12 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
         ? healthLastError.value
         : this.healthLastError,
     gestureTemplatesJson: gestureTemplatesJson ?? this.gestureTemplatesJson,
+    activeWorkoutStart: activeWorkoutStart.present
+        ? activeWorkoutStart.value
+        : this.activeWorkoutStart,
+    activeWorkoutKind: activeWorkoutKind.present
+        ? activeWorkoutKind.value
+        : this.activeWorkoutKind,
   );
   PreferenceRow copyWithCompanion(PreferencesCompanion data) {
     return PreferenceRow(
@@ -5909,6 +6751,9 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       lowBatteryAlert: data.lowBatteryAlert.present
           ? data.lowBatteryAlert.value
           : this.lowBatteryAlert,
+      keepConnectedInBackground: data.keepConnectedInBackground.present
+          ? data.keepConnectedInBackground.value
+          : this.keepConnectedInBackground,
       cycleInsights: data.cycleInsights.present
           ? data.cycleInsights.value
           : this.cycleInsights,
@@ -5928,6 +6773,12 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       gestureTemplatesJson: data.gestureTemplatesJson.present
           ? data.gestureTemplatesJson.value
           : this.gestureTemplatesJson,
+      activeWorkoutStart: data.activeWorkoutStart.present
+          ? data.activeWorkoutStart.value
+          : this.activeWorkoutStart,
+      activeWorkoutKind: data.activeWorkoutKind.present
+          ? data.activeWorkoutKind.value
+          : this.activeWorkoutKind,
     );
   }
 
@@ -5949,13 +6800,16 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
           ..write('morningSummary: $morningSummary, ')
           ..write('moveReminders: $moveReminders, ')
           ..write('lowBatteryAlert: $lowBatteryAlert, ')
+          ..write('keepConnectedInBackground: $keepConnectedInBackground, ')
           ..write('cycleInsights: $cycleInsights, ')
           ..write('backfillDays: $backfillDays, ')
           ..write('themeMode: $themeMode, ')
           ..write('healthSyncEnabled: $healthSyncEnabled, ')
           ..write('healthLastMirroredAt: $healthLastMirroredAt, ')
           ..write('healthLastError: $healthLastError, ')
-          ..write('gestureTemplatesJson: $gestureTemplatesJson')
+          ..write('gestureTemplatesJson: $gestureTemplatesJson, ')
+          ..write('activeWorkoutStart: $activeWorkoutStart, ')
+          ..write('activeWorkoutKind: $activeWorkoutKind')
           ..write(')'))
         .toString();
   }
@@ -5977,6 +6831,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     morningSummary,
     moveReminders,
     lowBatteryAlert,
+    keepConnectedInBackground,
     cycleInsights,
     backfillDays,
     themeMode,
@@ -5984,6 +6839,8 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     healthLastMirroredAt,
     healthLastError,
     gestureTemplatesJson,
+    activeWorkoutStart,
+    activeWorkoutKind,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -6004,13 +6861,16 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
           other.morningSummary == this.morningSummary &&
           other.moveReminders == this.moveReminders &&
           other.lowBatteryAlert == this.lowBatteryAlert &&
+          other.keepConnectedInBackground == this.keepConnectedInBackground &&
           other.cycleInsights == this.cycleInsights &&
           other.backfillDays == this.backfillDays &&
           other.themeMode == this.themeMode &&
           other.healthSyncEnabled == this.healthSyncEnabled &&
           other.healthLastMirroredAt == this.healthLastMirroredAt &&
           other.healthLastError == this.healthLastError &&
-          other.gestureTemplatesJson == this.gestureTemplatesJson);
+          other.gestureTemplatesJson == this.gestureTemplatesJson &&
+          other.activeWorkoutStart == this.activeWorkoutStart &&
+          other.activeWorkoutKind == this.activeWorkoutKind);
 }
 
 class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
@@ -6029,6 +6889,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
   final Value<bool> morningSummary;
   final Value<bool> moveReminders;
   final Value<bool> lowBatteryAlert;
+  final Value<bool> keepConnectedInBackground;
   final Value<bool> cycleInsights;
   final Value<int> backfillDays;
   final Value<int> themeMode;
@@ -6036,6 +6897,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
   final Value<DateTime?> healthLastMirroredAt;
   final Value<String?> healthLastError;
   final Value<String> gestureTemplatesJson;
+  final Value<DateTime?> activeWorkoutStart;
+  final Value<String?> activeWorkoutKind;
   const PreferencesCompanion({
     this.id = const Value.absent(),
     this.onboardingComplete = const Value.absent(),
@@ -6052,6 +6915,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.morningSummary = const Value.absent(),
     this.moveReminders = const Value.absent(),
     this.lowBatteryAlert = const Value.absent(),
+    this.keepConnectedInBackground = const Value.absent(),
     this.cycleInsights = const Value.absent(),
     this.backfillDays = const Value.absent(),
     this.themeMode = const Value.absent(),
@@ -6059,6 +6923,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.healthLastMirroredAt = const Value.absent(),
     this.healthLastError = const Value.absent(),
     this.gestureTemplatesJson = const Value.absent(),
+    this.activeWorkoutStart = const Value.absent(),
+    this.activeWorkoutKind = const Value.absent(),
   });
   PreferencesCompanion.insert({
     this.id = const Value.absent(),
@@ -6076,6 +6942,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.morningSummary = const Value.absent(),
     this.moveReminders = const Value.absent(),
     this.lowBatteryAlert = const Value.absent(),
+    this.keepConnectedInBackground = const Value.absent(),
     this.cycleInsights = const Value.absent(),
     this.backfillDays = const Value.absent(),
     this.themeMode = const Value.absent(),
@@ -6083,6 +6950,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.healthLastMirroredAt = const Value.absent(),
     this.healthLastError = const Value.absent(),
     this.gestureTemplatesJson = const Value.absent(),
+    this.activeWorkoutStart = const Value.absent(),
+    this.activeWorkoutKind = const Value.absent(),
   });
   static Insertable<PreferenceRow> custom({
     Expression<int>? id,
@@ -6100,6 +6969,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Expression<bool>? morningSummary,
     Expression<bool>? moveReminders,
     Expression<bool>? lowBatteryAlert,
+    Expression<bool>? keepConnectedInBackground,
     Expression<bool>? cycleInsights,
     Expression<int>? backfillDays,
     Expression<int>? themeMode,
@@ -6107,6 +6977,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Expression<DateTime>? healthLastMirroredAt,
     Expression<String>? healthLastError,
     Expression<String>? gestureTemplatesJson,
+    Expression<DateTime>? activeWorkoutStart,
+    Expression<String>? activeWorkoutKind,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -6124,6 +6996,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       if (morningSummary != null) 'morning_summary': morningSummary,
       if (moveReminders != null) 'move_reminders': moveReminders,
       if (lowBatteryAlert != null) 'low_battery_alert': lowBatteryAlert,
+      if (keepConnectedInBackground != null)
+        'keep_connected_in_background': keepConnectedInBackground,
       if (cycleInsights != null) 'cycle_insights': cycleInsights,
       if (backfillDays != null) 'backfill_days': backfillDays,
       if (themeMode != null) 'theme_mode': themeMode,
@@ -6133,6 +7007,9 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       if (healthLastError != null) 'health_last_error': healthLastError,
       if (gestureTemplatesJson != null)
         'gesture_templates_json': gestureTemplatesJson,
+      if (activeWorkoutStart != null)
+        'active_workout_start': activeWorkoutStart,
+      if (activeWorkoutKind != null) 'active_workout_kind': activeWorkoutKind,
     });
   }
 
@@ -6152,6 +7029,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Value<bool>? morningSummary,
     Value<bool>? moveReminders,
     Value<bool>? lowBatteryAlert,
+    Value<bool>? keepConnectedInBackground,
     Value<bool>? cycleInsights,
     Value<int>? backfillDays,
     Value<int>? themeMode,
@@ -6159,6 +7037,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Value<DateTime?>? healthLastMirroredAt,
     Value<String?>? healthLastError,
     Value<String>? gestureTemplatesJson,
+    Value<DateTime?>? activeWorkoutStart,
+    Value<String?>? activeWorkoutKind,
   }) {
     return PreferencesCompanion(
       id: id ?? this.id,
@@ -6176,6 +7056,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       morningSummary: morningSummary ?? this.morningSummary,
       moveReminders: moveReminders ?? this.moveReminders,
       lowBatteryAlert: lowBatteryAlert ?? this.lowBatteryAlert,
+      keepConnectedInBackground:
+          keepConnectedInBackground ?? this.keepConnectedInBackground,
       cycleInsights: cycleInsights ?? this.cycleInsights,
       backfillDays: backfillDays ?? this.backfillDays,
       themeMode: themeMode ?? this.themeMode,
@@ -6183,6 +7065,8 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       healthLastMirroredAt: healthLastMirroredAt ?? this.healthLastMirroredAt,
       healthLastError: healthLastError ?? this.healthLastError,
       gestureTemplatesJson: gestureTemplatesJson ?? this.gestureTemplatesJson,
+      activeWorkoutStart: activeWorkoutStart ?? this.activeWorkoutStart,
+      activeWorkoutKind: activeWorkoutKind ?? this.activeWorkoutKind,
     );
   }
 
@@ -6234,6 +7118,11 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     if (lowBatteryAlert.present) {
       map['low_battery_alert'] = Variable<bool>(lowBatteryAlert.value);
     }
+    if (keepConnectedInBackground.present) {
+      map['keep_connected_in_background'] = Variable<bool>(
+        keepConnectedInBackground.value,
+      );
+    }
     if (cycleInsights.present) {
       map['cycle_insights'] = Variable<bool>(cycleInsights.value);
     }
@@ -6259,6 +7148,14 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
         gestureTemplatesJson.value,
       );
     }
+    if (activeWorkoutStart.present) {
+      map['active_workout_start'] = Variable<DateTime>(
+        activeWorkoutStart.value,
+      );
+    }
+    if (activeWorkoutKind.present) {
+      map['active_workout_kind'] = Variable<String>(activeWorkoutKind.value);
+    }
     return map;
   }
 
@@ -6280,13 +7177,16 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
           ..write('morningSummary: $morningSummary, ')
           ..write('moveReminders: $moveReminders, ')
           ..write('lowBatteryAlert: $lowBatteryAlert, ')
+          ..write('keepConnectedInBackground: $keepConnectedInBackground, ')
           ..write('cycleInsights: $cycleInsights, ')
           ..write('backfillDays: $backfillDays, ')
           ..write('themeMode: $themeMode, ')
           ..write('healthSyncEnabled: $healthSyncEnabled, ')
           ..write('healthLastMirroredAt: $healthLastMirroredAt, ')
           ..write('healthLastError: $healthLastError, ')
-          ..write('gestureTemplatesJson: $gestureTemplatesJson')
+          ..write('gestureTemplatesJson: $gestureTemplatesJson, ')
+          ..write('activeWorkoutStart: $activeWorkoutStart, ')
+          ..write('activeWorkoutKind: $activeWorkoutKind')
           ..write(')'))
         .toString();
   }
@@ -6296,6 +7196,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $DevicesTable devices = $DevicesTable(this);
+  late final $BatteryReadingsTable batteryReadings = $BatteryReadingsTable(
+    this,
+  );
   late final $HeartRateSamplesTable heartRateSamples = $HeartRateSamplesTable(
     this,
   );
@@ -6321,6 +7224,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     devices,
+    batteryReadings,
     heartRateSamples,
     spO2Samples,
     hrvSamples,
@@ -6347,6 +7251,7 @@ typedef $$DevicesTableCreateCompanionBuilder =
       Value<String?> firmwareRevision,
       Value<String?> hardwareRevision,
       Value<int?> battery,
+      Value<String?> finish,
       Value<bool> charging,
       Value<bool> isActive,
       Value<int> rowid,
@@ -6360,6 +7265,7 @@ typedef $$DevicesTableUpdateCompanionBuilder =
       Value<String?> firmwareRevision,
       Value<String?> hardwareRevision,
       Value<int?> battery,
+      Value<String?> finish,
       Value<bool> charging,
       Value<bool> isActive,
       Value<int> rowid,
@@ -6406,6 +7312,11 @@ class $$DevicesTableFilterComposer
 
   ColumnFilters<int> get battery => $composableBuilder(
     column: $table.battery,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get finish => $composableBuilder(
+    column: $table.finish,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6464,6 +7375,11 @@ class $$DevicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get finish => $composableBuilder(
+    column: $table.finish,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get charging => $composableBuilder(
     column: $table.charging,
     builder: (column) => ColumnOrderings(column),
@@ -6511,6 +7427,9 @@ class $$DevicesTableAnnotationComposer
   GeneratedColumn<int> get battery =>
       $composableBuilder(column: $table.battery, builder: (column) => column);
 
+  GeneratedColumn<String> get finish =>
+      $composableBuilder(column: $table.finish, builder: (column) => column);
+
   GeneratedColumn<bool> get charging =>
       $composableBuilder(column: $table.charging, builder: (column) => column);
 
@@ -6553,6 +7472,7 @@ class $$DevicesTableTableManager
                 Value<String?> firmwareRevision = const Value.absent(),
                 Value<String?> hardwareRevision = const Value.absent(),
                 Value<int?> battery = const Value.absent(),
+                Value<String?> finish = const Value.absent(),
                 Value<bool> charging = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6564,6 +7484,7 @@ class $$DevicesTableTableManager
                 firmwareRevision: firmwareRevision,
                 hardwareRevision: hardwareRevision,
                 battery: battery,
+                finish: finish,
                 charging: charging,
                 isActive: isActive,
                 rowid: rowid,
@@ -6577,6 +7498,7 @@ class $$DevicesTableTableManager
                 Value<String?> firmwareRevision = const Value.absent(),
                 Value<String?> hardwareRevision = const Value.absent(),
                 Value<int?> battery = const Value.absent(),
+                Value<String?> finish = const Value.absent(),
                 Value<bool> charging = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6588,6 +7510,7 @@ class $$DevicesTableTableManager
                 firmwareRevision: firmwareRevision,
                 hardwareRevision: hardwareRevision,
                 battery: battery,
+                finish: finish,
                 charging: charging,
                 isActive: isActive,
                 rowid: rowid,
@@ -6612,6 +7535,174 @@ typedef $$DevicesTableProcessedTableManager =
       $$DevicesTableUpdateCompanionBuilder,
       (DeviceRow, BaseReferences<_$AppDatabase, $DevicesTable, DeviceRow>),
       DeviceRow,
+      PrefetchHooks Function()
+    >;
+typedef $$BatteryReadingsTableCreateCompanionBuilder =
+    BatteryReadingsCompanion Function({
+      required DateTime timestamp,
+      required int level,
+      Value<bool> charging,
+      Value<int> rowid,
+    });
+typedef $$BatteryReadingsTableUpdateCompanionBuilder =
+    BatteryReadingsCompanion Function({
+      Value<DateTime> timestamp,
+      Value<int> level,
+      Value<bool> charging,
+      Value<int> rowid,
+    });
+
+class $$BatteryReadingsTableFilterComposer
+    extends Composer<_$AppDatabase, $BatteryReadingsTable> {
+  $$BatteryReadingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get timestamp => $composableBuilder(
+    column: $table.timestamp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get charging => $composableBuilder(
+    column: $table.charging,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BatteryReadingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BatteryReadingsTable> {
+  $$BatteryReadingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get timestamp => $composableBuilder(
+    column: $table.timestamp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get charging => $composableBuilder(
+    column: $table.charging,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BatteryReadingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BatteryReadingsTable> {
+  $$BatteryReadingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get timestamp =>
+      $composableBuilder(column: $table.timestamp, builder: (column) => column);
+
+  GeneratedColumn<int> get level =>
+      $composableBuilder(column: $table.level, builder: (column) => column);
+
+  GeneratedColumn<bool> get charging =>
+      $composableBuilder(column: $table.charging, builder: (column) => column);
+}
+
+class $$BatteryReadingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BatteryReadingsTable,
+          BatteryReadingRow,
+          $$BatteryReadingsTableFilterComposer,
+          $$BatteryReadingsTableOrderingComposer,
+          $$BatteryReadingsTableAnnotationComposer,
+          $$BatteryReadingsTableCreateCompanionBuilder,
+          $$BatteryReadingsTableUpdateCompanionBuilder,
+          (
+            BatteryReadingRow,
+            BaseReferences<
+              _$AppDatabase,
+              $BatteryReadingsTable,
+              BatteryReadingRow
+            >,
+          ),
+          BatteryReadingRow,
+          PrefetchHooks Function()
+        > {
+  $$BatteryReadingsTableTableManager(
+    _$AppDatabase db,
+    $BatteryReadingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BatteryReadingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BatteryReadingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BatteryReadingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> timestamp = const Value.absent(),
+                Value<int> level = const Value.absent(),
+                Value<bool> charging = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BatteryReadingsCompanion(
+                timestamp: timestamp,
+                level: level,
+                charging: charging,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime timestamp,
+                required int level,
+                Value<bool> charging = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BatteryReadingsCompanion.insert(
+                timestamp: timestamp,
+                level: level,
+                charging: charging,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BatteryReadingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BatteryReadingsTable,
+      BatteryReadingRow,
+      $$BatteryReadingsTableFilterComposer,
+      $$BatteryReadingsTableOrderingComposer,
+      $$BatteryReadingsTableAnnotationComposer,
+      $$BatteryReadingsTableCreateCompanionBuilder,
+      $$BatteryReadingsTableUpdateCompanionBuilder,
+      (
+        BatteryReadingRow,
+        BaseReferences<_$AppDatabase, $BatteryReadingsTable, BatteryReadingRow>,
+      ),
+      BatteryReadingRow,
       PrefetchHooks Function()
     >;
 typedef $$HeartRateSamplesTableCreateCompanionBuilder =
@@ -8508,6 +9599,13 @@ typedef $$WorkoutsTableCreateCompanionBuilder =
       Value<int> calories,
       Value<int?> averageHeartRate,
       Value<bool> autoDetected,
+      Value<int?> peakHeartRate,
+      Value<String> origin,
+      Value<bool> confirmed,
+      Value<bool> dismissed,
+      Value<double?> confidence,
+      Value<String> featuresJson,
+      Value<bool> caloriesFromHeartRate,
       Value<int> rowid,
     });
 typedef $$WorkoutsTableUpdateCompanionBuilder =
@@ -8519,6 +9617,13 @@ typedef $$WorkoutsTableUpdateCompanionBuilder =
       Value<int> calories,
       Value<int?> averageHeartRate,
       Value<bool> autoDetected,
+      Value<int?> peakHeartRate,
+      Value<String> origin,
+      Value<bool> confirmed,
+      Value<bool> dismissed,
+      Value<double?> confidence,
+      Value<String> featuresJson,
+      Value<bool> caloriesFromHeartRate,
       Value<int> rowid,
     });
 
@@ -8563,6 +9668,41 @@ class $$WorkoutsTableFilterComposer
 
   ColumnFilters<bool> get autoDetected => $composableBuilder(
     column: $table.autoDetected,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get peakHeartRate => $composableBuilder(
+    column: $table.peakHeartRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get origin => $composableBuilder(
+    column: $table.origin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get confirmed => $composableBuilder(
+    column: $table.confirmed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dismissed => $composableBuilder(
+    column: $table.dismissed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get featuresJson => $composableBuilder(
+    column: $table.featuresJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get caloriesFromHeartRate => $composableBuilder(
+    column: $table.caloriesFromHeartRate,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8610,6 +9750,41 @@ class $$WorkoutsTableOrderingComposer
     column: $table.autoDetected,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get peakHeartRate => $composableBuilder(
+    column: $table.peakHeartRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get origin => $composableBuilder(
+    column: $table.origin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get confirmed => $composableBuilder(
+    column: $table.confirmed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dismissed => $composableBuilder(
+    column: $table.dismissed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get featuresJson => $composableBuilder(
+    column: $table.featuresJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get caloriesFromHeartRate => $composableBuilder(
+    column: $table.caloriesFromHeartRate,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$WorkoutsTableAnnotationComposer
@@ -8643,6 +9818,35 @@ class $$WorkoutsTableAnnotationComposer
 
   GeneratedColumn<bool> get autoDetected => $composableBuilder(
     column: $table.autoDetected,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get peakHeartRate => $composableBuilder(
+    column: $table.peakHeartRate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get origin =>
+      $composableBuilder(column: $table.origin, builder: (column) => column);
+
+  GeneratedColumn<bool> get confirmed =>
+      $composableBuilder(column: $table.confirmed, builder: (column) => column);
+
+  GeneratedColumn<bool> get dismissed =>
+      $composableBuilder(column: $table.dismissed, builder: (column) => column);
+
+  GeneratedColumn<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get featuresJson => $composableBuilder(
+    column: $table.featuresJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get caloriesFromHeartRate => $composableBuilder(
+    column: $table.caloriesFromHeartRate,
     builder: (column) => column,
   );
 }
@@ -8685,6 +9889,13 @@ class $$WorkoutsTableTableManager
                 Value<int> calories = const Value.absent(),
                 Value<int?> averageHeartRate = const Value.absent(),
                 Value<bool> autoDetected = const Value.absent(),
+                Value<int?> peakHeartRate = const Value.absent(),
+                Value<String> origin = const Value.absent(),
+                Value<bool> confirmed = const Value.absent(),
+                Value<bool> dismissed = const Value.absent(),
+                Value<double?> confidence = const Value.absent(),
+                Value<String> featuresJson = const Value.absent(),
+                Value<bool> caloriesFromHeartRate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion(
                 start: start,
@@ -8694,6 +9905,13 @@ class $$WorkoutsTableTableManager
                 calories: calories,
                 averageHeartRate: averageHeartRate,
                 autoDetected: autoDetected,
+                peakHeartRate: peakHeartRate,
+                origin: origin,
+                confirmed: confirmed,
+                dismissed: dismissed,
+                confidence: confidence,
+                featuresJson: featuresJson,
+                caloriesFromHeartRate: caloriesFromHeartRate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8705,6 +9923,13 @@ class $$WorkoutsTableTableManager
                 Value<int> calories = const Value.absent(),
                 Value<int?> averageHeartRate = const Value.absent(),
                 Value<bool> autoDetected = const Value.absent(),
+                Value<int?> peakHeartRate = const Value.absent(),
+                Value<String> origin = const Value.absent(),
+                Value<bool> confirmed = const Value.absent(),
+                Value<bool> dismissed = const Value.absent(),
+                Value<double?> confidence = const Value.absent(),
+                Value<String> featuresJson = const Value.absent(),
+                Value<bool> caloriesFromHeartRate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion.insert(
                 start: start,
@@ -8714,6 +9939,13 @@ class $$WorkoutsTableTableManager
                 calories: calories,
                 averageHeartRate: averageHeartRate,
                 autoDetected: autoDetected,
+                peakHeartRate: peakHeartRate,
+                origin: origin,
+                confirmed: confirmed,
+                dismissed: dismissed,
+                confidence: confidence,
+                featuresJson: featuresJson,
+                caloriesFromHeartRate: caloriesFromHeartRate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9128,6 +10360,7 @@ typedef $$PreferencesTableCreateCompanionBuilder =
       Value<bool> morningSummary,
       Value<bool> moveReminders,
       Value<bool> lowBatteryAlert,
+      Value<bool> keepConnectedInBackground,
       Value<bool> cycleInsights,
       Value<int> backfillDays,
       Value<int> themeMode,
@@ -9135,6 +10368,8 @@ typedef $$PreferencesTableCreateCompanionBuilder =
       Value<DateTime?> healthLastMirroredAt,
       Value<String?> healthLastError,
       Value<String> gestureTemplatesJson,
+      Value<DateTime?> activeWorkoutStart,
+      Value<String?> activeWorkoutKind,
     });
 typedef $$PreferencesTableUpdateCompanionBuilder =
     PreferencesCompanion Function({
@@ -9153,6 +10388,7 @@ typedef $$PreferencesTableUpdateCompanionBuilder =
       Value<bool> morningSummary,
       Value<bool> moveReminders,
       Value<bool> lowBatteryAlert,
+      Value<bool> keepConnectedInBackground,
       Value<bool> cycleInsights,
       Value<int> backfillDays,
       Value<int> themeMode,
@@ -9160,6 +10396,8 @@ typedef $$PreferencesTableUpdateCompanionBuilder =
       Value<DateTime?> healthLastMirroredAt,
       Value<String?> healthLastError,
       Value<String> gestureTemplatesJson,
+      Value<DateTime?> activeWorkoutStart,
+      Value<String?> activeWorkoutKind,
     });
 
 class $$PreferencesTableFilterComposer
@@ -9246,6 +10484,11 @@ class $$PreferencesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get keepConnectedInBackground => $composableBuilder(
+    column: $table.keepConnectedInBackground,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get cycleInsights => $composableBuilder(
     column: $table.cycleInsights,
     builder: (column) => ColumnFilters(column),
@@ -9278,6 +10521,16 @@ class $$PreferencesTableFilterComposer
 
   ColumnFilters<String> get gestureTemplatesJson => $composableBuilder(
     column: $table.gestureTemplatesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get activeWorkoutStart => $composableBuilder(
+    column: $table.activeWorkoutStart,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get activeWorkoutKind => $composableBuilder(
+    column: $table.activeWorkoutKind,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9366,6 +10619,11 @@ class $$PreferencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get keepConnectedInBackground => $composableBuilder(
+    column: $table.keepConnectedInBackground,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get cycleInsights => $composableBuilder(
     column: $table.cycleInsights,
     builder: (column) => ColumnOrderings(column),
@@ -9398,6 +10656,16 @@ class $$PreferencesTableOrderingComposer
 
   ColumnOrderings<String> get gestureTemplatesJson => $composableBuilder(
     column: $table.gestureTemplatesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get activeWorkoutStart => $composableBuilder(
+    column: $table.activeWorkoutStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get activeWorkoutKind => $composableBuilder(
+    column: $table.activeWorkoutKind,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -9474,6 +10742,11 @@ class $$PreferencesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get keepConnectedInBackground => $composableBuilder(
+    column: $table.keepConnectedInBackground,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get cycleInsights => $composableBuilder(
     column: $table.cycleInsights,
     builder: (column) => column,
@@ -9504,6 +10777,16 @@ class $$PreferencesTableAnnotationComposer
 
   GeneratedColumn<String> get gestureTemplatesJson => $composableBuilder(
     column: $table.gestureTemplatesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get activeWorkoutStart => $composableBuilder(
+    column: $table.activeWorkoutStart,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get activeWorkoutKind => $composableBuilder(
+    column: $table.activeWorkoutKind,
     builder: (column) => column,
   );
 }
@@ -9554,6 +10837,7 @@ class $$PreferencesTableTableManager
                 Value<bool> morningSummary = const Value.absent(),
                 Value<bool> moveReminders = const Value.absent(),
                 Value<bool> lowBatteryAlert = const Value.absent(),
+                Value<bool> keepConnectedInBackground = const Value.absent(),
                 Value<bool> cycleInsights = const Value.absent(),
                 Value<int> backfillDays = const Value.absent(),
                 Value<int> themeMode = const Value.absent(),
@@ -9561,6 +10845,8 @@ class $$PreferencesTableTableManager
                 Value<DateTime?> healthLastMirroredAt = const Value.absent(),
                 Value<String?> healthLastError = const Value.absent(),
                 Value<String> gestureTemplatesJson = const Value.absent(),
+                Value<DateTime?> activeWorkoutStart = const Value.absent(),
+                Value<String?> activeWorkoutKind = const Value.absent(),
               }) => PreferencesCompanion(
                 id: id,
                 onboardingComplete: onboardingComplete,
@@ -9577,6 +10863,7 @@ class $$PreferencesTableTableManager
                 morningSummary: morningSummary,
                 moveReminders: moveReminders,
                 lowBatteryAlert: lowBatteryAlert,
+                keepConnectedInBackground: keepConnectedInBackground,
                 cycleInsights: cycleInsights,
                 backfillDays: backfillDays,
                 themeMode: themeMode,
@@ -9584,6 +10871,8 @@ class $$PreferencesTableTableManager
                 healthLastMirroredAt: healthLastMirroredAt,
                 healthLastError: healthLastError,
                 gestureTemplatesJson: gestureTemplatesJson,
+                activeWorkoutStart: activeWorkoutStart,
+                activeWorkoutKind: activeWorkoutKind,
               ),
           createCompanionCallback:
               ({
@@ -9602,6 +10891,7 @@ class $$PreferencesTableTableManager
                 Value<bool> morningSummary = const Value.absent(),
                 Value<bool> moveReminders = const Value.absent(),
                 Value<bool> lowBatteryAlert = const Value.absent(),
+                Value<bool> keepConnectedInBackground = const Value.absent(),
                 Value<bool> cycleInsights = const Value.absent(),
                 Value<int> backfillDays = const Value.absent(),
                 Value<int> themeMode = const Value.absent(),
@@ -9609,6 +10899,8 @@ class $$PreferencesTableTableManager
                 Value<DateTime?> healthLastMirroredAt = const Value.absent(),
                 Value<String?> healthLastError = const Value.absent(),
                 Value<String> gestureTemplatesJson = const Value.absent(),
+                Value<DateTime?> activeWorkoutStart = const Value.absent(),
+                Value<String?> activeWorkoutKind = const Value.absent(),
               }) => PreferencesCompanion.insert(
                 id: id,
                 onboardingComplete: onboardingComplete,
@@ -9625,6 +10917,7 @@ class $$PreferencesTableTableManager
                 morningSummary: morningSummary,
                 moveReminders: moveReminders,
                 lowBatteryAlert: lowBatteryAlert,
+                keepConnectedInBackground: keepConnectedInBackground,
                 cycleInsights: cycleInsights,
                 backfillDays: backfillDays,
                 themeMode: themeMode,
@@ -9632,6 +10925,8 @@ class $$PreferencesTableTableManager
                 healthLastMirroredAt: healthLastMirroredAt,
                 healthLastError: healthLastError,
                 gestureTemplatesJson: gestureTemplatesJson,
+                activeWorkoutStart: activeWorkoutStart,
+                activeWorkoutKind: activeWorkoutKind,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -9664,6 +10959,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$DevicesTableTableManager get devices =>
       $$DevicesTableTableManager(_db, _db.devices);
+  $$BatteryReadingsTableTableManager get batteryReadings =>
+      $$BatteryReadingsTableTableManager(_db, _db.batteryReadings);
   $$HeartRateSamplesTableTableManager get heartRateSamples =>
       $$HeartRateSamplesTableTableManager(_db, _db.heartRateSamples);
   $$SpO2SamplesTableTableManager get spO2Samples =>

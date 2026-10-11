@@ -1,15 +1,22 @@
 import 'dart:async';
 
 import 'package:colmi_portal/core/feedback/haptics.dart';
+import 'package:colmi_portal/core/platform/background_link.dart';
 import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
 import 'package:colmi_portal/data/colmi/colmi_commands.dart';
 import 'package:colmi_portal/data/colmi/colmi_constants.dart';
 import 'package:colmi_portal/data/colmi/colmi_frames.dart';
+import 'package:colmi_portal/data/colmi/debug_trace.dart';
 import 'package:colmi_portal/data/colmi/parsers/live_parsers.dart';
+import 'package:colmi_portal/data/colmi/colmi_ota_engine.dart';
 import 'package:colmi_portal/data/colmi/colmi_sync_engine.dart';
 import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/data/repositories/metrics_repository.dart';
+import 'package:colmi_portal/data/repositories/workout_repository.dart';
+import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:colmi_portal/domain/models/day_tag.dart';
 import 'package:colmi_portal/domain/models/ring_alarm.dart';
+import 'package:colmi_portal/domain/models/ring_finish.dart';
 import 'package:colmi_portal/domain/models/ring_status.dart';
 import 'package:colmi_portal/domain/models/samples.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
@@ -29,14 +36,25 @@ class RingRepository implements SyncSink {
     ScoreEngine scoreEngine = const ScoreEngine(),
     BaselineEngine baselineEngine = const BaselineEngine(),
     WorkoutDetector workoutDetector = const WorkoutDetector(),
+    BackgroundLink backgroundLink = const BackgroundLink(),
     this.onDataSettled,
   })  : _client = client ?? ColmiBleClient(),
-        _scores = scoreEngine,
-        _baselines = baselineEngine,
         // ignore: prefer_initializing_formals
-        _workoutDetector = workoutDetector {
+        _backgroundLink = backgroundLink,
+        _scores = scoreEngine,
+        _baselines = baselineEngine {
     _metrics = MetricsRepository(database);
+    _workouts = WorkoutRepository(
+      database: database,
+      metrics: _metrics,
+      detector: workoutDetector,
+      restingHeartRate: _usableRestingHeartRate,
+      beginLiveCapture: _beginWorkoutCapture,
+      endLiveCapture: _endWorkoutCapture,
+      syncRing: () => syncNow(backfillDays: 0),
+    );
     _sync = ColmiSyncEngine(client: _client, sink: this);
+    _ota = ColmiOtaEngine(client: _client);
 
     _connectionSubscription = _client.connectionState.listen((state) {
       _update(
@@ -68,6 +86,12 @@ class RingRepository implements SyncSink {
     });
 
     _frameSubscription = _client.frames.listen(_handleFrame);
+    // The switch in Settings only saves a preference; this is what acts on it.
+    _keepConnectedSubscription = database
+        .watchPreferences()
+        .map((prefs) => prefs.keepConnectedInBackground)
+        .distinct()
+        .listen((_) => unawaited(_syncBackgroundLink()));
     _syncSubscription = _sync.progress.listen((progress) {
       _update(_status.copyWith(sync: progress));
       if (!progress.isRunning && progress.finishedAt != null) {
@@ -115,11 +139,13 @@ class RingRepository implements SyncSink {
   /// Local store. Exposed so screens can watch tables directly.
   final AppDatabase database;
   final ColmiBleClient _client;
+  final BackgroundLink _backgroundLink;
   final ScoreEngine _scores;
   final BaselineEngine _baselines;
-  final WorkoutDetector _workoutDetector;
+  late final WorkoutRepository _workouts;
   late final MetricsRepository _metrics;
   late final ColmiSyncEngine _sync;
+  late final ColmiOtaEngine _ota;
 
   final _statusController = StreamController<RingStatus>.broadcast();
   final _accelerometer = StreamController<AccelerometerSample>.broadcast();
@@ -128,6 +154,7 @@ class RingRepository implements SyncSink {
   StreamSubscription<RingConnectionState>? _connectionSubscription;
   StreamSubscription<ColmiFrame>? _frameSubscription;
   StreamSubscription<SyncProgress>? _syncSubscription;
+  StreamSubscription<bool>? _keepConnectedSubscription;
   Timer? _liveKeepAlive;
   Timer? _refreshDebounce;
   Timer? _watchRetry;
@@ -137,6 +164,11 @@ class RingRepository implements SyncSink {
   bool _liveHrAnswered = false;
   bool _liveHrUsesStream = false;
   bool _manualDisconnect = false;
+
+  /// Set while firmware is being written. Everything else that talks to the
+  /// ring stands down for the duration: a battery poll or a history request
+  /// landing between two firmware blocks is how an upload is lost.
+  bool _firmwareUpdateActive = false;
 
   /// The handshake for the current link, shared by everyone who needs the
   /// ring ready. Cleared when the link drops.
@@ -152,6 +184,10 @@ class RingRepository implements SyncSink {
   RingStatus get currentStatus => _status;
   Stream<AccelerometerSample> get accelerometer => _accelerometer.stream;
   MetricsRepository get metrics => _metrics;
+
+  /// Finds, names and records workouts. See [WorkoutRepository].
+  WorkoutRepository get workouts => _workouts;
+  ColmiOtaEngine get firmwareUpdates => _ota;
   bool get isConnected => _client.isConnected;
 
   void _update(RingStatus next) {
@@ -168,17 +204,36 @@ class RingRepository implements SyncSink {
         deviceId: device?.deviceId,
         deviceName: device?.name,
         firmwareRevision: device?.firmwareRevision,
+        hardwareRevision: device?.hardwareRevision,
+        finish: RingFinish.fromName(device?.finish),
         battery: device?.battery,
         batteryReadAt: device?.lastConnectedAt,
         charging: device?.charging ?? false,
       ),
     );
+    await _workouts.restore();
     // Not awaited: waiting for the adapter can take seconds, and the first
     // frame should not wait with it.
     if (device != null) unawaited(_watchPairedRing());
   }
 
   Stream<List<DiscoveredRing>> scan() => _client.scan();
+
+  /// Records the finish the user picked for the paired ring.
+  ///
+  /// Purely cosmetic — it changes what the drawn ring is made of and nothing
+  /// else — but it is the user's answer to a question the hardware cannot
+  /// answer, so it is stored rather than guessed at again next launch.
+  Future<void> setFinish(RingFinish finish) async {
+    final id = _status.deviceId;
+    if (id == null) return;
+    _update(_status.copyWith(finish: finish));
+    try {
+      await database.updateDeviceFinish(deviceId: id, finish: finish.name);
+    } on Exception catch (error) {
+      debugPrint('Saving ring finish failed: $error');
+    }
+  }
 
   /// Pairs with [device] and waits until it is ready for commands.
   Future<void> connect(BluetoothDevice device, {String? name}) async {
@@ -191,6 +246,7 @@ class RingRepository implements SyncSink {
       // Returning before the handshake would let the caller start a sync
       // against a ring whose clock has not been set.
       await _ensureSessionSetUp();
+      await _syncBackgroundLink();
     } on Exception catch (error) {
       _update(_status.copyWith(errorMessage: _describe(error)));
       rethrow;
@@ -229,6 +285,7 @@ class RingRepository implements SyncSink {
       await _client.ensureBluetoothReady();
       await _client.watch(BluetoothDevice.fromId(saved.deviceId));
       _update(_status.copyWith(clearError: true));
+      unawaited(_syncBackgroundLink());
     } on Exception catch (error) {
       // Logged as well as surfaced: the status field shows the user one
       // sentence, which is right for them and useless for working out why a
@@ -238,6 +295,29 @@ class RingRepository implements SyncSink {
       _watchRetry = Timer(const Duration(seconds: 15), () {
         unawaited(_watchPairedRing());
       });
+    }
+  }
+
+  /// Starts or stops the foreground service to match whether a ring is wanted.
+  ///
+  /// Wanted means paired, not disconnected on purpose, and not switched off in
+  /// Settings. The service is the only thing that keeps the link alive with
+  /// the app closed, and it costs a standing notification, so it runs exactly
+  /// as long as there is something to keep.
+  Future<void> _syncBackgroundLink() async {
+    if (!BackgroundLink.isSupported) return;
+    try {
+      final prefs = await database.getPreferences();
+      final wanted = prefs.keepConnectedInBackground &&
+          _status.isPaired &&
+          !_manualDisconnect;
+      if (wanted) {
+        await _backgroundLink.start();
+      } else {
+        await _backgroundLink.stop();
+      }
+    } on Exception catch (error) {
+      debugPrint('Syncing the background link failed: $error');
     }
   }
 
@@ -269,6 +349,8 @@ class RingRepository implements SyncSink {
         deviceId: id,
         deviceName: name,
         firmwareRevision: _client.firmwareRevision,
+        hardwareRevision: _client.hardwareRevision,
+        gattServices: _client.serviceUuids,
         supportsBigData: _client.supportsBigData,
         clearError: true,
       ),
@@ -349,6 +431,7 @@ class RingRepository implements SyncSink {
     _batteryPoll?.cancel();
     _batteryPoll = Timer.periodic(const Duration(minutes: 5), (_) {
       if (!_client.isConnected || _sync.isRunning) return;
+      if (_firmwareUpdateActive) return;
       unawaited(
         _client.sendV1(ColmiCommands.battery()).catchError((Object error) {
           debugPrint('Battery poll failed: $error');
@@ -357,8 +440,18 @@ class RingRepository implements SyncSink {
     });
   }
 
+  /// Asks the ring for its charge now, outside the poll's schedule.
+  ///
+  /// The answer arrives like any other battery frame, so callers watch the
+  /// status for it rather than awaiting a value here.
+  Future<void> requestBattery() async {
+    if (!_client.isConnected || _firmwareUpdateActive) return;
+    await _client.sendV1(ColmiCommands.battery());
+  }
+
   Future<void> disconnect() async {
     _manualDisconnect = true;
+    unawaited(_syncBackgroundLink());
     _watchRetry?.cancel();
     _batteryPoll?.cancel();
     _liveKeepAlive?.cancel();
@@ -372,9 +465,71 @@ class RingRepository implements SyncSink {
     _update(const RingStatus());
   }
 
+  // -------------------------------------------------------------- firmware
+
+  /// Asks the ring whether it speaks the firmware-upload protocol.
+  ///
+  /// No image is offered and nothing is written — this sends the first step
+  /// of an upload and listens for the answer. The link is dropped afterwards
+  /// because that opened upload has no command to cancel it; the operating
+  /// system brings the ring straight back.
+  Future<bool> probeFirmwareSupport() async {
+    if (!_client.isConnected) {
+      throw const RingException('Connect to your ring first.');
+    }
+    if (_sync.isRunning) {
+      throw const RingException('Wait for the sync to finish, then try again.');
+    }
+    _firmwareUpdateActive = true;
+    _refreshDebounce?.cancel();
+    try {
+      return await _ota.probe();
+    } finally {
+      _firmwareUpdateActive = false;
+      _ota.reset();
+      await _bounceLink();
+    }
+  }
+
+  /// Writes [image] to the ring and restarts it.
+  ///
+  /// The caller is responsible for having decided that this image belongs to
+  /// this ring — see `FirmwareImage`. Nothing below here can tell.
+  Future<void> installFirmware(Uint8List image) async {
+    if (!_client.isConnected) {
+      throw const RingException('Connect to your ring before updating it.');
+    }
+    if (_sync.isRunning) {
+      throw const RingException('Wait for the sync to finish, then try again.');
+    }
+    _firmwareUpdateActive = true;
+    _refreshDebounce?.cancel();
+    _batteryPoll?.cancel();
+    _liveKeepAlive?.cancel();
+    try {
+      await _ota.flash(image);
+    } finally {
+      _firmwareUpdateActive = false;
+    }
+  }
+
+  /// Drops the radio link without forgetting the ring, so the operating
+  /// system reconnects it. The way to clear ring-side state that has no
+  /// command to cancel it.
+  Future<void> _bounceLink() async {
+    final device = _client.device;
+    if (device == null) return;
+    try {
+      await device.disconnect();
+    } on Exception catch (error) {
+      debugPrint('Bouncing the link failed: $error');
+    }
+  }
+
   // ------------------------------------------------------------------ sync
 
   Future<void> syncNow({int? backfillDays}) async {
+    if (_firmwareUpdateActive) return;
     if (!_client.isConnected) {
       if (!_status.isPaired) return;
       _manualDisconnect = false;
@@ -413,12 +568,17 @@ class RingRepository implements SyncSink {
   /// outlive the session that started it — the ring has no idle timeout and
   /// would keep its sensor lit until the next connect.
   Future<void> onAppPaused() async {
+    // The one measurement allowed to outlive the screen: a workout the wearer
+    // started on purpose, which is ended by them (or by its own time limit)
+    // and not by the phone going into a pocket.
+    if (_workouts.isRecording) return;
     if (!_status.liveHeartRateActive && !_status.liveSpO2Active) return;
     await stopLiveHeartRate();
     await stopSpO2Measurement();
   }
 
   void _scheduleQuickRefresh() {
+    if (_firmwareUpdateActive) return;
     if (_sync.isRunning || _status.liveHeartRateActive) return;
     _refreshDebounce?.cancel();
     _refreshDebounce = Timer(const Duration(seconds: 4), () {
@@ -429,17 +589,40 @@ class RingRepository implements SyncSink {
 
   Future<void> _persistDetectedWorkouts() async {
     final prefs = await database.getPreferences();
-    final days = prefs.backfillDays.clamp(0, 14);
-    final today = startOfDay(DateTime.now());
-    for (var offset = 0; offset <= days; offset++) {
-      final day = today.subtract(Duration(days: offset));
-      final metrics = await _metrics.metricsFor(day);
-      final detected = _workoutDetector.detect(
-        metrics.activityIntervals,
-        heartRate: metrics.heartRateSamples,
-      );
-      await database.replaceWorkoutsForDay(day, detected);
+    await _workouts.detectAndStore(days: prefs.backfillDays.clamp(0, 14));
+  }
+
+  /// The wearer's typical resting heart rate, once there is enough history
+  /// for one — the same baseline every other score is read against.
+  Future<double?> _usableRestingHeartRate() async {
+    final baselines = await baselinesFor(DateTime.now());
+    final resting = baselines[BaselineMetric.restingHeartRate];
+    return resting != null && resting.isUsable ? resting.typical : null;
+  }
+
+  /// Starts the ring streaming heart rate and motion for a workout in the
+  /// app. Best effort on both: a workout does not need either, it only learns
+  /// more from them. Returns whether heart rate got going.
+  Future<bool> _beginWorkoutCapture() async {
+    if (!_client.isConnected) return false;
+    var heartRate = false;
+    try {
+      await startLiveHeartRate();
+      heartRate = true;
+    } on Object catch (error) {
+      debugPrint('Workout heart rate did not start: $error');
     }
+    try {
+      await startRawSensor();
+    } on Object catch (error) {
+      debugPrint('Workout motion did not start: $error');
+    }
+    return heartRate;
+  }
+
+  Future<void> _endWorkoutCapture() async {
+    if (_status.liveHeartRateActive) await stopLiveHeartRate();
+    if (_status.rawSensorActive) await stopRawSensor();
   }
 
   // ----------------------------------------------------------- live session
@@ -651,12 +834,16 @@ class RingRepository implements SyncSink {
   Future<void> recomputeScores({DateTime? date}) async {
     final day = startOfDay(date ?? DateTime.now());
     final profile = await database.getUserProfile();
-    final history = await _metrics.history(days: 15, endingAt: day);
+    final history = await _baselineHistory(day);
     if (history.isEmpty) return;
 
     final today = history.first;
     final yesterday = history.length > 1 ? history[1] : null;
-    final baselines = _baselines.computeAll(history, excluding: day);
+    final baselines = _baselines.computeAll(
+      history,
+      before: day,
+      skipping: await _unwellDays(history),
+    );
     final nights = _baselines.nightsRecorded(history);
 
     final sleep = _scores.sleepScore(
@@ -686,8 +873,28 @@ class RingRepository implements SyncSink {
   }
 
   Future<Map<String, MetricBaseline>> baselinesFor(DateTime date) async {
-    final history = await _metrics.history(days: 15, endingAt: date);
-    return _baselines.computeAll(history, excluding: startOfDay(date));
+    final day = startOfDay(date);
+    final history = await _baselineHistory(day);
+    return _baselines.computeAll(
+      history,
+      before: day,
+      skipping: await _unwellDays(history),
+    );
+  }
+
+  /// [day] and the full baseline window before it, newest first.
+  Future<List<DailyMetrics>> _baselineHistory(DateTime day) =>
+      _metrics.history(days: _baselines.windowDays + 1, endingAt: day);
+
+  /// Days in [history] the wearer marked as feeling unwell. A baseline that
+  /// learned from them would teach itself that being ill is normal.
+  Future<Set<DateTime>> _unwellDays(List<DailyMetrics> history) {
+    if (history.isEmpty) return Future.value(const {});
+    return database.daysTagged(
+      DayTagKind.unwell.id,
+      history.last.date,
+      endOfDay(history.first.date),
+    );
   }
 
   // ------------------------------------------------------------- SyncSink
@@ -736,6 +943,17 @@ class RingRepository implements SyncSink {
     switch (frame.command) {
       case ColmiCommand.battery:
         final reading = _parsers.battery(frame.raw);
+        final raw = DebugTrace.hex(frame.raw);
+        // Permanent, and cheap at one line per reply every few minutes: it is
+        // the only way to tell a ring that genuinely reports a fixed level
+        // from an app that stopped asking.
+        debugPrint(
+          'Battery reply $raw -> '
+          'level=${reading?.battery} charging=${reading?.charging}',
+        );
+        // Kept even when it does not decode: a reply the parser rejects is
+        // the one worth seeing.
+        _update(_status.copyWith(batteryReply: raw));
         if (reading != null) _applyLive(reading);
       case ColmiCommand.manualHeartRate:
         final reading = _parsers.manualMeasurement(frame.raw);
@@ -804,18 +1022,17 @@ class RingRepository implements SyncSink {
           }
         }
       case ColmiCommand.notification:
+        // Rare — a handful a day — and the only record of what the ring
+        // announces on its own, including the battery sub-type whose layout
+        // has never been seen on this firmware.
+        debugPrint('Ring notification ${DebugTrace.hex(frame.raw)}');
         final notification = _parsers.deviceNotification(frame.raw);
         if (notification == null) break;
-        if (notification.reading != null) {
-          _applyLive(notification.reading!);
-          final hr = notification.reading!.heartRate;
-          if (hr != null) {
-            _persistLiveHeartRate(
-              notification.reading!,
-              HeartRateSource.log,
-            );
-          }
-        }
+        // Notifications are shown, never filed. A `0x73` frame announces that
+        // the ring has something new; the heart-rate log itself is read back
+        // with `0x15` by the refresh scheduled below, at the times the ring
+        // actually measured rather than the moment its notification landed.
+        if (notification.reading != null) _applyLive(notification.reading!);
         if (notification.refreshHeartRate ||
             notification.refreshActivity ||
             notification.refreshSpO2) {
@@ -826,6 +1043,7 @@ class RingRepository implements SyncSink {
         if (sample != null && !_accelerometer.isClosed) {
           _accelerometer.add(sample);
         }
+        if (sample != null) _workouts.addMotion(sample);
       case ColmiCommand.autoHeartRatePref:
         _applySensors(_parsers.heartRateInterval(frame.raw));
       case ColmiCommand.autoSpO2Pref:
@@ -842,6 +1060,8 @@ class RingRepository implements SyncSink {
   }
 
   void _applyLive(LiveReading reading) {
+    final bpm = reading.heartRate;
+    if (bpm != null) _workouts.addHeartRate(bpm, reading.timestamp);
     final merged = _status.live?.mergedWith(reading) ?? reading;
     _update(
       _status.copyWith(
@@ -857,6 +1077,13 @@ class RingRepository implements SyncSink {
         database.updateDeviceBattery(
           deviceId: deviceId,
           battery: reading.battery!,
+          charging: reading.charging ?? false,
+        ),
+      );
+      unawaited(
+        database.recordBatteryReading(
+          timestamp: reading.timestamp,
+          level: reading.battery!,
           charging: reading.charging ?? false,
         ),
       );
@@ -914,9 +1141,13 @@ class RingRepository implements SyncSink {
     await _connectionSubscription?.cancel();
     await _frameSubscription?.cancel();
     await _syncSubscription?.cancel();
+    await _keepConnectedSubscription?.cancel();
+    await _backgroundLink.stop();
     await _sync.dispose();
+    await _ota.dispose();
     await _client.dispose();
     await _statusController.close();
     await _accelerometer.close();
+    await _workouts.dispose();
   }
 }

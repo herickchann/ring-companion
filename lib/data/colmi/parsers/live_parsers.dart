@@ -72,28 +72,27 @@ class LivePacketParsers {
     //
     // Reading only byte 3 means `value == 0` on every packet, so the session
     // never produces a reading and the screen sits on "Searching for pulse…"
-    // indefinitely. Try the documented slot first, then the observed one.
-    final candidates = [packet[3] & 0xff, packet[6] & 0xff];
+    // indefinitely.
+    //
+    // The fallback is consulted only when the documented slot is empty. It
+    // used to be tried whenever byte 3 held something implausible, which is
+    // backwards: byte 3 is the slot every reference client reads, so a value
+    // there that fails the range check is a bad measurement to discard, not a
+    // reason to go hunting for a better-looking byte elsewhere in the packet.
+    final documented = packet[3] & 0xff;
+    final value = documented != 0 ? documented : packet[6] & 0xff;
 
     if (reading == ColmiRealtimeReading.heartRate) {
-      for (final value in candidates) {
-        if (_isPlausibleBpm(value)) {
-          return LiveReading(timestamp: DateTime.now(), heartRate: value);
-        }
-      }
-      return null;
+      if (!_isPlausibleBpm(value)) return null;
+      return LiveReading(timestamp: DateTime.now(), heartRate: value);
     }
     if (reading == ColmiRealtimeReading.spO2) {
-      for (final value in candidates) {
-        // Tighter than 1..100: byte 6 is a guess at this firmware's layout,
-        // and a status byte that happens to be small must not be recorded as
-        // a catastrophic oxygen reading. Nothing below 70 is credible from a
-        // consumer ring anyway.
-        if (value >= 70 && value <= 100) {
-          return LiveReading(timestamp: DateTime.now(), spO2: value);
-        }
-      }
-      return null;
+      // Tighter than 1..100: byte 6 is a guess at this firmware's layout, and
+      // a status byte that happens to be small must not be recorded as a
+      // catastrophic oxygen reading. Nothing below 70 is credible from a
+      // consumer ring anyway.
+      if (value < 70 || value > 100) return null;
+      return LiveReading(timestamp: DateTime.now(), spO2: value);
     }
     return null;
   }
@@ -111,14 +110,19 @@ class LivePacketParsers {
   RingDeviceNotification? deviceNotification(Uint8List packet) {
     final subtype = packet[1] & 0xff;
     switch (subtype) {
+      // "New heart-rate data is available", and nothing more. The packet
+      // carries no reading: Gadgetbridge's handler for this sub-type only
+      // logs it, and the QRing protocol notes describe the whole 0x73 family
+      // as notifications rather than measurements.
+      //
+      // Reading byte 2 as a BPM and filing it as a logged sample — which is
+      // what this did — invented a heart rate every time the ring announced
+      // new data, timestamped it at the moment the packet arrived, and put it
+      // straight into the overnight pool that resting heart rate is computed
+      // from. The correct response is the one returned here: go and fetch the
+      // real 0x15 log.
       case ColmiNotificationType.newHeartRateData:
-        final bpm = packet[2] & 0xff;
-        return RingDeviceNotification(
-          reading: _isPlausibleBpm(bpm)
-              ? LiveReading(timestamp: DateTime.now(), heartRate: bpm)
-              : null,
-          refreshHeartRate: true,
-        );
+        return const RingDeviceNotification(refreshHeartRate: true);
       case ColmiNotificationType.newSpO2Data:
         return const RingDeviceNotification(refreshSpO2: true);
       case ColmiNotificationType.newStepsData:

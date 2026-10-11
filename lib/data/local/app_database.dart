@@ -8,8 +8,11 @@ import 'package:colmi_portal/domain/models/scores.dart';
 import 'package:colmi_portal/domain/services/score_engine.dart';
 import 'package:colmi_portal/domain/models/sleep.dart';
 import 'package:colmi_portal/domain/models/user_profile.dart';
+import 'package:colmi_portal/domain/models/workout_kind.dart';
 import 'package:colmi_portal/domain/services/gesture_recognizer.dart';
+import 'package:colmi_portal/domain/services/workout_classifier.dart';
 import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:colmi_portal/domain/services/workout_features.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -24,6 +27,7 @@ DateTime endOfDay(DateTime value) =>
 @DriftDatabase(
   tables: [
     Devices,
+    BatteryReadings,
     HeartRateSamples,
     SpO2Samples,
     HrvSamples,
@@ -44,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -85,8 +89,55 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(preferences, preferences.healthLastMirroredAt);
             await m.addColumn(preferences, preferences.healthLastError);
           }
+          if (from < 6) {
+            await _deleteFabricatedHeartRates();
+          }
+          if (from < 7) {
+            await m.createTable(batteryReadings);
+          }
+          if (from < 8) {
+            await m.addColumn(devices, devices.finish);
+          }
+          if (from < 10) {
+            // Two features each added columns under version 9 — workout
+            // learning and the background link — and a phone running either
+            // build alone is already "at 9" without the other's columns.
+            // Checking what exists, rather than trusting the version number,
+            // is what lets every one of those databases arrive at the same
+            // place.
+            await _addMissingColumns(m, workouts, [
+              workouts.peakHeartRate,
+              workouts.origin,
+              workouts.confirmed,
+              workouts.dismissed,
+              workouts.confidence,
+              workouts.featuresJson,
+              workouts.caloriesFromHeartRate,
+            ]);
+            await _addMissingColumns(m, preferences, [
+              preferences.activeWorkoutStart,
+              preferences.activeWorkoutKind,
+              preferences.keepConnectedInBackground,
+            ]);
+          }
         },
       );
+
+  Future<void> _addMissingColumns(
+    Migrator m,
+    TableInfo table,
+    List<GeneratedColumn> columns,
+  ) async {
+    final existing = {
+      for (final row in await customSelect(
+        'PRAGMA table_info(${table.actualTableName})',
+      ).get())
+        row.read<String>('name'),
+    };
+    for (final column in columns) {
+      if (!existing.contains(column.name)) await m.addColumn(table, column);
+    }
+  }
 
   // ------------------------------------------------------------ preferences
 
@@ -156,13 +207,22 @@ class AppDatabase extends _$AppDatabase {
 
   // ---------------------------------------------------------------- devices
 
-  Future<DeviceRow?> getActiveDevice() =>
-      (select(devices)..where((t) => t.isActive.equals(true)))
-          .getSingleOrNull();
+  /// The ring in use, most recently paired first.
+  ///
+  /// Ordered and limited rather than asserted to be single: `getSingleOrNull`
+  /// throws when two rows are somehow both active, and this is read during
+  /// start-up, so that throw took the whole app down instead of picking a
+  /// ring. The newest pairing is the right one to prefer.
+  SimpleSelectStatement<$DevicesTable, DeviceRow> _activeDevice() =>
+      select(devices)
+        ..where((t) => t.isActive.equals(true))
+        ..orderBy([(t) => OrderingTerm.desc(t.pairedAt)])
+        ..limit(1);
+
+  Future<DeviceRow?> getActiveDevice() => _activeDevice().getSingleOrNull();
 
   Stream<DeviceRow?> watchActiveDevice() =>
-      (select(devices)..where((t) => t.isActive.equals(true)))
-          .watchSingleOrNull();
+      _activeDevice().watchSingleOrNull();
 
   Future<void> savePairedDevice({
     required String deviceId,
@@ -184,6 +244,19 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  /// Records what the user said their ring's finish is.
+  ///
+  /// Separate from [savePairedDevice] on purpose: that runs on every link and
+  /// does not carry a finish, and an upsert only writes the columns its
+  /// companion actually sets — so the answer survives reconnecting.
+  Future<void> updateDeviceFinish({
+    required String deviceId,
+    required String finish,
+  }) async {
+    await (update(devices)..where((t) => t.deviceId.equals(deviceId)))
+        .write(DevicesCompanion(finish: Value(finish)));
+  }
+
   Future<void> updateDeviceBattery({
     required String deviceId,
     required int battery,
@@ -198,11 +271,98 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  /// Files a charge reading, but only when it differs from the last one.
+  ///
+  /// The poll runs every five minutes and the answer rarely moves, so storing
+  /// every reply would bury the two or three moments that matter under
+  /// hundreds of identical rows.
+  Future<void> recordBatteryReading({
+    required DateTime timestamp,
+    required int level,
+    required bool charging,
+  }) async {
+    final latest = await latestBatteryReading();
+    if (latest != null &&
+        latest.level == level &&
+        latest.charging == charging &&
+        timestamp.difference(latest.timestamp) < _batteryHeartbeat) {
+      return;
+    }
+    await into(batteryReadings).insert(
+      BatteryReadingsCompanion.insert(
+        timestamp: timestamp,
+        level: level,
+        charging: Value(charging),
+      ),
+      mode: InsertMode.insertOrReplace,
+    );
+  }
+
+  Future<BatteryReadingRow?> latestBatteryReading() async {
+    final rows = await recentBatteryReadings(limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  /// Oldest first, and all of it — for export.
+  ///
+  /// Chronological because the point of this series is the shape of the
+  /// discharge, and a shape only reads in the order it happened.
+  Future<List<BatteryReadingRow>> allBatteryReadings() =>
+      _batteryReadingsInOrder().get();
+
+  /// The same series, re-emitted whenever a reading is written.
+  ///
+  /// The row is written a beat after the status that announces it, so a screen
+  /// that re-queried on the status change could read the table before the new
+  /// row landed and show the previous reading as the latest.
+  Stream<List<BatteryReadingRow>> watchBatteryReadings() =>
+      _batteryReadingsInOrder().watch();
+
+  Selectable<BatteryReadingRow> _batteryReadingsInOrder() =>
+      select(batteryReadings)
+        ..orderBy([(t) => OrderingTerm.asc(t.timestamp)]);
+
+  /// How often to record the charge even when it has not moved.
+  ///
+  /// Change-only rows made a flat column ambiguous: a level that never moves
+  /// and an app that stopped asking look identical in the data, which is
+  /// exactly the question this series exists to answer. A heartbeat costs
+  /// about two dozen rows a day and tells the two apart.
+  static const _batteryHeartbeat = Duration(hours: 1);
+
+  /// Newest first.
+  Future<List<BatteryReadingRow>> recentBatteryReadings({int limit = 30}) =>
+      (select(batteryReadings)
+            ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+            ..limit(limit))
+          .get();
+
   Future<void> forgetDevice(String deviceId) async {
     await (delete(devices)..where((t) => t.deviceId.equals(deviceId))).go();
   }
 
   // ----------------------------------------------------------- sample writes
+
+  /// Removes the heart rates the `0x73` notification handler used to invent.
+  ///
+  /// Every time the ring announced that new data was ready, byte 2 of that
+  /// notification was read as a heart rate and filed as a logged sample. The
+  /// byte is not a heart rate — the packet carries none — so those rows are
+  /// fiction, and because they were stored as log samples they went straight
+  /// into the pool resting heart rate is computed from.
+  ///
+  /// They are identifiable exactly. A genuine log sample is built from
+  /// midnight plus a whole number of minutes, so it always lands on a minute
+  /// boundary; a fabricated one was stamped with the moment its notification
+  /// arrived, so it almost never does. Live and manual readings are left alone
+  /// — they are real measurements, and nothing derives a resting rate from
+  /// them.
+  Future<void> _deleteFabricatedHeartRates() async {
+    await customStatement(
+      'DELETE FROM heart_rate_samples '
+      'WHERE source = 0 AND timestamp % 60 != 0',
+    );
+  }
 
   Future<void> upsertHeartRateSamples(List<HeartRateSample> samples) async {
     if (samples.isEmpty) return;
@@ -717,6 +877,20 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  /// The calendar days between [from] and [to] marked with [kind].
+  Future<Set<DateTime>> daysTagged(
+    String kind,
+    DateTime from,
+    DateTime to,
+  ) async {
+    final rows = await (select(dayTags)
+          ..where((t) => t.kind.equals(kind))
+          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+          ..where((t) => t.timestamp.isSmallerThanValue(to)))
+        .get();
+    return {for (final row in rows) startOfDay(row.timestamp)};
+  }
+
   // --------------------------------------------------------------- workouts
 
   Future<void> upsertWorkouts(List<WorkoutsCompanion> items) async {
@@ -724,10 +898,13 @@ class AppDatabase extends _$AppDatabase {
     await batch((b) => b.insertAllOnConflictUpdate(workouts, items));
   }
 
+  /// Sessions starting in [from]–[to], leaving out the ones the wearer said
+  /// were not workouts.
   Stream<List<WorkoutRow>> watchWorkoutsBetween(DateTime from, DateTime to) {
     return (select(workouts)
           ..where((t) => t.start.isBiggerOrEqualValue(from))
           ..where((t) => t.start.isSmallerThanValue(to))
+          ..where((t) => t.dismissed.equals(false))
           ..orderBy([(t) => OrderingTerm(expression: t.start)]))
         .watch();
   }
@@ -736,15 +913,28 @@ class AppDatabase extends _$AppDatabase {
     await (delete(workouts)..where((t) => t.start.equals(start))).go();
   }
 
-  Future<List<DetectedWorkout>> workoutsForDay(DateTime day) async {
-    final from = startOfDay(day);
-    final to = endOfDay(day);
+  Future<List<DetectedWorkout>> workoutsForDay(DateTime day) =>
+      workoutsBetween(startOfDay(day), endOfDay(day));
+
+  /// Whether anything at all is stored for [day], dismissed or not. Telling
+  /// "nothing was found" from "everything found was dismissed" is what stops a
+  /// dismissed session being found again on the fly.
+  Future<bool> hasWorkoutRows(DateTime day) async {
     final rows = await (select(workouts)
-          ..where((t) => t.start.isBiggerOrEqualValue(from))
-          ..where((t) => t.start.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.start)]))
+          ..where((t) => t.start.isBiggerOrEqualValue(startOfDay(day)))
+          ..where((t) => t.start.isSmallerThanValue(endOfDay(day)))
+          ..limit(1))
         .get();
-    return rows.map(_workoutFromRow).toList();
+    return rows.isNotEmpty;
+  }
+
+  Stream<List<DetectedWorkout>> watchWorkoutsForDay(DateTime day) =>
+      watchSessions(startOfDay(day), endOfDay(day));
+
+  /// Sessions starting in [from]–[to], oldest first, as the app's own model.
+  Stream<List<DetectedWorkout>> watchSessions(DateTime from, DateTime to) {
+    return watchWorkoutsBetween(from, to)
+        .map((rows) => rows.map(_workoutFromRow).toList());
   }
 
   Future<List<DetectedWorkout>> workoutsBetween(
@@ -754,6 +944,7 @@ class AppDatabase extends _$AppDatabase {
     final rows = await (select(workouts)
           ..where((t) => t.start.isBiggerOrEqualValue(from))
           ..where((t) => t.start.isSmallerThanValue(to))
+          ..where((t) => t.dismissed.equals(false))
           ..orderBy([(t) => OrderingTerm(expression: t.start)]))
         .get();
     return rows.map(_workoutFromRow).toList();
@@ -763,16 +954,65 @@ class AppDatabase extends _$AppDatabase {
     return DetectedWorkout(
       start: row.start,
       end: row.end,
-      kind: WorkoutKind.values.firstWhere(
-        (k) => k.name == row.kind,
-        orElse: () => WorkoutKind.other,
-      ),
+      kind: WorkoutKind.fromName(row.kind),
       steps: row.steps,
       calories: row.calories,
       averageHeartRate: row.averageHeartRate,
+      peakHeartRate: row.peakHeartRate,
+      origin: WorkoutOrigin.fromName(row.origin),
+      confirmed: row.confirmed,
+      confidence: row.confidence,
+      features: WorkoutFeatures.fromJson(row.featuresJson),
+      caloriesFromHeartRate: row.caloriesFromHeartRate,
     );
   }
 
+  WorkoutsCompanion _workoutCompanion(DetectedWorkout w) {
+    return WorkoutsCompanion.insert(
+      start: w.start,
+      end: w.end,
+      kind: w.kind.name,
+      steps: Value(w.steps),
+      calories: Value(w.calories),
+      averageHeartRate: Value(w.averageHeartRate),
+      peakHeartRate: Value(w.peakHeartRate),
+      autoDetected: Value(w.origin != WorkoutOrigin.recorded),
+      origin: Value(w.origin.name),
+      confirmed: Value(w.confirmed),
+      confidence: Value(w.confidence),
+      featuresJson: Value(w.features.toJson()),
+      caloriesFromHeartRate: Value(w.caloriesFromHeartRate),
+    );
+  }
+
+  /// Whether a stored session belongs to the wearer rather than to the
+  /// detector. These are never deleted by a re-sync.
+  bool _isPinned(WorkoutRow row) =>
+      row.confirmed ||
+      row.dismissed ||
+      WorkoutOrigin.fromName(row.origin) == WorkoutOrigin.recorded;
+
+  /// Two spans are the same session if they share most of the shorter one.
+  /// Detection is by the hour and a re-sync can move an edge, so exact
+  /// equality of start times is the wrong test.
+  bool _sameSession(WorkoutRow row, DetectedWorkout item) {
+    final from = row.start.isAfter(item.start) ? row.start : item.start;
+    final to = row.end.isBefore(item.end) ? row.end : item.end;
+    if (!to.isAfter(from)) return false;
+    final shorter = row.end.difference(row.start) < item.duration
+        ? row.end.difference(row.start)
+        : item.duration;
+    return to.difference(from).inSeconds >= shorter.inSeconds * 0.3;
+  }
+
+  /// Replaces what was *detected* for [day] with [items].
+  ///
+  /// Detection reruns on every sync, over days it has seen before, so it must
+  /// never be allowed to undo what the wearer has done. A session they have
+  /// labelled, dismissed or recorded themselves is left in place: a labelled
+  /// one is brought up to date with the newly measured figures but keeps its
+  /// kind, and a recorded or dismissed one is left exactly as it is. Anything
+  /// else is dropped and rewritten from [items].
   Future<void> replaceWorkoutsForDay(
     DateTime day,
     List<DetectedWorkout> items,
@@ -780,30 +1020,166 @@ class AppDatabase extends _$AppDatabase {
     final from = startOfDay(day);
     final to = endOfDay(day);
     await transaction(() async {
-      await (delete(workouts)
+      final existing = await (select(workouts)
             ..where((t) => t.start.isBiggerOrEqualValue(from))
             ..where((t) => t.start.isSmallerThanValue(to)))
-          .go();
-      if (items.isEmpty) return;
-      await batch((b) {
-        b.insertAll(
-          workouts,
-          items
-              .map(
-                (w) => WorkoutsCompanion.insert(
-                  start: w.start,
-                  end: w.end,
-                  kind: w.kind.name,
-                  steps: Value(w.steps),
-                  calories: Value(w.calories),
-                  averageHeartRate: Value(w.averageHeartRate),
-                  autoDetected: const Value(true),
-                ),
-              )
-              .toList(),
+          .get();
+      final pinned = existing.where(_isPinned).toList();
+      final stale = [
+        for (final row in existing)
+          if (!_isPinned(row)) row.start,
+      ];
+      if (stale.isNotEmpty) {
+        await (delete(workouts)..where((t) => t.start.isIn(stale))).go();
+      }
+
+      final fresh = <WorkoutsCompanion>[];
+      for (final item in items) {
+        final owner = pinned.where((row) => _sameSession(row, item)).firstOrNull;
+        if (owner == null) {
+          fresh.add(_workoutCompanion(item));
+          continue;
+        }
+        final isDetection = !owner.dismissed &&
+            WorkoutOrigin.fromName(owner.origin) != WorkoutOrigin.recorded;
+        if (!isDetection) continue;
+        await (update(workouts)..where((t) => t.start.equals(owner.start)))
+            .write(
+          WorkoutsCompanion(
+            end: Value(item.end),
+            steps: Value(item.steps),
+            calories: Value(item.calories),
+            averageHeartRate: Value(item.averageHeartRate),
+            peakHeartRate: Value(item.peakHeartRate),
+            featuresJson: Value(item.features.toJson()),
+            caloriesFromHeartRate: Value(item.caloriesFromHeartRate),
+          ),
         );
-      });
+      }
+      if (fresh.isEmpty) return;
+      await batch((b) => b.insertAll(workouts, fresh));
     });
+  }
+
+  /// Saves a session the wearer recorded, replacing any earlier version of it.
+  Future<void> saveRecordedWorkout(DetectedWorkout workout) async {
+    await transaction(() async {
+      // Anything the detector already found for the same stretch is this
+      // session seen through a coarser lens.
+      final overlapping = await (select(workouts)
+            ..where((t) => t.start.isSmallerThanValue(workout.end))
+            ..where((t) => t.end.isBiggerThanValue(workout.start)))
+          .get();
+      final superseded = [
+        for (final row in overlapping)
+          if (!row.confirmed &&
+              !row.dismissed &&
+              WorkoutOrigin.fromName(row.origin) != WorkoutOrigin.recorded &&
+              _sameSession(row, workout))
+            row.start,
+      ];
+      if (superseded.isNotEmpty) {
+        await (delete(workouts)..where((t) => t.start.isIn(superseded))).go();
+      }
+      await into(workouts).insertOnConflictUpdate(_workoutCompanion(workout));
+    });
+  }
+
+  /// Records what the wearer said a session was.
+  Future<void> confirmWorkout(DateTime start, WorkoutKind kind) async {
+    await (update(workouts)..where((t) => t.start.equals(start))).write(
+      WorkoutsCompanion(
+        kind: Value(kind.name),
+        confirmed: const Value(true),
+        confidence: const Value(null),
+        dismissed: const Value(false),
+      ),
+    );
+  }
+
+  /// "Not a workout." The row stays, hidden, so the stretch is not found again.
+  Future<void> dismissWorkout(DateTime start) async {
+    await (update(workouts)..where((t) => t.start.equals(start))).write(
+      const WorkoutsCompanion(dismissed: Value(true)),
+    );
+  }
+
+  /// Everything the wearer has labelled, for the classifier to learn from.
+  /// Newest first and bounded: the oldest sessions say least about how the
+  /// wearer trains now.
+  Future<List<LabelledWorkout>> labelledWorkouts({int limit = 600}) async {
+    final rows = await (select(workouts)
+          ..where((t) => t.confirmed.equals(true))
+          ..where((t) => t.dismissed.equals(false))
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.start, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .get();
+    return [
+      for (final row in rows)
+        if (WorkoutFeatures.fromJson(row.featuresJson).isNotEmpty)
+          LabelledWorkout(
+            kind: WorkoutKind.fromName(row.kind),
+            features: WorkoutFeatures.fromJson(row.featuresJson),
+          ),
+    ];
+  }
+
+  /// Sessions since [since] that nobody has said anything about.
+  Stream<List<DetectedWorkout>> watchUnconfirmedWorkouts(DateTime since) {
+    return (select(workouts)
+          ..where((t) => t.start.isBiggerOrEqualValue(since))
+          ..where((t) => t.confirmed.equals(false))
+          ..where((t) => t.dismissed.equals(false))
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.start, mode: OrderingMode.desc),
+          ]))
+        .watch()
+        .map((rows) => rows.map(_workoutFromRow).toList());
+  }
+
+  /// The hardest effort the wearer's sessions show, for learning their
+  /// maximum heart rate — or null until there is enough to believe.
+  ///
+  /// The *second*-highest session peak, not the highest: one session's peak
+  /// can be a loose ring misreading, and two sessions agreeing cannot. With
+  /// fewer than two there is nothing to cross-check, so the age-predicted
+  /// maximum stands.
+  Future<int?> observedPeakHeartRate() async {
+    final rows = await (select(workouts)
+          ..where((t) => t.peakHeartRate.isNotNull())
+          ..where((t) => t.dismissed.equals(false))
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.peakHeartRate,
+                  mode: OrderingMode.desc,
+                ),
+          ])
+          ..limit(2))
+        .get();
+    if (rows.length < 2) return null;
+    return rows[1].peakHeartRate;
+  }
+
+  // ------------------------------------------------------ recording a workout
+
+  Future<({DateTime start, WorkoutKind? kind})?> activeWorkout() async {
+    final row = await _ensurePreferences();
+    final start = row.activeWorkoutStart;
+    if (start == null) return null;
+    final name = row.activeWorkoutKind;
+    return (start: start, kind: name == null ? null : WorkoutKind.fromName(name));
+  }
+
+  Future<void> setActiveWorkout(DateTime? start, WorkoutKind? kind) async {
+    await _ensurePreferences();
+    await (update(preferences)..where((t) => t.id.equals(0))).write(
+      PreferencesCompanion(
+        activeWorkoutStart: Value(start),
+        activeWorkoutKind: Value(start == null ? null : kind?.name),
+      ),
+    );
   }
 
   // ----------------------------------------------------------------- alarms

@@ -12,7 +12,15 @@ class AppRoutes {
   static const trends = '/trends';
   static const ring = '/settings';
   static const vitals = '/vitals';
+  static const firmware = '/firmware';
+  static const battery = '/battery';
   static const pairing = '/pairing';
+  static const workout = '/workout';
+  static const training = '/training';
+
+  /// The last week of overnight signals. Not a day page: it reads seven
+  /// nights at once, so it carries no date.
+  static const body = '/body';
 
   static String sleep(DateTime night) => '/sleep?date=${isoDay(night)}';
   static String heart(DateTime day) => '/heart?date=${isoDay(day)}';

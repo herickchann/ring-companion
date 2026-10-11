@@ -13,11 +13,31 @@ class Devices extends Table {
   TextColumn get firmwareRevision => text().nullable()();
   TextColumn get hardwareRevision => text().nullable()();
   IntColumn get battery => integer().nullable()();
+
+  /// The finish the user told us this ring is, by [RingFinish] name. Null
+  /// until they have been asked — which is what drives the asking.
+  TextColumn get finish => text().nullable()();
   BoolColumn get charging => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {deviceId};
+}
+
+/// Every *change* in the charge the ring reports.
+///
+/// One row per change rather than per poll: this firmware answers 100 for
+/// days and then collapses, so the shape of the discharge is the only thing
+/// worth keeping, and it is what tells a ring that is genuinely full from one
+/// that has stopped telling the truth.
+@DataClassName('BatteryReadingRow')
+class BatteryReadings extends Table {
+  DateTimeColumn get timestamp => dateTime()();
+  IntColumn get level => integer()();
+  BoolColumn get charging => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {timestamp};
 }
 
 @DataClassName('HeartRateRow')
@@ -153,6 +173,35 @@ class Workouts extends Table {
   /// Detected automatically from movement rather than logged by hand.
   BoolColumn get autoDetected => boolean().withDefault(const Constant(true))();
 
+  /// Hardest effort of the session, in bpm. What the maximum heart rate is
+  /// learned from, so it is kept whatever the session turns out to be.
+  IntColumn get peakHeartRate => integer().nullable()();
+
+  /// How the session came to be on record, by `WorkoutOrigin` name. Decides
+  /// what a re-sync may do to it: see `AppDatabase.replaceWorkoutsForDay`.
+  TextColumn get origin => text().withDefault(const Constant('steps'))();
+
+  /// The wearer has said what this was, so `kind` is theirs rather than a
+  /// guess, and the session is something the classifier learns from.
+  BoolColumn get confirmed => boolean().withDefault(const Constant(false))();
+
+  /// "Not a workout." Kept rather than deleted, so the same stretch is not
+  /// found and asked about again on the next sync.
+  BoolColumn get dismissed => boolean().withDefault(const Constant(false))();
+
+  /// For a guess: how far ahead of the next-best kind it was.
+  RealColumn get confidence => real().nullable()();
+
+  /// What the session looked like, as `WorkoutFeatures` JSON. Kept in place of
+  /// the samples it was measured from, so a better classifier can be run over
+  /// every labelled session without having kept the sensor data.
+  TextColumn get featuresJson => text().withDefault(const Constant('{}'))();
+
+  /// Whether `calories` was worked out from heart rate rather than taken from
+  /// the ring's step-derived counter.
+  BoolColumn get caloriesFromHeartRate =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {start};
 }
@@ -208,6 +257,17 @@ class Preferences extends Table {
       boolean().withDefault(const Constant(true))();
   BoolColumn get lowBatteryAlert =>
       boolean().withDefault(const Constant(true))();
+
+  /// Hold the ring's connection while the app is not on screen.
+  ///
+  /// Android stops an app's process soon after it leaves the foreground, and
+  /// a stopped process cannot read the ring: the charge, the day's data and
+  /// the moments the ring goes on and off the charger are then seen only when
+  /// the app happens to be open. Staying alive costs a standing notification,
+  /// so it can be turned off. On by default because without it the rest of
+  /// the app is working from a record with most of its days missing.
+  BoolColumn get keepConnectedInBackground =>
+      boolean().withDefault(const Constant(true))();
   BoolColumn get cycleInsights =>
       boolean().withDefault(const Constant(false))();
   IntColumn get backfillDays => integer().withDefault(const Constant(7))();
@@ -232,6 +292,14 @@ class Preferences extends Table {
   /// JSON array of trained gesture templates for accelerometer matching.
   TextColumn get gestureTemplatesJson =>
       text().withDefault(const Constant('[]'))();
+
+  /// A workout the wearer started in the app and has not yet ended. Held here
+  /// rather than in memory so that closing the app does not lose it — what the
+  /// ring logged meanwhile is still there to be read once it is finished.
+  DateTimeColumn get activeWorkoutStart => dateTime().nullable()();
+
+  /// What they said it was, by `WorkoutKind` name, or null for "decide later".
+  TextColumn get activeWorkoutKind => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

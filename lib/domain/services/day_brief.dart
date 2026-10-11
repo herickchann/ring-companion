@@ -41,7 +41,7 @@ class DayBrief {
     }
     final asleep = session.asleepMinutes;
     if (baseline != null && baseline.isUsable) {
-      final difference = asleep - baseline.mean;
+      final difference = asleep - baseline.typical;
       if (difference >= _sleepMarginMinutes) return 'Longer than your usual';
       if (difference <= -_sleepMarginMinutes) return 'Shorter than your usual';
       return 'About your usual';
@@ -78,8 +78,16 @@ class DayBrief {
 
   // ------------------------------------------------------------------ heart
 
-  static String heartCaption(int? resting, {MetricBaseline? baseline}) {
-    if (resting == null) return 'Wear your ring overnight';
+  static String heartCaption(
+    int? resting, {
+    MetricBaseline? baseline,
+    int nightSamples = 0,
+  }) {
+    if (resting == null) {
+      return nightSamples > 0
+          ? 'Signal too unsteady overnight'
+          : 'Wear your ring overnight';
+    }
     return switch (_heartBand(resting, baseline)) {
       _HeartBand.lower => 'Lower than your usual',
       _HeartBand.usual => 'Right around your usual',
@@ -89,10 +97,22 @@ class DayBrief {
     };
   }
 
-  static String heartSentence(int? resting, {MetricBaseline? baseline}) {
+  static String heartSentence(
+    int? resting, {
+    MetricBaseline? baseline,
+    int nightSamples = 0,
+  }) {
     if (resting == null) {
-      return 'Resting heart rate comes from the ring’s overnight readings. '
-          'Wear it to bed to see yours.';
+      // Two different nulls. The ring left on the nightstand needs one
+      // sentence; the ring worn loose enough that the sensor kept losing the
+      // pulse needs another, because showing a figure built from readings that
+      // disagreed with each other is how a resting heart rate reaches 150.
+      return nightSamples > 0
+          ? 'Your ring logged $nightSamples readings overnight, but too few '
+              'were steady enough to trust. A snugger fit, worn a little '
+              'further down the finger, usually settles the signal.'
+          : 'Resting heart rate comes from the ring’s overnight readings. '
+              'Wear it to bed to see yours.';
     }
     return switch (_heartBand(resting, baseline)) {
       _HeartBand.lower =>

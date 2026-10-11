@@ -41,6 +41,10 @@ class ReminderScheduler {
   /// Battery level at which charging tonight becomes urgent.
   static const _lowBatteryThreshold = 20;
 
+  /// A fall this size between two readings is a collapse, not a discharge —
+  /// a ring reporting 100 one poll and 40 the next is about to die.
+  static const _batteryCollapseDrop = 25;
+
   /// How long before bedtime the wind-down nudge lands.
   static const _bedtimeLeadMinutes = 45;
 
@@ -146,8 +150,17 @@ class ReminderScheduler {
 
     final status = _repository.currentStatus;
     final battery = status.battery;
-    if (battery == null || battery > _lowBatteryThreshold) return;
-    if (status.charging) return;
+    if (battery == null || status.charging) return;
+
+    // Two things are worth interrupting someone for: a charge that is low,
+    // and a charge that has just fallen off a cliff. The threshold alone is
+    // not enough on this firmware — it holds at 100 for days and then drops
+    // in a single step, which can clear the threshold between two polls and
+    // give no warning at all.
+    final recent = await _database.recentBatteryReadings(limit: 2);
+    final collapsed = recent.length == 2 &&
+        recent[1].level - recent.first.level >= _batteryCollapseDrop;
+    if (battery > _lowBatteryThreshold && !collapsed) return;
 
     _lastBatteryWarning = now;
     await _notifications.lowBattery(battery);

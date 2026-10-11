@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:colmi_portal/data/local/app_database.dart';
 import 'package:colmi_portal/domain/models/daily_metrics.dart';
 import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:colmi_portal/domain/services/robust_stats.dart';
 
 /// Builds the rolling personal reference every contributor is scored against.
 ///
@@ -9,9 +11,18 @@ import 'package:colmi_portal/domain/models/scores.dart';
 /// 58 is only meaningful next to *your* usual 54. That makes the baseline
 /// window the single most important input, and it's why scores stay hidden
 /// until enough of it exists.
+///
+/// The reference is the median of the window and its spread the median
+/// absolute deviation. It used to be a mean and standard deviation over two
+/// weeks, which is the wrong tool for the one job a baseline has to do well:
+/// stay put while you are ill. Five feverish nights are a third of a 14-day
+/// window, enough to drag a mean halfway toward them and widen the spread
+/// until, by the sixth night, the fever reads as normal. Four weeks and a
+/// median hold their ground until the bad nights are close to half the
+/// window, and days tagged "Feeling unwell" are left out altogether.
 class BaselineEngine {
   const BaselineEngine({
-    this.windowDays = 14,
+    this.windowDays = 28,
     this.minimumSamples = 3,
   });
 
@@ -24,49 +35,37 @@ class BaselineEngine {
   /// Nights of history required before a composite score is shown at all.
   static const requiredNights = 7;
 
-  /// Computes one baseline from history, excluding [excluding] so today's
-  /// value is compared against the days around it rather than itself.
+  /// Computes one baseline from the [windowDays] days before [before], so a
+  /// day is always compared against the days leading up to it and never
+  /// against itself. Days in [skipping] are left out.
   MetricBaseline compute(
     String metric,
     List<DailyMetrics> history, {
-    DateTime? excluding,
+    required DateTime before,
+    Set<DateTime> skipping = const {},
   }) {
-    final values = <double>[];
-    for (final day in history) {
-      if (excluding != null &&
-          day.date.year == excluding.year &&
-          day.date.month == excluding.month &&
-          day.date.day == excluding.day) {
-        continue;
-      }
-      final value = day.metric(metric);
-      if (value != null) values.add(value);
-    }
+    final end = startOfDay(before);
+    // Built from calendar fields rather than by subtracting a Duration, which
+    // lands an hour off midnight across a daylight-saving change.
+    final start = DateTime(end.year, end.month, end.day - windowDays);
 
-    if (values.isEmpty) {
-      return MetricBaseline(
-        metric: metric,
-        mean: 0,
-        standardDeviation: 0,
-        sampleCount: 0,
-      );
-    }
+    final values = <double>[
+      for (final day in history)
+        if (!day.date.isBefore(start) &&
+            day.date.isBefore(end) &&
+            !skipping.contains(startOfDay(day.date)))
+          ?day.metric(metric),
+    ];
 
-    final mean = values.reduce((a, b) => a + b) / values.length;
-    final variance = values.length < 2
-        ? 0.0
-        : values
-                .map((v) => (v - mean) * (v - mean))
-                .reduce((a, b) => a + b) /
-            (values.length - 1);
+    if (values.isEmpty) return MetricBaseline.none(metric);
 
     return MetricBaseline(
       metric: metric,
-      mean: mean,
+      typical: RobustStats.median(values)!,
       // Floored so an unusually steady metric cannot make every small
       // fluctuation look like a huge deviation.
       standardDeviation: math.max(
-        math.sqrt(variance),
+        RobustStats.robustSpread(values),
         BaselineMetric.minimumSpreadOf(metric),
       ),
       sampleCount: values.length,
@@ -76,11 +75,12 @@ class BaselineEngine {
   /// Computes every baseline in one pass over the same history.
   Map<String, MetricBaseline> computeAll(
     List<DailyMetrics> history, {
-    DateTime? excluding,
+    required DateTime before,
+    Set<DateTime> skipping = const {},
   }) {
     return {
       for (final metric in BaselineMetric.all)
-        metric: compute(metric, history, excluding: excluding),
+        metric: compute(metric, history, before: before, skipping: skipping),
     };
   }
 

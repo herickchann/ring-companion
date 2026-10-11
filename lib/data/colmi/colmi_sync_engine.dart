@@ -117,6 +117,9 @@ class ColmiSyncEngine {
   final SyncSink _sink;
   final Duration stageTimeout;
 
+  /// Consecutive silent days after which a backfill stops asking.
+  static const _timeoutsBeforeGivingUp = 2;
+
   final _progress = StreamController<SyncProgress>.broadcast();
   late final StreamSubscription<ColmiFrame> _frameSubscription;
 
@@ -161,6 +164,8 @@ class ColmiSyncEngine {
       );
     _emit();
 
+    DateTime? finishedAt;
+    String? error;
     try {
       // Day-by-day streams first.
       await _runDayLoop(SyncStage.activity, backfillDays, (day, daysAgo) {
@@ -206,13 +211,23 @@ class ColmiSyncEngine {
         _statuses[SyncStage.temperature] = SyncStageStatus.skipped;
       }
 
+      finishedAt = DateTime.now();
+    } on Exception catch (exception) {
+      error = _describe(exception);
+    } finally {
+      // In a `finally` rather than at the end of each path: an Error — as
+      // opposed to an Exception — used to leave this stuck at `true`, and a
+      // sync engine that believes it is still running never runs again and
+      // suppresses everything else that defers to it, including the battery
+      // poll. The ring would then appear frozen at whatever it last said.
       _isRunning = false;
       _currentStage = null;
-      _emit(finishedAt: DateTime.now());
-    } on Exception catch (error) {
-      _isRunning = false;
-      _currentStage = null;
-      _emit(error: _describe(error));
+      // Emitted only once the flags are clear. Listeners recognise a finished
+      // sync as `!isRunning && finishedAt != null`, so a final event sent
+      // while still flagged as running is one nothing can act on: scores
+      // were never recomputed, workouts never saved, and every screen sat on
+      // its pre-sync data behind a sync indicator that never went away.
+      _emit(finishedAt: finishedAt, error: error);
     }
   }
 
@@ -232,6 +247,7 @@ class ColmiSyncEngine {
   ) async {
     final now = DateTime.now();
     var worstStatus = SyncStageStatus.empty;
+    var timeoutsInARow = 0;
 
     for (var daysAgo = 0; daysAgo <= backfillDays; daysAgo++) {
       final day = DateTime(now.year, now.month, now.day)
@@ -245,8 +261,22 @@ class ColmiSyncEngine {
       if (status == SyncStageStatus.done) {
         worstStatus = SyncStageStatus.done;
       }
-      // A day the ring no longer holds ends the backfill early.
-      if (status == SyncStageStatus.skipped) break;
+      // The request could not even be sent: the link is gone, and every
+      // older day would fail the same way.
+      if (status == SyncStageStatus.failed) break;
+
+      // A day the ring no longer holds is answered with "no data", which
+      // reads as empty and carries on. A timeout is something else — a lost
+      // terminator packet, or a ring that has stopped answering. Treating
+      // the first one as the end of the record used to drop every older day
+      // over a single lost packet; two in a row is the ring gone quiet, and
+      // only that ends the backfill.
+      if (status == SyncStageStatus.skipped) {
+        timeoutsInARow++;
+        if (timeoutsInARow >= _timeoutsBeforeGivingUp) break;
+      } else {
+        timeoutsInARow = 0;
+      }
     }
 
     _statuses[stage] = worstStatus;
