@@ -27,7 +27,7 @@ Proprietary HRV stays in the local history and exports rather than being labelle
 
 ## Repository and workspace
 
-The private GitHub repository is renamed to `herickchann/ring-companion`, retaining the original Git history and release tags. Ring Companion's `main` includes the full workout-learning history and the continuing app. The obsolete Cursor repository `anotherbyte-official/colmi-portal` and local `/Volumes/Enclosure/Workspace/colmi-portal` checkout are retired after the consolidated source is pushed and verified.
+The private GitHub repository was renamed to `herickchann/ring-companion`, retaining the original Git history and release tags. Ring Companion's `main` includes the full workout-learning history and the continuing app. After pushing and verifying consolidation commit `95a10fc`, the obsolete Cursor repository `anotherbyte-official/colmi-portal` and local `/Volumes/Enclosure/Workspace/colmi-portal` checkout were deleted. The merged workout-learning branch and obsolete local remote references were removed. Only the new GitHub origin remains configured.
 
 The old checkout's nested protocol-reference clone has no local changes; upstream attribution and links remain in the main README. It is not required to build the app. No duplicate Colmi Portal application classes remain in the Android source tree.
 
