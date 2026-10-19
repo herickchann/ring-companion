@@ -82,6 +82,13 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => context.push('/habits'),
             ),
             const Gap.section(),
+            SettingRow(
+              icon: Icons.science_outlined,
+              title: 'Personal experiments',
+              subtitle: 'Try one habit and review the observed changes',
+              onTap: () => context.push('/experiments'),
+            ),
+            const Gap.section(),
             const _Notifications(),
             const Gap.section(),
             const _Appearance(),

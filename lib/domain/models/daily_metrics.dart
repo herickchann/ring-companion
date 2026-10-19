@@ -24,6 +24,8 @@ class DailyMetrics {
     this.calories = 0,
     this.distanceMeters = 0,
     this.activeMinutes = 0,
+    this.confirmedWorkoutMinutes = 0,
+    this.confirmedWorkouts = 0,
     this.inactiveHours,
     this.heartRateSamples = const [],
     this.hrvSamples = const [],
@@ -77,6 +79,8 @@ class DailyMetrics {
   final int calories;
   final int distanceMeters;
   final int activeMinutes;
+  final int confirmedWorkoutMinutes;
+  final int confirmedWorkouts;
 
   /// Waking hours with essentially no movement, used for the inactivity
   /// penalty and the move reminders.

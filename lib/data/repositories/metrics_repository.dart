@@ -97,6 +97,9 @@ class MetricsRepository {
           .map((s) => s.timestamp),
       30,
     );
+    final confirmed = (await _database.workoutsForDay(
+      day,
+    )).where((w) => w.confirmed);
     final steps = intervals.fold<int>(0, (sum, i) => sum + i.steps);
     // Summed in the ring's units and converted once, so no bucket loses its
     // fraction of a kilocalorie to rounding 96 times a day.
@@ -133,6 +136,11 @@ class MetricsRepository {
       calories: calories,
       distanceMeters: distance,
       activeMinutes: _activeMinutes(intervals),
+      confirmedWorkoutMinutes: confirmed.fold(
+        0,
+        (sum, w) => sum + w.duration.inMinutes,
+      ),
+      confirmedWorkouts: confirmed.length,
       inactiveHours: _inactiveHours(intervals),
       heartRateSamples: dayHeartRate,
       hrvSamples: nightHrv,

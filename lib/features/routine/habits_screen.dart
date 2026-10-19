@@ -1,3 +1,5 @@
+import 'package:ring_companion/features/routine/movement_controls.dart';
+import 'package:go_router/go_router.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +46,11 @@ class HabitsScreen extends ConsumerWidget {
             ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                const MovementControls(),
+                TextButton(
+                  onPressed: () => context.push('/experiments'),
+                  child: const Text('Personal experiments'),
+                ),
                 FilledButton.icon(
                   onPressed: () => editJournalEntry(context, ref),
                   icon: const Icon(Icons.add),

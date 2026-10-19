@@ -11,8 +11,12 @@ class SleepSchedule {
     this.bedtimeSpread,
     this.wakeSpread,
     this.midpointSpread,
+    this.wakeMinutes = 420,
+    this.learnedWake = false,
   });
   final DateTime bedtime;
+  final int wakeMinutes;
+  final bool learnedWake;
   final int recordedDays;
   final int shortfallMinutes;
   final double? bedtimeSpread;
@@ -42,11 +46,44 @@ class SleepScheduleService {
     );
   }
 
+  static double? workFreeMidpointDifference(
+    List<DailyMetrics> history,
+    Map<DateTime, String> dayTypes,
+  ) {
+    final work = <double>[], free = <double>[];
+    for (final d in history) {
+      if (d.sleep?.isUsable != true) continue;
+      final value = minuteOfDay(
+        d.sleep!.start.add(d.sleep!.timeInBed ~/ 2),
+      ).toDouble();
+      switch (dayTypes[startOfDay(d.date)]) {
+        case 'work':
+          work.add(value);
+        case 'free':
+          free.add(value);
+      }
+    }
+    if (work.length < 3 || free.length < 3) return null;
+    double mean(List<double> values) {
+      final x = values.fold<double>(
+        0,
+        (s, v) => s + math.cos(v * math.pi / 720),
+      );
+      final y = values.fold<double>(
+        0,
+        (s, v) => s + math.sin(v * math.pi / 720),
+      );
+      return (math.atan2(y, x) * 720 / math.pi + 1440) % 1440;
+    }
+
+    return (mean(free) - mean(work) + 720) % 1440 - 720;
+  }
+
   SleepSchedule analyze(
     List<DailyMetrics> history, {
     required DateTime now,
     required int goalMinutes,
-    int wakeMinutes = 420,
+    int? wakeMinutes,
     int? bedtimeOverride,
   }) {
     final today = startOfDay(now);
@@ -68,7 +105,22 @@ class SleepScheduleService {
       final minutes = unionSleepMinutes([main, ...naps]);
       shortfall += math.max(0, goalMinutes - minutes);
     }
-    final bedMinute = (bedtimeOverride ?? (wakeMinutes - goalMinutes)) % 1440;
+    final x = sessions.fold<double>(
+      0,
+      (v, s) => v + math.cos(minuteOfDay(s.end) * math.pi / 720),
+    );
+    final y = sessions.fold<double>(
+      0,
+      (v, s) => v + math.sin(minuteOfDay(s.end) * math.pi / 720),
+    );
+    final learned =
+        wakeMinutes == null && sessions.length >= 4 && x.abs() + y.abs() > .001;
+    final preferredWake =
+        wakeMinutes ??
+        (learned
+            ? ((math.atan2(y, x) * 720 / math.pi + 1440) % 1440).round() % 1440
+            : 420);
+    final bedMinute = (bedtimeOverride ?? (preferredWake - goalMinutes)) % 1440;
     var bed = DateTime(
       now.year,
       now.month,
@@ -87,6 +139,8 @@ class SleepScheduleService {
     }
     return SleepSchedule(
       bedtime: bed,
+      wakeMinutes: preferredWake,
+      learnedWake: learned,
       recordedDays: days.length,
       shortfallMinutes: shortfall,
       bedtimeSpread: spread(

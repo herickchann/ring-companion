@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/features/routine/insight_card.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
@@ -63,6 +64,10 @@ class TodayScreen extends ConsumerWidget {
     final pendingWorkouts =
         ref.watch(pendingWorkoutsProvider).value ?? const [];
 
+    final restMode =
+        ref.watch(routineSettingsProvider).value?['restMode'] == true;
+    final movementGoal =
+        ref.watch(movementGoalProvider).value?.steps ?? profile.stepGoal;
     final session = metrics?.sleep;
     final resting = metrics?.restingHeartRate?.round();
     final steps = metrics?.activityIntervals.isNotEmpty == true
@@ -178,15 +183,17 @@ class TodayScreen extends ConsumerWidget {
                   steps == null ? null : Format.count(steps),
                   unit: 'steps',
                 ),
-                caption: DayBrief.activityCaption(
-                  steps ?? 0,
-                  goal: profile.stepGoal,
-                  isToday: true,
-                ),
-                visual: steps == null
+                caption: restMode
+                    ? 'Rest mode · tracking without a target'
+                    : DayBrief.activityCaption(
+                        steps ?? 0,
+                        goal: movementGoal,
+                        isToday: true,
+                      ),
+                visual: steps == null || restMode
                     ? null
                     : GoalBar(
-                        progress: steps / profile.stepGoal,
+                        progress: steps / movementGoal,
                         color: colors.activity,
                         height: 6,
                       ),

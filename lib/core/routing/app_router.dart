@@ -1,3 +1,4 @@
+import 'package:ring_companion/features/routine/experiments_screen.dart';
 import 'package:ring_companion/features/routine/habits_screen.dart';
 import 'package:ring_companion/features/routine/schedule_screen.dart';
 import 'package:ring_companion/features/diagnostics/diagnostics_screen.dart';
@@ -42,6 +43,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/experiments',
+        builder: (context, state) => const ExperimentsScreen(),
+      ),
       GoRoute(
         path: '/habits',
         builder: (context, state) => const HabitsScreen(),

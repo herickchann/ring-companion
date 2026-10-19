@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 
@@ -923,10 +924,24 @@ class RingRepository implements SyncSink {
       sleep: sleep,
       nightsRecorded: nights,
     );
+    final routine = await database.document('routine-settings') ?? {};
+    final isToday = day == startOfDay(DateTime.now());
+    final movement = const MovementGoalService().suggest(
+      chosenGoal: profile.stepGoal,
+      now: day,
+      readiness: readiness,
+      restMode: isToday && routine['restMode'] == true,
+      overrideSteps:
+          isToday && routine['goalOverrideDate'] == day.toIso8601String()
+          ? routine['goalOverrideSteps'] as int?
+          : null,
+    );
     final activity = _scores.activityScore(
       today: today,
       recent: history.skip(1).toList(),
       profile: profile,
+      restMode: movement.steps == null,
+      stepGoalOverride: movement.steps,
     );
 
     await database.saveScore(sleep);

@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/providers/routine_providers.dart';
+import 'package:ring_companion/features/routine/movement_controls.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -53,7 +55,17 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final workouts = ref.watch(detectedWorkoutsProvider(_date)).value ?? [];
     final history = ref.watch(historyProvider(7)).value ?? [];
     final isToday = _date == startOfDay(DateTime.now());
-    final steps = metrics?.steps;
+    final steps = metrics?.activityIntervals.isNotEmpty == true
+        ? metrics?.steps
+        : null;
+    final restMode =
+        isToday &&
+        ref.watch(routineSettingsProvider).value?['restMode'] == true;
+    final goal = restMode
+        ? null
+        : (isToday
+              ? ref.watch(movementGoalProvider).value?.steps ?? profile.stepGoal
+              : profile.stepGoal);
 
     return DetailScreen(
       title: 'Activity',
@@ -70,19 +82,22 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             unit: 'steps',
             size: HeroFigure.pageSize,
           ),
-          meter: steps == null
+          meter: steps == null || goal == null
               ? null
               : GoalBar(
-                  progress: steps / profile.stepGoal,
+                  progress: steps / goal,
                   color: colors.activity,
                   height: 6,
                 ),
-          sentence: DayBrief.activitySentence(
-            steps ?? 0,
-            goal: profile.stepGoal,
-            isToday: isToday,
-          ),
+          sentence: restMode
+              ? 'Rest mode is on. Movement is recorded without a target.'
+              : DayBrief.activitySentence(
+                  steps ?? 0,
+                  goal: goal ?? profile.stepGoal,
+                  isToday: isToday,
+                ),
         ),
+        if (isToday) const MovementControls(),
         const Gap(28),
         DayBarChart(
           intervals: metrics?.activityIntervals ?? const [],

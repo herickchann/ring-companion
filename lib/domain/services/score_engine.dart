@@ -519,7 +519,19 @@ class ScoreEngine {
     required DailyMetrics today,
     required List<DailyMetrics> recent,
     required UserProfile profile,
+    bool restMode = false,
+    int? stepGoalOverride,
   }) {
+    if (restMode) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.activity,
+        date: today.date,
+        availability: ScoreAvailability.noData,
+        summary:
+            'Rest mode is on. Tracking continues without a movement score.',
+      );
+    }
+    final goal = stepGoalOverride ?? profile.stepGoal;
     // An activity score needs activity, not merely *some* data. `hasAnyData`
     // is also true when the only thing recorded is a manual heart-rate
     // reading, and scoring on that let the "Staying active" contributor claim
@@ -536,45 +548,45 @@ class ScoreEngine {
       );
     }
 
-    final week = recent.take(7).toList();
+    final start = DateTime(
+      today.date.year,
+      today.date.month,
+      today.date.day - 6,
+    );
+    final week = [
+      today,
+      ...recent.where(
+        (d) => !d.date.isBefore(start) && d.date.isBefore(today.date),
+      ),
+    ];
     final weeklyActiveMinutes = week.fold<int>(
       0,
-      (sum, day) => sum + day.activeMinutes,
+      (sum, day) => sum + day.confirmedWorkoutMinutes,
     );
     final trainingDays = week
-        .where((day) => day.activeMinutes >= 20)
+        .where((day) => day.confirmedWorkouts > 0)
         .length
         .toDouble();
 
     final contributors = <ScoreContributor>[
       ScoreContributor(
-        label: 'Active calories',
-        earned: 30 * _ratio(today.calories, profile.calorieGoal),
-        weight: 30,
-        detail:
-            '${today.calories} of ${profile.calorieGoal} kcal '
-            'from movement',
-        value: today.calories.toDouble(),
-        baseline: profile.calorieGoal.toDouble(),
-      ),
-      ScoreContributor(
         label: 'Steps',
-        earned: 20 * _ratio(today.steps, profile.stepGoal),
-        weight: 20,
-        detail: '${today.steps} of ${profile.stepGoal} steps',
+        earned: 70 * _ratio(today.steps, goal),
+        weight: 70,
+        detail: '${today.steps} of $goal steps',
         value: today.steps.toDouble(),
-        baseline: profile.stepGoal.toDouble(),
+        baseline: goal.toDouble(),
       ),
       ScoreContributor(
-        label: 'Training volume',
-        earned: 20 * _ratio(weeklyActiveMinutes, _weeklyActiveMinutesTarget),
-        weight: 20,
-        detail: '$weeklyActiveMinutes active minutes this week',
+        label: 'Confirmed workout time',
+        earned: 15 * _ratio(weeklyActiveMinutes, _weeklyActiveMinutesTarget),
+        weight: 15,
+        detail: '$weeklyActiveMinutes confirmed workout minutes this week',
         value: weeklyActiveMinutes.toDouble(),
         baseline: _weeklyActiveMinutesTarget,
       ),
       ScoreContributor(
-        label: 'Training frequency',
+        label: 'Confirmed training days',
         earned: 15 * _ratio(trainingDays, _weeklyTrainingDaysTarget),
         weight: 15,
         detail:
@@ -601,11 +613,11 @@ class ScoreEngine {
       date: today.date,
       contributors: contributors,
       summarise: (value) {
-        final remaining = profile.stepGoal - today.steps;
-        if (remaining > 0 && remaining < profile.stepGoal) {
+        final remaining = goal - today.steps;
+        if (remaining > 0 && remaining < goal) {
           return '$remaining steps to your goal.';
         }
-        if (today.steps >= profile.stepGoal) {
+        if (today.steps >= goal) {
           return 'Goal met — ${today.steps} steps and '
               '${today.calories} kcal.';
         }

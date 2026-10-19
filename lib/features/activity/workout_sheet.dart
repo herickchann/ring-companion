@@ -83,14 +83,18 @@ class _WorkoutSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(_summary(workout), style: theme.textTheme.bodySmall),
+                if (workout.origin != WorkoutOrigin.recorded)
+                  const Text(
+                    'Detected times are approximate. Sparse history may not identify the activity; your correction is kept.',
+                  ),
                 const SizedBox(height: 4),
                 Text(
                   workout.caloriesFromHeartRate
                       ? '${workout.calories} kcal, worked out from your heart '
                             'rate.'
                       : '${workout.calories} kcal, counted from steps — the '
-                            'ring cannot see effort, so this undercounts '
-                            'anything hard.',
+                            'energy can vary with activity and sensor quality. '
+                            '',
                   style: theme.textTheme.bodySmall,
                 ),
                 if (guess != null && !workout.confirmed) ...[

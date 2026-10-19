@@ -196,7 +196,15 @@ class WorkoutClassifier {
 
     // The share of the wearer's history each kind holds, relative to the
     // busiest, so that with no history at all it is 1 for everyone.
-    final kinds = WorkoutKind.values;
+    // Coarse history cannot distinguish racquet sports or strength patterns.
+    final kinds = features[Feature.motionEnergy] == null
+        ? [
+            WorkoutKind.walk,
+            WorkoutKind.brisk,
+            WorkoutKind.run,
+            WorkoutKind.other,
+          ]
+        : WorkoutKind.values;
     final total = examples.length;
     final habit = <WorkoutKind, double>{
       for (final kind in kinds)

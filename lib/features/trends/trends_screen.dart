@@ -285,7 +285,7 @@ class _WeekReview extends ConsumerWidget {
     if (week.review.isEmpty) {
       return const EmptyState(
         icon: Icons.calendar_view_week_outlined,
-        title: 'Nothing to review yet',
+        title: 'No notable changes to review',
         message:
             'A weekly review needs about a week of nights, and a few '
             'weeks before them to compare against.',
@@ -295,6 +295,13 @@ class _WeekReview extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          '${week.nights.length} nights in this review. Missing measurements stay unknown.',
+        ),
+        TextButton(
+          onPressed: () => context.push('/experiments'),
+          child: const Text('Try a personal experiment'),
+        ),
         for (var i = 0; i < week.review.length; i++) ...[
           if (i > 0) const Rule(),
           Padding(

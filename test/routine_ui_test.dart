@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,10 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              movementGoalProvider.overrideWith(
+                (ref) async => const MovementGoal(8000, 'Your chosen goal'),
+              ),
+              historyProvider.overrideWith((ref, days) async => []),
               routineSettingsProvider.overrideWith((ref) async => {}),
               journalEntriesProvider.overrideWith((ref) async => []),
               userProfileProvider.overrideWith(
@@ -80,6 +85,10 @@ void main() {
       ProviderScope(
         overrides: [
           journalRepositoryProvider.overrideWithValue(journal),
+          movementGoalProvider.overrideWith(
+            (ref) async => const MovementGoal(8000, 'Your chosen goal'),
+          ),
+          historyProvider.overrideWith((ref, days) async => []),
           routineSettingsProvider.overrideWith((ref) async => {}),
           journalEntriesProvider.overrideWith((ref) async => []),
           minuteClockProvider.overrideWith(

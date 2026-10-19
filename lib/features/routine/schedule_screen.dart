@@ -1,3 +1,5 @@
+import 'package:ring_companion/domain/models/journal_entry.dart';
+import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -10,6 +12,12 @@ class ScheduleScreen extends ConsumerWidget {
     final schedule = ref.watch(sleepScheduleProvider).value;
     final settings = ref.watch(routineSettingsProvider).value ?? {};
     final profile = ref.watch(userProfileProvider).value;
+    final entries = ref.watch(journalEntriesProvider).value ?? [];
+    final history = ref.watch(historyProvider(28)).value ?? [];
+    final workFree = SleepScheduleService.workFreeMidpointDifference(history, {
+      for (final e in entries.where((e) => e.kind == JournalKind.dayType))
+        e.recordedDay: e.note,
+    });
     String time(DateTime t) => TimeOfDay.fromDateTime(t).format(context);
     Future<void> save(String key, Object? value) async {
       await ref.read(appDatabaseProvider).putDocument('routine-settings', {
@@ -45,11 +53,23 @@ class ScheduleScreen extends ConsumerWidget {
               'Wind down around ${time(schedule.windDown)}. A 30-minute window either side is a planning guide, not a measured body clock.',
             ),
           ListTile(
-            title: const Text('Target wake time'),
+            title: Text(
+              schedule?.learnedWake == true
+                  ? 'Learned wake time · tap to set a target'
+                  : 'Target wake time',
+            ),
             subtitle: Text(
               TimeOfDay(
-                hour: (settings['wakeMinutes'] as int? ?? 420) ~/ 60,
-                minute: (settings['wakeMinutes'] as int? ?? 420) % 60,
+                hour:
+                    (settings['wakeMinutes'] as int? ??
+                        schedule?.wakeMinutes ??
+                        420) ~/
+                    60,
+                minute:
+                    (settings['wakeMinutes'] as int? ??
+                        schedule?.wakeMinutes ??
+                        420) %
+                    60,
               ).format(context),
             ),
             trailing: const Icon(Icons.edit_outlined),
@@ -93,6 +113,11 @@ class ScheduleScreen extends ConsumerWidget {
             onChanged: (v) => save('scheduleType', v),
           ),
           const Divider(height: 32),
+          Text(
+            workFree == null
+                ? 'Work/free-day comparison needs at least 3 recorded sleeps in each group. Log day types in Habits.'
+                : 'Free-day sleep midpoint is ${workFree.abs().round()} min ${workFree >= 0 ? 'later' : 'earlier'} than workdays. This describes your schedule, not a measured chronotype.',
+          ),
           if (schedule != null) ...[
             Text(
               'Recorded sleep-goal shortfall: ${schedule.shortfallMinutes ~/ 60}h ${schedule.shortfallMinutes % 60}m',

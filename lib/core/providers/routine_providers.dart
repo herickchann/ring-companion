@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -46,7 +47,7 @@ final sleepScheduleProvider = FutureProvider<SleepSchedule>((ref) async {
     history,
     now: now,
     goalMinutes: profile.sleepGoalMinutes,
-    wakeMinutes: settings['wakeMinutes'] as int? ?? 420,
+    wakeMinutes: settings['wakeMinutes'] as int?,
     bedtimeOverride: settings['bedtimeMinutes'] as int?,
   );
 });
@@ -76,4 +77,22 @@ final dailyInsightProvider = FutureProvider<DailyInsight?>((ref) async {
     return null;
   }
   return insight;
+});
+
+final movementGoalProvider = FutureProvider((ref) async {
+  final now = ref.watch(minuteClockProvider).value ?? DateTime.now();
+  final settings = await ref.watch(routineSettingsProvider.future);
+  final profile = await ref.watch(userProfileProvider.future);
+  final scores = await ref.watch(todayScoresProvider.future);
+  return const MovementGoalService().suggest(
+    chosenGoal: profile.stepGoal,
+    now: now,
+    readiness: scores[ScoreKind.readiness],
+    restMode: settings['restMode'] == true,
+    overrideSteps:
+        settings['goalOverrideDate'] ==
+            DateTime(now.year, now.month, now.day).toIso8601String()
+        ? settings['goalOverrideSteps'] as int?
+        : null,
+  );
 });

@@ -143,7 +143,17 @@ class WorkoutRepository {
     // readings is not much, but a session with none has only the ring's
     // step-derived figure, which cannot tell a rally from a stroll.
     final average = bout.averageHeartRate;
-    final fromHeartRate = average == null || features.heartRateSamples < 2
+    final fromHeartRate =
+        average == null ||
+            heartRate
+                    .where(
+                      (s) =>
+                          s.source != HeartRateSource.log &&
+                          !s.timestamp.isBefore(bout.start) &&
+                          s.timestamp.isBefore(bout.end),
+                    )
+                    .length <
+                12
         ? null
         : profile.activeKilocalories(
             averageBpm: average.toDouble(),

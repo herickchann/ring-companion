@@ -53,10 +53,18 @@ class ReminderScheduler {
       final now = _clock();
       final prefs = await _database.getPreferences();
       final routine = await _database.document('routine-settings') ?? {};
-      final bedMinute =
-          routine['bedtimeMinutes'] as int? ??
-          (((routine['wakeMinutes'] as int? ?? 420) - prefs.sleepGoalMinutes) %
-              1440);
+      final history = await _repository.metrics.history(
+        days: 14,
+        endingAt: now,
+      );
+      final schedule = const SleepScheduleService().analyze(
+        history,
+        now: now,
+        goalMinutes: prefs.sleepGoalMinutes,
+        wakeMinutes: routine['wakeMinutes'] as int?,
+        bedtimeOverride: routine['bedtimeMinutes'] as int?,
+      );
+      final bedMinute = schedule.bedtime.hour * 60 + schedule.bedtime.minute;
       final signature = jsonEncode({
         'day': _day(now),
         'offset': now.timeZoneOffset.inMinutes,
@@ -107,17 +115,6 @@ class ReminderScheduler {
         final readiness = await _database.scoreFor(
           ScoreKind.readiness,
           startOfDay(now),
-        );
-        final history = await _repository.metrics.history(
-          days: 14,
-          endingAt: now,
-        );
-        final schedule = const SleepScheduleService().analyze(
-          history,
-          now: now,
-          goalMinutes: prefs.sleepGoalMinutes,
-          wakeMinutes: routine['wakeMinutes'] as int? ?? 420,
-          bedtimeOverride: routine['bedtimeMinutes'] as int?,
         );
         final insight = const InsightEngine().recommend(
           now: now,
