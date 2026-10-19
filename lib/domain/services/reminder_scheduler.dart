@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/models/samples.dart';
 // Dart forbids private named parameters, so these constructor assignments
 // cannot be written as initializing formals.
 // ignore_for_file: prefer_initializing_formals
@@ -134,6 +135,10 @@ class ReminderScheduler {
 
     final hourAgo = now.subtract(const Duration(hours: 1));
     final intervals = await _database.activityBetween(hourAgo, now);
+    // A missing bucket is unknown. Historical activity cannot prove that a
+    // complete hour was observed, so do not issue sedentary warnings from it.
+    if (intervals.isEmpty || intervals.bucketSpan.inMinutes > 15) return;
+    if (intervals.length < 4) return;
     final steps = intervals.fold<int>(0, (sum, i) => sum + i.steps);
     if (steps >= 250) return;
 

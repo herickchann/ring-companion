@@ -95,6 +95,11 @@ abstract class SyncSink {
   Future<void> saveSleep(List<SleepSession> sessions);
   Future<void> saveAlarms(List<RingAlarm> alarms);
   Future<void> markStreamSynced(MetricStream stream, DateTime at);
+  Future<void> recordCoverage(
+    MetricStream stream,
+    DateTime day,
+    String outcome,
+  ) async {}
 }
 
 /// Drives one full history sync as an ordered conversation.
@@ -346,6 +351,7 @@ class ColmiSyncEngine {
     }
     _stageCompleter = null;
     DebugTrace.log('STAGE END ${stage.name} -> ${status.name}');
+    await _sink.recordCoverage(stage.stream, _currentDay, status.name);
 
     if (emitCompletion) {
       _statuses[stage] = status;

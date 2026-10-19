@@ -109,9 +109,9 @@ class ExportService {
       'date',
       'resting_heart_rate',
       'average_heart_rate',
-      'hrv_ms',
+      'ring_hrv_vendor_units',
       'stress',
-      'spo2_average',
+      'spo2_range_midpoint',
       'spo2_lowest',
       'skin_temperature_c',
       'steps',
@@ -247,15 +247,21 @@ class ExportService {
             'features': w.features.values,
           },
       ],
+      'metricDefinitions': {
+        'ringHrv':
+            'Vendor scalar; statistic and units unverified; not RMSSD/SDNN',
+        'oxygen':
+            'Hourly min/max range; midpoint is not a time-weighted average',
+      },
       'days': history.map((day) {
         final sleep = day.sleep;
         return {
           'date': _isoDate(day.date),
           'restingHeartRate': day.restingHeartRate,
           'averageHeartRate': day.averageHeartRate,
-          'hrvMs': day.averageHrv,
+          'ringHrvVendorUnits': day.averageHrv,
           'stress': day.averageStress,
-          'spO2Average': day.averageSpO2,
+          'spO2RangeMidpoint': day.averageSpO2,
           'spO2Lowest': day.lowestSpO2,
           'skinTemperatureC': day.skinTemperature,
           'steps': day.activityIntervals.isEmpty ? null : day.steps,

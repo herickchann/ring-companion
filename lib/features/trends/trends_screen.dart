@@ -263,7 +263,7 @@ class _MetricRow extends StatelessWidget {
       BaselineMetric.temperatureRange => '${value.toStringAsFixed(2)} °C',
       BaselineMetric.heartRateDip => '${value.round()}%',
       BaselineMetric.spO2Dips => '${value.round()} h',
-      BaselineMetric.hrv => '${value.round()} ms',
+      BaselineMetric.hrv => '${value.round()} units',
       BaselineMetric.restingHeartRate => '${value.round()} bpm',
       BaselineMetric.steps => Format.count(value.round()),
       _ => value.toStringAsFixed(0),

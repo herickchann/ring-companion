@@ -369,7 +369,7 @@ class _WeekFacts extends StatelessWidget {
     final rows = <(String, String)>[
       for (final (label, comparison, unit) in [
         ('Resting heart rate', week.restingHeartRate, ' bpm'),
-        ('HRV', week.hrv, ' ms'),
+        ('Ring HRV', week.hrv, ' units'),
         ('HRV night-to-night swing', week.hrvSwing, '%'),
         ('Heart rate dip overnight', week.heartRateDip, '%'),
       ])
@@ -383,7 +383,7 @@ class _WeekFacts extends StatelessWidget {
           ),
       if (week.oxygenDips.thisWeek != null)
         (
-          'Oxygen dips',
+          'Low-range hours',
           versus(
             '${week.oxygenDips.thisWeek!.round()} hours',
             rounded(week.oxygenDips.usual, ' hours'),

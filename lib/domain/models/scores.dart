@@ -55,8 +55,10 @@ class DailyScore {
     this.nightsRecorded = 0,
     this.nightsRequired = 0,
     this.summary = '',
+    this.algorithm = 'r09-v2',
   });
 
+  final String algorithm;
   final ScoreKind kind;
   final DateTime date;
   final int value;
@@ -126,7 +128,7 @@ class MetricBaseline {
 
   /// Usable once there are enough days to compare against. The spread is
   /// floored by the baseline engine, so it is always positive.
-  bool get isUsable => sampleCount >= 3 && standardDeviation > 0;
+  bool get isUsable => sampleCount >= 7 && standardDeviation > 0;
 
   /// How far [value] sits from the personal norm, in standard deviations.
   double zScore(double value) {

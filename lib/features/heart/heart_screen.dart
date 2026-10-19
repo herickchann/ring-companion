@@ -89,12 +89,12 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
           facts: [
             _currentReading(status, metrics, isToday: isToday),
             Fact(
-              label: 'HRV',
+              label: 'Ring HRV',
               value: metrics?.averageHrv?.round().toString(),
-              unit: 'ms',
+              unit: 'units',
             ),
             Fact(
-              label: 'Oxygen',
+              label: 'Oxygen midpoint',
               value: metrics?.averageSpO2?.round().toString(),
               unit: '%',
             ),
@@ -216,19 +216,19 @@ class _BodySignals extends StatelessWidget {
         if (hrv.length >= 2) ...[
           const Gap(28),
           _ChartBlock(
-            title: 'Overnight HRV',
+            title: 'Ring HRV · vendor units',
             color: colors.readiness,
             child: SeriesChart(
               points: hrv,
               color: colors.readiness,
-              unit: ' ms',
+              unit: ' units',
             ),
           ),
         ],
         if (spO2.length >= 2) ...[
           const Gap(28),
           _ChartBlock(
-            title: 'Overnight blood oxygen',
+            title: 'Hourly oxygen ranges',
             color: colors.light,
             child: SeriesChart(
               points: spO2,
@@ -250,7 +250,7 @@ class _BodySignals extends StatelessWidget {
               // question for a clinician, and the app does not pretend
               // otherwise.
               (
-                'Hours under 90%',
+                'Ranges with a minimum below 90%',
                 '${metrics.spO2Samples.where((s) => s.min < 90).length}',
               ),
             ],

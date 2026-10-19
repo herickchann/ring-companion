@@ -22,7 +22,7 @@ class DailyMetrics {
     this.calories = 0,
     this.distanceMeters = 0,
     this.activeMinutes = 0,
-    this.inactiveHours = 0,
+    this.inactiveHours,
     this.heartRateSamples = const [],
     this.hrvSamples = const [],
     this.spO2Samples = const [],
@@ -50,12 +50,12 @@ class DailyMetrics {
   final double? averageHeartRate;
   final double? averageHrv;
   final double? averageStress;
+
+  /// Mean of hourly range midpoints, not time-weighted saturation.
   final double? averageSpO2;
   final int? lowestSpO2;
 
-  /// Hours of the night whose oxygen floor fell well below the night's own
-  /// typical level. Null when the ring logged no oxygen at all, so a night
-  /// without the sensor is never read as a night without dips.
+  /// Hours with a low reported range minimum; not desaturation events.
   final int? spO2Dips;
 
   final double? skinTemperature;
@@ -76,7 +76,7 @@ class DailyMetrics {
 
   /// Waking hours with essentially no movement, used for the inactivity
   /// penalty and the move reminders.
-  final int inactiveHours;
+  final int? inactiveHours;
 
   final List<HeartRateSample> heartRateSamples;
   final List<HrvSample> hrvSamples;
@@ -199,12 +199,12 @@ class BaselineMetric {
 
   static String labelOf(String key) => switch (key) {
     restingHeartRate => 'Resting heart rate',
-    hrv => 'HRV',
+    hrv => 'Ring HRV',
     skinTemperature => 'Skin temperature',
     temperatureRange => 'Night temperature swing',
     heartRateDip => 'Heart rate dip',
-    spO2 => 'Blood oxygen',
-    spO2Dips => 'Oxygen dips',
+    spO2 => 'Oxygen range midpoint',
+    spO2Dips => 'Low-range hours',
     stress => 'Stress',
     sleepDuration => 'Sleep duration',
     sleepEfficiency => 'Sleep efficiency',

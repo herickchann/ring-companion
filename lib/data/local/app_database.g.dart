@@ -3500,6 +3500,29 @@ class $DailyScoresTable extends DailyScores
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $DailyScoresTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _algorithmMeta = const VerificationMeta(
+    'algorithm',
+  );
+  @override
+  late final GeneratedColumn<String> algorithm = GeneratedColumn<String>(
+    'algorithm',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('legacy-v1'),
+  );
+  static const VerificationMeta _calculatedAtMeta = const VerificationMeta(
+    'calculatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> calculatedAt = GeneratedColumn<DateTime>(
+    'calculated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _dateMeta = const VerificationMeta('date');
   @override
   late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
@@ -3576,6 +3599,8 @@ class $DailyScoresTable extends DailyScores
   );
   @override
   List<GeneratedColumn> get $columns => [
+    algorithm,
+    calculatedAt,
     date,
     kind,
     value,
@@ -3596,6 +3621,21 @@ class $DailyScoresTable extends DailyScores
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('algorithm')) {
+      context.handle(
+        _algorithmMeta,
+        algorithm.isAcceptableOrUnknown(data['algorithm']!, _algorithmMeta),
+      );
+    }
+    if (data.containsKey('calculated_at')) {
+      context.handle(
+        _calculatedAtMeta,
+        calculatedAt.isAcceptableOrUnknown(
+          data['calculated_at']!,
+          _calculatedAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('date')) {
       context.handle(
         _dateMeta,
@@ -3664,6 +3704,14 @@ class $DailyScoresTable extends DailyScores
   DailyScoreRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return DailyScoreRow(
+      algorithm: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}algorithm'],
+      )!,
+      calculatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}calculated_at'],
+      ),
       date: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}date'],
@@ -3702,6 +3750,8 @@ class $DailyScoresTable extends DailyScores
 }
 
 class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
+  final String algorithm;
+  final DateTime? calculatedAt;
   final DateTime date;
 
   /// 0 = readiness, 1 = sleep, 2 = activity.
@@ -3717,6 +3767,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   /// number, not an insight, so the breakdown is stored with the value.
   final String contributors;
   const DailyScoreRow({
+    required this.algorithm,
+    this.calculatedAt,
     required this.date,
     required this.kind,
     required this.value,
@@ -3728,6 +3780,10 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['algorithm'] = Variable<String>(algorithm);
+    if (!nullToAbsent || calculatedAt != null) {
+      map['calculated_at'] = Variable<DateTime>(calculatedAt);
+    }
     map['date'] = Variable<DateTime>(date);
     map['kind'] = Variable<int>(kind);
     map['value'] = Variable<int>(value);
@@ -3740,6 +3796,10 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
 
   DailyScoresCompanion toCompanion(bool nullToAbsent) {
     return DailyScoresCompanion(
+      algorithm: Value(algorithm),
+      calculatedAt: calculatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(calculatedAt),
       date: Value(date),
       kind: Value(kind),
       value: Value(value),
@@ -3756,6 +3816,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return DailyScoreRow(
+      algorithm: serializer.fromJson<String>(json['algorithm']),
+      calculatedAt: serializer.fromJson<DateTime?>(json['calculatedAt']),
       date: serializer.fromJson<DateTime>(json['date']),
       kind: serializer.fromJson<int>(json['kind']),
       value: serializer.fromJson<int>(json['value']),
@@ -3769,6 +3831,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'algorithm': serializer.toJson<String>(algorithm),
+      'calculatedAt': serializer.toJson<DateTime?>(calculatedAt),
       'date': serializer.toJson<DateTime>(date),
       'kind': serializer.toJson<int>(kind),
       'value': serializer.toJson<int>(value),
@@ -3780,6 +3844,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   }
 
   DailyScoreRow copyWith({
+    String? algorithm,
+    Value<DateTime?> calculatedAt = const Value.absent(),
     DateTime? date,
     int? kind,
     int? value,
@@ -3788,6 +3854,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
     String? summary,
     String? contributors,
   }) => DailyScoreRow(
+    algorithm: algorithm ?? this.algorithm,
+    calculatedAt: calculatedAt.present ? calculatedAt.value : this.calculatedAt,
     date: date ?? this.date,
     kind: kind ?? this.kind,
     value: value ?? this.value,
@@ -3798,6 +3866,10 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   );
   DailyScoreRow copyWithCompanion(DailyScoresCompanion data) {
     return DailyScoreRow(
+      algorithm: data.algorithm.present ? data.algorithm.value : this.algorithm,
+      calculatedAt: data.calculatedAt.present
+          ? data.calculatedAt.value
+          : this.calculatedAt,
       date: data.date.present ? data.date.value : this.date,
       kind: data.kind.present ? data.kind.value : this.kind,
       value: data.value.present ? data.value.value : this.value,
@@ -3817,6 +3889,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   @override
   String toString() {
     return (StringBuffer('DailyScoreRow(')
+          ..write('algorithm: $algorithm, ')
+          ..write('calculatedAt: $calculatedAt, ')
           ..write('date: $date, ')
           ..write('kind: $kind, ')
           ..write('value: $value, ')
@@ -3830,6 +3904,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
 
   @override
   int get hashCode => Object.hash(
+    algorithm,
+    calculatedAt,
     date,
     kind,
     value,
@@ -3842,6 +3918,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is DailyScoreRow &&
+          other.algorithm == this.algorithm &&
+          other.calculatedAt == this.calculatedAt &&
           other.date == this.date &&
           other.kind == this.kind &&
           other.value == this.value &&
@@ -3852,6 +3930,8 @@ class DailyScoreRow extends DataClass implements Insertable<DailyScoreRow> {
 }
 
 class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
+  final Value<String> algorithm;
+  final Value<DateTime?> calculatedAt;
   final Value<DateTime> date;
   final Value<int> kind;
   final Value<int> value;
@@ -3861,6 +3941,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
   final Value<String> contributors;
   final Value<int> rowid;
   const DailyScoresCompanion({
+    this.algorithm = const Value.absent(),
+    this.calculatedAt = const Value.absent(),
     this.date = const Value.absent(),
     this.kind = const Value.absent(),
     this.value = const Value.absent(),
@@ -3871,6 +3953,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
     this.rowid = const Value.absent(),
   });
   DailyScoresCompanion.insert({
+    this.algorithm = const Value.absent(),
+    this.calculatedAt = const Value.absent(),
     required DateTime date,
     required int kind,
     required int value,
@@ -3884,6 +3968,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
        value = Value(value),
        availability = Value(availability);
   static Insertable<DailyScoreRow> custom({
+    Expression<String>? algorithm,
+    Expression<DateTime>? calculatedAt,
     Expression<DateTime>? date,
     Expression<int>? kind,
     Expression<int>? value,
@@ -3894,6 +3980,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (algorithm != null) 'algorithm': algorithm,
+      if (calculatedAt != null) 'calculated_at': calculatedAt,
       if (date != null) 'date': date,
       if (kind != null) 'kind': kind,
       if (value != null) 'value': value,
@@ -3906,6 +3994,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
   }
 
   DailyScoresCompanion copyWith({
+    Value<String>? algorithm,
+    Value<DateTime?>? calculatedAt,
     Value<DateTime>? date,
     Value<int>? kind,
     Value<int>? value,
@@ -3916,6 +4006,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
     Value<int>? rowid,
   }) {
     return DailyScoresCompanion(
+      algorithm: algorithm ?? this.algorithm,
+      calculatedAt: calculatedAt ?? this.calculatedAt,
       date: date ?? this.date,
       kind: kind ?? this.kind,
       value: value ?? this.value,
@@ -3930,6 +4022,12 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (algorithm.present) {
+      map['algorithm'] = Variable<String>(algorithm.value);
+    }
+    if (calculatedAt.present) {
+      map['calculated_at'] = Variable<DateTime>(calculatedAt.value);
+    }
     if (date.present) {
       map['date'] = Variable<DateTime>(date.value);
     }
@@ -3960,6 +4058,8 @@ class DailyScoresCompanion extends UpdateCompanion<DailyScoreRow> {
   @override
   String toString() {
     return (StringBuffer('DailyScoresCompanion(')
+          ..write('algorithm: $algorithm, ')
+          ..write('calculatedAt: $calculatedAt, ')
           ..write('date: $date, ')
           ..write('kind: $kind, ')
           ..write('value: $value, ')
@@ -7303,6 +7403,1473 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
   }
 }
 
+class $LocalDocumentsTable extends LocalDocuments
+    with TableInfo<$LocalDocumentsTable, LocalDocumentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalDocumentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _healthDataMeta = const VerificationMeta(
+    'healthData',
+  );
+  @override
+  late final GeneratedColumn<bool> healthData = GeneratedColumn<bool>(
+    'health_data',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("health_data" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, payload, healthData, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_documents';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalDocumentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('health_data')) {
+      context.handle(
+        _healthDataMeta,
+        healthData.isAcceptableOrUnknown(data['health_data']!, _healthDataMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  LocalDocumentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalDocumentRow(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      healthData: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}health_data'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalDocumentsTable createAlias(String alias) {
+    return $LocalDocumentsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalDocumentRow extends DataClass
+    implements Insertable<LocalDocumentRow> {
+  final String key;
+  final String payload;
+  final bool healthData;
+  final DateTime updatedAt;
+  const LocalDocumentRow({
+    required this.key,
+    required this.payload,
+    required this.healthData,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['payload'] = Variable<String>(payload);
+    map['health_data'] = Variable<bool>(healthData);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LocalDocumentsCompanion toCompanion(bool nullToAbsent) {
+    return LocalDocumentsCompanion(
+      key: Value(key),
+      payload: Value(payload),
+      healthData: Value(healthData),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LocalDocumentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalDocumentRow(
+      key: serializer.fromJson<String>(json['key']),
+      payload: serializer.fromJson<String>(json['payload']),
+      healthData: serializer.fromJson<bool>(json['healthData']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'payload': serializer.toJson<String>(payload),
+      'healthData': serializer.toJson<bool>(healthData),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LocalDocumentRow copyWith({
+    String? key,
+    String? payload,
+    bool? healthData,
+    DateTime? updatedAt,
+  }) => LocalDocumentRow(
+    key: key ?? this.key,
+    payload: payload ?? this.payload,
+    healthData: healthData ?? this.healthData,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LocalDocumentRow copyWithCompanion(LocalDocumentsCompanion data) {
+    return LocalDocumentRow(
+      key: data.key.present ? data.key.value : this.key,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      healthData: data.healthData.present
+          ? data.healthData.value
+          : this.healthData,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDocumentRow(')
+          ..write('key: $key, ')
+          ..write('payload: $payload, ')
+          ..write('healthData: $healthData, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, payload, healthData, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalDocumentRow &&
+          other.key == this.key &&
+          other.payload == this.payload &&
+          other.healthData == this.healthData &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalDocumentsCompanion extends UpdateCompanion<LocalDocumentRow> {
+  final Value<String> key;
+  final Value<String> payload;
+  final Value<bool> healthData;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LocalDocumentsCompanion({
+    this.key = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.healthData = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalDocumentsCompanion.insert({
+    required String key,
+    required String payload,
+    this.healthData = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       payload = Value(payload),
+       updatedAt = Value(updatedAt);
+  static Insertable<LocalDocumentRow> custom({
+    Expression<String>? key,
+    Expression<String>? payload,
+    Expression<bool>? healthData,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (payload != null) 'payload': payload,
+      if (healthData != null) 'health_data': healthData,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalDocumentsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? payload,
+    Value<bool>? healthData,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalDocumentsCompanion(
+      key: key ?? this.key,
+      payload: payload ?? this.payload,
+      healthData: healthData ?? this.healthData,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (healthData.present) {
+      map['health_data'] = Variable<bool>(healthData.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDocumentsCompanion(')
+          ..write('key: $key, ')
+          ..write('payload: $payload, ')
+          ..write('healthData: $healthData, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SampleEvidenceTable extends SampleEvidence
+    with TableInfo<$SampleEvidenceTable, SampleEvidenceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SampleEvidenceTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _streamMeta = const VerificationMeta('stream');
+  @override
+  late final GeneratedColumn<String> stream = GeneratedColumn<String>(
+    'stream',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _timestampMeta = const VerificationMeta(
+    'timestamp',
+  );
+  @override
+  late final GeneratedColumn<DateTime> timestamp = GeneratedColumn<DateTime>(
+    'timestamp',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _firmwareMeta = const VerificationMeta(
+    'firmware',
+  );
+  @override
+  late final GeneratedColumn<String> firmware = GeneratedColumn<String>(
+    'firmware',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hardwareMeta = const VerificationMeta(
+    'hardware',
+  );
+  @override
+  late final GeneratedColumn<String> hardware = GeneratedColumn<String>(
+    'hardware',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _definitionMeta = const VerificationMeta(
+    'definition',
+  );
+  @override
+  late final GeneratedColumn<String> definition = GeneratedColumn<String>(
+    'definition',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _observedAtMeta = const VerificationMeta(
+    'observedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> observedAt = GeneratedColumn<DateTime>(
+    'observed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    stream,
+    timestamp,
+    firmware,
+    hardware,
+    definition,
+    observedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sample_evidence';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SampleEvidenceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('stream')) {
+      context.handle(
+        _streamMeta,
+        stream.isAcceptableOrUnknown(data['stream']!, _streamMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_streamMeta);
+    }
+    if (data.containsKey('timestamp')) {
+      context.handle(
+        _timestampMeta,
+        timestamp.isAcceptableOrUnknown(data['timestamp']!, _timestampMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timestampMeta);
+    }
+    if (data.containsKey('firmware')) {
+      context.handle(
+        _firmwareMeta,
+        firmware.isAcceptableOrUnknown(data['firmware']!, _firmwareMeta),
+      );
+    }
+    if (data.containsKey('hardware')) {
+      context.handle(
+        _hardwareMeta,
+        hardware.isAcceptableOrUnknown(data['hardware']!, _hardwareMeta),
+      );
+    }
+    if (data.containsKey('definition')) {
+      context.handle(
+        _definitionMeta,
+        definition.isAcceptableOrUnknown(data['definition']!, _definitionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_definitionMeta);
+    }
+    if (data.containsKey('observed_at')) {
+      context.handle(
+        _observedAtMeta,
+        observedAt.isAcceptableOrUnknown(data['observed_at']!, _observedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_observedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {stream, timestamp};
+  @override
+  SampleEvidenceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SampleEvidenceRow(
+      stream: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stream'],
+      )!,
+      timestamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}timestamp'],
+      )!,
+      firmware: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}firmware'],
+      ),
+      hardware: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hardware'],
+      ),
+      definition: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}definition'],
+      )!,
+      observedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}observed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SampleEvidenceTable createAlias(String alias) {
+    return $SampleEvidenceTable(attachedDatabase, alias);
+  }
+}
+
+class SampleEvidenceRow extends DataClass
+    implements Insertable<SampleEvidenceRow> {
+  final String stream;
+  final DateTime timestamp;
+  final String? firmware;
+  final String? hardware;
+  final String definition;
+  final DateTime observedAt;
+  const SampleEvidenceRow({
+    required this.stream,
+    required this.timestamp,
+    this.firmware,
+    this.hardware,
+    required this.definition,
+    required this.observedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['stream'] = Variable<String>(stream);
+    map['timestamp'] = Variable<DateTime>(timestamp);
+    if (!nullToAbsent || firmware != null) {
+      map['firmware'] = Variable<String>(firmware);
+    }
+    if (!nullToAbsent || hardware != null) {
+      map['hardware'] = Variable<String>(hardware);
+    }
+    map['definition'] = Variable<String>(definition);
+    map['observed_at'] = Variable<DateTime>(observedAt);
+    return map;
+  }
+
+  SampleEvidenceCompanion toCompanion(bool nullToAbsent) {
+    return SampleEvidenceCompanion(
+      stream: Value(stream),
+      timestamp: Value(timestamp),
+      firmware: firmware == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firmware),
+      hardware: hardware == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hardware),
+      definition: Value(definition),
+      observedAt: Value(observedAt),
+    );
+  }
+
+  factory SampleEvidenceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SampleEvidenceRow(
+      stream: serializer.fromJson<String>(json['stream']),
+      timestamp: serializer.fromJson<DateTime>(json['timestamp']),
+      firmware: serializer.fromJson<String?>(json['firmware']),
+      hardware: serializer.fromJson<String?>(json['hardware']),
+      definition: serializer.fromJson<String>(json['definition']),
+      observedAt: serializer.fromJson<DateTime>(json['observedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'stream': serializer.toJson<String>(stream),
+      'timestamp': serializer.toJson<DateTime>(timestamp),
+      'firmware': serializer.toJson<String?>(firmware),
+      'hardware': serializer.toJson<String?>(hardware),
+      'definition': serializer.toJson<String>(definition),
+      'observedAt': serializer.toJson<DateTime>(observedAt),
+    };
+  }
+
+  SampleEvidenceRow copyWith({
+    String? stream,
+    DateTime? timestamp,
+    Value<String?> firmware = const Value.absent(),
+    Value<String?> hardware = const Value.absent(),
+    String? definition,
+    DateTime? observedAt,
+  }) => SampleEvidenceRow(
+    stream: stream ?? this.stream,
+    timestamp: timestamp ?? this.timestamp,
+    firmware: firmware.present ? firmware.value : this.firmware,
+    hardware: hardware.present ? hardware.value : this.hardware,
+    definition: definition ?? this.definition,
+    observedAt: observedAt ?? this.observedAt,
+  );
+  SampleEvidenceRow copyWithCompanion(SampleEvidenceCompanion data) {
+    return SampleEvidenceRow(
+      stream: data.stream.present ? data.stream.value : this.stream,
+      timestamp: data.timestamp.present ? data.timestamp.value : this.timestamp,
+      firmware: data.firmware.present ? data.firmware.value : this.firmware,
+      hardware: data.hardware.present ? data.hardware.value : this.hardware,
+      definition: data.definition.present
+          ? data.definition.value
+          : this.definition,
+      observedAt: data.observedAt.present
+          ? data.observedAt.value
+          : this.observedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SampleEvidenceRow(')
+          ..write('stream: $stream, ')
+          ..write('timestamp: $timestamp, ')
+          ..write('firmware: $firmware, ')
+          ..write('hardware: $hardware, ')
+          ..write('definition: $definition, ')
+          ..write('observedAt: $observedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    stream,
+    timestamp,
+    firmware,
+    hardware,
+    definition,
+    observedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SampleEvidenceRow &&
+          other.stream == this.stream &&
+          other.timestamp == this.timestamp &&
+          other.firmware == this.firmware &&
+          other.hardware == this.hardware &&
+          other.definition == this.definition &&
+          other.observedAt == this.observedAt);
+}
+
+class SampleEvidenceCompanion extends UpdateCompanion<SampleEvidenceRow> {
+  final Value<String> stream;
+  final Value<DateTime> timestamp;
+  final Value<String?> firmware;
+  final Value<String?> hardware;
+  final Value<String> definition;
+  final Value<DateTime> observedAt;
+  final Value<int> rowid;
+  const SampleEvidenceCompanion({
+    this.stream = const Value.absent(),
+    this.timestamp = const Value.absent(),
+    this.firmware = const Value.absent(),
+    this.hardware = const Value.absent(),
+    this.definition = const Value.absent(),
+    this.observedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SampleEvidenceCompanion.insert({
+    required String stream,
+    required DateTime timestamp,
+    this.firmware = const Value.absent(),
+    this.hardware = const Value.absent(),
+    required String definition,
+    required DateTime observedAt,
+    this.rowid = const Value.absent(),
+  }) : stream = Value(stream),
+       timestamp = Value(timestamp),
+       definition = Value(definition),
+       observedAt = Value(observedAt);
+  static Insertable<SampleEvidenceRow> custom({
+    Expression<String>? stream,
+    Expression<DateTime>? timestamp,
+    Expression<String>? firmware,
+    Expression<String>? hardware,
+    Expression<String>? definition,
+    Expression<DateTime>? observedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (stream != null) 'stream': stream,
+      if (timestamp != null) 'timestamp': timestamp,
+      if (firmware != null) 'firmware': firmware,
+      if (hardware != null) 'hardware': hardware,
+      if (definition != null) 'definition': definition,
+      if (observedAt != null) 'observed_at': observedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SampleEvidenceCompanion copyWith({
+    Value<String>? stream,
+    Value<DateTime>? timestamp,
+    Value<String?>? firmware,
+    Value<String?>? hardware,
+    Value<String>? definition,
+    Value<DateTime>? observedAt,
+    Value<int>? rowid,
+  }) {
+    return SampleEvidenceCompanion(
+      stream: stream ?? this.stream,
+      timestamp: timestamp ?? this.timestamp,
+      firmware: firmware ?? this.firmware,
+      hardware: hardware ?? this.hardware,
+      definition: definition ?? this.definition,
+      observedAt: observedAt ?? this.observedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (stream.present) {
+      map['stream'] = Variable<String>(stream.value);
+    }
+    if (timestamp.present) {
+      map['timestamp'] = Variable<DateTime>(timestamp.value);
+    }
+    if (firmware.present) {
+      map['firmware'] = Variable<String>(firmware.value);
+    }
+    if (hardware.present) {
+      map['hardware'] = Variable<String>(hardware.value);
+    }
+    if (definition.present) {
+      map['definition'] = Variable<String>(definition.value);
+    }
+    if (observedAt.present) {
+      map['observed_at'] = Variable<DateTime>(observedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SampleEvidenceCompanion(')
+          ..write('stream: $stream, ')
+          ..write('timestamp: $timestamp, ')
+          ..write('firmware: $firmware, ')
+          ..write('hardware: $hardware, ')
+          ..write('definition: $definition, ')
+          ..write('observedAt: $observedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncCoverageTable extends SyncCoverage
+    with TableInfo<$SyncCoverageTable, CoverageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncCoverageTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _streamMeta = const VerificationMeta('stream');
+  @override
+  late final GeneratedColumn<String> stream = GeneratedColumn<String>(
+    'stream',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestedDayMeta = const VerificationMeta(
+    'requestedDay',
+  );
+  @override
+  late final GeneratedColumn<DateTime> requestedDay = GeneratedColumn<DateTime>(
+    'requested_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outcomeMeta = const VerificationMeta(
+    'outcome',
+  );
+  @override
+  late final GeneratedColumn<String> outcome = GeneratedColumn<String>(
+    'outcome',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _observedAtMeta = const VerificationMeta(
+    'observedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> observedAt = GeneratedColumn<DateTime>(
+    'observed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    stream,
+    requestedDay,
+    outcome,
+    observedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_coverage';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CoverageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('stream')) {
+      context.handle(
+        _streamMeta,
+        stream.isAcceptableOrUnknown(data['stream']!, _streamMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_streamMeta);
+    }
+    if (data.containsKey('requested_day')) {
+      context.handle(
+        _requestedDayMeta,
+        requestedDay.isAcceptableOrUnknown(
+          data['requested_day']!,
+          _requestedDayMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_requestedDayMeta);
+    }
+    if (data.containsKey('outcome')) {
+      context.handle(
+        _outcomeMeta,
+        outcome.isAcceptableOrUnknown(data['outcome']!, _outcomeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outcomeMeta);
+    }
+    if (data.containsKey('observed_at')) {
+      context.handle(
+        _observedAtMeta,
+        observedAt.isAcceptableOrUnknown(data['observed_at']!, _observedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_observedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {stream, requestedDay};
+  @override
+  CoverageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CoverageRow(
+      stream: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stream'],
+      )!,
+      requestedDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}requested_day'],
+      )!,
+      outcome: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outcome'],
+      )!,
+      observedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}observed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncCoverageTable createAlias(String alias) {
+    return $SyncCoverageTable(attachedDatabase, alias);
+  }
+}
+
+class CoverageRow extends DataClass implements Insertable<CoverageRow> {
+  final String stream;
+  final DateTime requestedDay;
+  final String outcome;
+  final DateTime observedAt;
+  const CoverageRow({
+    required this.stream,
+    required this.requestedDay,
+    required this.outcome,
+    required this.observedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['stream'] = Variable<String>(stream);
+    map['requested_day'] = Variable<DateTime>(requestedDay);
+    map['outcome'] = Variable<String>(outcome);
+    map['observed_at'] = Variable<DateTime>(observedAt);
+    return map;
+  }
+
+  SyncCoverageCompanion toCompanion(bool nullToAbsent) {
+    return SyncCoverageCompanion(
+      stream: Value(stream),
+      requestedDay: Value(requestedDay),
+      outcome: Value(outcome),
+      observedAt: Value(observedAt),
+    );
+  }
+
+  factory CoverageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CoverageRow(
+      stream: serializer.fromJson<String>(json['stream']),
+      requestedDay: serializer.fromJson<DateTime>(json['requestedDay']),
+      outcome: serializer.fromJson<String>(json['outcome']),
+      observedAt: serializer.fromJson<DateTime>(json['observedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'stream': serializer.toJson<String>(stream),
+      'requestedDay': serializer.toJson<DateTime>(requestedDay),
+      'outcome': serializer.toJson<String>(outcome),
+      'observedAt': serializer.toJson<DateTime>(observedAt),
+    };
+  }
+
+  CoverageRow copyWith({
+    String? stream,
+    DateTime? requestedDay,
+    String? outcome,
+    DateTime? observedAt,
+  }) => CoverageRow(
+    stream: stream ?? this.stream,
+    requestedDay: requestedDay ?? this.requestedDay,
+    outcome: outcome ?? this.outcome,
+    observedAt: observedAt ?? this.observedAt,
+  );
+  CoverageRow copyWithCompanion(SyncCoverageCompanion data) {
+    return CoverageRow(
+      stream: data.stream.present ? data.stream.value : this.stream,
+      requestedDay: data.requestedDay.present
+          ? data.requestedDay.value
+          : this.requestedDay,
+      outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      observedAt: data.observedAt.present
+          ? data.observedAt.value
+          : this.observedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CoverageRow(')
+          ..write('stream: $stream, ')
+          ..write('requestedDay: $requestedDay, ')
+          ..write('outcome: $outcome, ')
+          ..write('observedAt: $observedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(stream, requestedDay, outcome, observedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CoverageRow &&
+          other.stream == this.stream &&
+          other.requestedDay == this.requestedDay &&
+          other.outcome == this.outcome &&
+          other.observedAt == this.observedAt);
+}
+
+class SyncCoverageCompanion extends UpdateCompanion<CoverageRow> {
+  final Value<String> stream;
+  final Value<DateTime> requestedDay;
+  final Value<String> outcome;
+  final Value<DateTime> observedAt;
+  final Value<int> rowid;
+  const SyncCoverageCompanion({
+    this.stream = const Value.absent(),
+    this.requestedDay = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.observedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncCoverageCompanion.insert({
+    required String stream,
+    required DateTime requestedDay,
+    required String outcome,
+    required DateTime observedAt,
+    this.rowid = const Value.absent(),
+  }) : stream = Value(stream),
+       requestedDay = Value(requestedDay),
+       outcome = Value(outcome),
+       observedAt = Value(observedAt);
+  static Insertable<CoverageRow> custom({
+    Expression<String>? stream,
+    Expression<DateTime>? requestedDay,
+    Expression<String>? outcome,
+    Expression<DateTime>? observedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (stream != null) 'stream': stream,
+      if (requestedDay != null) 'requested_day': requestedDay,
+      if (outcome != null) 'outcome': outcome,
+      if (observedAt != null) 'observed_at': observedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncCoverageCompanion copyWith({
+    Value<String>? stream,
+    Value<DateTime>? requestedDay,
+    Value<String>? outcome,
+    Value<DateTime>? observedAt,
+    Value<int>? rowid,
+  }) {
+    return SyncCoverageCompanion(
+      stream: stream ?? this.stream,
+      requestedDay: requestedDay ?? this.requestedDay,
+      outcome: outcome ?? this.outcome,
+      observedAt: observedAt ?? this.observedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (stream.present) {
+      map['stream'] = Variable<String>(stream.value);
+    }
+    if (requestedDay.present) {
+      map['requested_day'] = Variable<DateTime>(requestedDay.value);
+    }
+    if (outcome.present) {
+      map['outcome'] = Variable<String>(outcome.value);
+    }
+    if (observedAt.present) {
+      map['observed_at'] = Variable<DateTime>(observedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncCoverageCompanion(')
+          ..write('stream: $stream, ')
+          ..write('requestedDay: $requestedDay, ')
+          ..write('outcome: $outcome, ')
+          ..write('observedAt: $observedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ScoreSnapshotsTable extends ScoreSnapshots
+    with TableInfo<$ScoreSnapshotsTable, ScoreSnapshotRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScoreSnapshotsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<int> kind = GeneratedColumn<int>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _algorithmMeta = const VerificationMeta(
+    'algorithm',
+  );
+  @override
+  late final GeneratedColumn<String> algorithm = GeneratedColumn<String>(
+    'algorithm',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMeta = const VerificationMeta(
+    'recordedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> recordedAt = GeneratedColumn<DateTime>(
+    'recorded_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    date,
+    kind,
+    algorithm,
+    payload,
+    recordedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'score_snapshots';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScoreSnapshotRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('algorithm')) {
+      context.handle(
+        _algorithmMeta,
+        algorithm.isAcceptableOrUnknown(data['algorithm']!, _algorithmMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_algorithmMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('recorded_at')) {
+      context.handle(
+        _recordedAtMeta,
+        recordedAt.isAcceptableOrUnknown(data['recorded_at']!, _recordedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ScoreSnapshotRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScoreSnapshotRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}kind'],
+      )!,
+      algorithm: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}algorithm'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      recordedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}recorded_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ScoreSnapshotsTable createAlias(String alias) {
+    return $ScoreSnapshotsTable(attachedDatabase, alias);
+  }
+}
+
+class ScoreSnapshotRow extends DataClass
+    implements Insertable<ScoreSnapshotRow> {
+  final int id;
+  final DateTime date;
+  final int kind;
+  final String algorithm;
+  final String payload;
+  final DateTime recordedAt;
+  const ScoreSnapshotRow({
+    required this.id,
+    required this.date,
+    required this.kind,
+    required this.algorithm,
+    required this.payload,
+    required this.recordedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['date'] = Variable<DateTime>(date);
+    map['kind'] = Variable<int>(kind);
+    map['algorithm'] = Variable<String>(algorithm);
+    map['payload'] = Variable<String>(payload);
+    map['recorded_at'] = Variable<DateTime>(recordedAt);
+    return map;
+  }
+
+  ScoreSnapshotsCompanion toCompanion(bool nullToAbsent) {
+    return ScoreSnapshotsCompanion(
+      id: Value(id),
+      date: Value(date),
+      kind: Value(kind),
+      algorithm: Value(algorithm),
+      payload: Value(payload),
+      recordedAt: Value(recordedAt),
+    );
+  }
+
+  factory ScoreSnapshotRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScoreSnapshotRow(
+      id: serializer.fromJson<int>(json['id']),
+      date: serializer.fromJson<DateTime>(json['date']),
+      kind: serializer.fromJson<int>(json['kind']),
+      algorithm: serializer.fromJson<String>(json['algorithm']),
+      payload: serializer.fromJson<String>(json['payload']),
+      recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'date': serializer.toJson<DateTime>(date),
+      'kind': serializer.toJson<int>(kind),
+      'algorithm': serializer.toJson<String>(algorithm),
+      'payload': serializer.toJson<String>(payload),
+      'recordedAt': serializer.toJson<DateTime>(recordedAt),
+    };
+  }
+
+  ScoreSnapshotRow copyWith({
+    int? id,
+    DateTime? date,
+    int? kind,
+    String? algorithm,
+    String? payload,
+    DateTime? recordedAt,
+  }) => ScoreSnapshotRow(
+    id: id ?? this.id,
+    date: date ?? this.date,
+    kind: kind ?? this.kind,
+    algorithm: algorithm ?? this.algorithm,
+    payload: payload ?? this.payload,
+    recordedAt: recordedAt ?? this.recordedAt,
+  );
+  ScoreSnapshotRow copyWithCompanion(ScoreSnapshotsCompanion data) {
+    return ScoreSnapshotRow(
+      id: data.id.present ? data.id.value : this.id,
+      date: data.date.present ? data.date.value : this.date,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      algorithm: data.algorithm.present ? data.algorithm.value : this.algorithm,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      recordedAt: data.recordedAt.present
+          ? data.recordedAt.value
+          : this.recordedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScoreSnapshotRow(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('kind: $kind, ')
+          ..write('algorithm: $algorithm, ')
+          ..write('payload: $payload, ')
+          ..write('recordedAt: $recordedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, date, kind, algorithm, payload, recordedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScoreSnapshotRow &&
+          other.id == this.id &&
+          other.date == this.date &&
+          other.kind == this.kind &&
+          other.algorithm == this.algorithm &&
+          other.payload == this.payload &&
+          other.recordedAt == this.recordedAt);
+}
+
+class ScoreSnapshotsCompanion extends UpdateCompanion<ScoreSnapshotRow> {
+  final Value<int> id;
+  final Value<DateTime> date;
+  final Value<int> kind;
+  final Value<String> algorithm;
+  final Value<String> payload;
+  final Value<DateTime> recordedAt;
+  const ScoreSnapshotsCompanion({
+    this.id = const Value.absent(),
+    this.date = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.algorithm = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.recordedAt = const Value.absent(),
+  });
+  ScoreSnapshotsCompanion.insert({
+    this.id = const Value.absent(),
+    required DateTime date,
+    required int kind,
+    required String algorithm,
+    required String payload,
+    required DateTime recordedAt,
+  }) : date = Value(date),
+       kind = Value(kind),
+       algorithm = Value(algorithm),
+       payload = Value(payload),
+       recordedAt = Value(recordedAt);
+  static Insertable<ScoreSnapshotRow> custom({
+    Expression<int>? id,
+    Expression<DateTime>? date,
+    Expression<int>? kind,
+    Expression<String>? algorithm,
+    Expression<String>? payload,
+    Expression<DateTime>? recordedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (date != null) 'date': date,
+      if (kind != null) 'kind': kind,
+      if (algorithm != null) 'algorithm': algorithm,
+      if (payload != null) 'payload': payload,
+      if (recordedAt != null) 'recorded_at': recordedAt,
+    });
+  }
+
+  ScoreSnapshotsCompanion copyWith({
+    Value<int>? id,
+    Value<DateTime>? date,
+    Value<int>? kind,
+    Value<String>? algorithm,
+    Value<String>? payload,
+    Value<DateTime>? recordedAt,
+  }) {
+    return ScoreSnapshotsCompanion(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      kind: kind ?? this.kind,
+      algorithm: algorithm ?? this.algorithm,
+      payload: payload ?? this.payload,
+      recordedAt: recordedAt ?? this.recordedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<int>(kind.value);
+    }
+    if (algorithm.present) {
+      map['algorithm'] = Variable<String>(algorithm.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (recordedAt.present) {
+      map['recorded_at'] = Variable<DateTime>(recordedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScoreSnapshotsCompanion(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('kind: $kind, ')
+          ..write('algorithm: $algorithm, ')
+          ..write('payload: $payload, ')
+          ..write('recordedAt: $recordedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7329,6 +8896,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AlarmsTable alarms = $AlarmsTable(this);
   late final $SyncStatesTable syncStates = $SyncStatesTable(this);
   late final $PreferencesTable preferences = $PreferencesTable(this);
+  late final $LocalDocumentsTable localDocuments = $LocalDocumentsTable(this);
+  late final $SampleEvidenceTable sampleEvidence = $SampleEvidenceTable(this);
+  late final $SyncCoverageTable syncCoverage = $SyncCoverageTable(this);
+  late final $ScoreSnapshotsTable scoreSnapshots = $ScoreSnapshotsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7350,6 +8921,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     alarms,
     syncStates,
     preferences,
+    localDocuments,
+    sampleEvidence,
+    syncCoverage,
+    scoreSnapshots,
   ];
 }
 
@@ -9311,6 +10886,8 @@ typedef $$SleepStageSegmentsTableProcessedTableManager =
     >;
 typedef $$DailyScoresTableCreateCompanionBuilder =
     DailyScoresCompanion Function({
+      Value<String> algorithm,
+      Value<DateTime?> calculatedAt,
       required DateTime date,
       required int kind,
       required int value,
@@ -9322,6 +10899,8 @@ typedef $$DailyScoresTableCreateCompanionBuilder =
     });
 typedef $$DailyScoresTableUpdateCompanionBuilder =
     DailyScoresCompanion Function({
+      Value<String> algorithm,
+      Value<DateTime?> calculatedAt,
       Value<DateTime> date,
       Value<int> kind,
       Value<int> value,
@@ -9341,6 +10920,16 @@ class $$DailyScoresTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get algorithm => $composableBuilder(
+    column: $table.algorithm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get calculatedAt => $composableBuilder(
+    column: $table.calculatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get date => $composableBuilder(
     column: $table.date,
     builder: (column) => ColumnFilters(column),
@@ -9386,6 +10975,16 @@ class $$DailyScoresTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get algorithm => $composableBuilder(
+    column: $table.algorithm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get calculatedAt => $composableBuilder(
+    column: $table.calculatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get date => $composableBuilder(
     column: $table.date,
     builder: (column) => ColumnOrderings(column),
@@ -9431,6 +11030,14 @@ class $$DailyScoresTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get algorithm =>
+      $composableBuilder(column: $table.algorithm, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get calculatedAt => $composableBuilder(
+    column: $table.calculatedAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get date =>
       $composableBuilder(column: $table.date, builder: (column) => column);
 
@@ -9490,6 +11097,8 @@ class $$DailyScoresTableTableManager
               $$DailyScoresTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> algorithm = const Value.absent(),
+                Value<DateTime?> calculatedAt = const Value.absent(),
                 Value<DateTime> date = const Value.absent(),
                 Value<int> kind = const Value.absent(),
                 Value<int> value = const Value.absent(),
@@ -9499,6 +11108,8 @@ class $$DailyScoresTableTableManager
                 Value<String> contributors = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DailyScoresCompanion(
+                algorithm: algorithm,
+                calculatedAt: calculatedAt,
                 date: date,
                 kind: kind,
                 value: value,
@@ -9510,6 +11121,8 @@ class $$DailyScoresTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String> algorithm = const Value.absent(),
+                Value<DateTime?> calculatedAt = const Value.absent(),
                 required DateTime date,
                 required int kind,
                 required int value,
@@ -9519,6 +11132,8 @@ class $$DailyScoresTableTableManager
                 Value<String> contributors = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DailyScoresCompanion.insert(
+                algorithm: algorithm,
+                calculatedAt: calculatedAt,
                 date: date,
                 kind: kind,
                 value: value,
@@ -11106,6 +12721,830 @@ typedef $$PreferencesTableProcessedTableManager =
       PreferenceRow,
       PrefetchHooks Function()
     >;
+typedef $$LocalDocumentsTableCreateCompanionBuilder =
+    LocalDocumentsCompanion Function({
+      required String key,
+      required String payload,
+      Value<bool> healthData,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalDocumentsTableUpdateCompanionBuilder =
+    LocalDocumentsCompanion Function({
+      Value<String> key,
+      Value<String> payload,
+      Value<bool> healthData,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalDocumentsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalDocumentsTable> {
+  $$LocalDocumentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get healthData => $composableBuilder(
+    column: $table.healthData,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalDocumentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalDocumentsTable> {
+  $$LocalDocumentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get healthData => $composableBuilder(
+    column: $table.healthData,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalDocumentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalDocumentsTable> {
+  $$LocalDocumentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<bool> get healthData => $composableBuilder(
+    column: $table.healthData,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalDocumentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalDocumentsTable,
+          LocalDocumentRow,
+          $$LocalDocumentsTableFilterComposer,
+          $$LocalDocumentsTableOrderingComposer,
+          $$LocalDocumentsTableAnnotationComposer,
+          $$LocalDocumentsTableCreateCompanionBuilder,
+          $$LocalDocumentsTableUpdateCompanionBuilder,
+          (
+            LocalDocumentRow,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalDocumentsTable,
+              LocalDocumentRow
+            >,
+          ),
+          LocalDocumentRow,
+          PrefetchHooks Function()
+        > {
+  $$LocalDocumentsTableTableManager(
+    _$AppDatabase db,
+    $LocalDocumentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalDocumentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalDocumentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalDocumentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<bool> healthData = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDocumentsCompanion(
+                key: key,
+                payload: payload,
+                healthData: healthData,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String payload,
+                Value<bool> healthData = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDocumentsCompanion.insert(
+                key: key,
+                payload: payload,
+                healthData: healthData,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalDocumentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalDocumentsTable,
+      LocalDocumentRow,
+      $$LocalDocumentsTableFilterComposer,
+      $$LocalDocumentsTableOrderingComposer,
+      $$LocalDocumentsTableAnnotationComposer,
+      $$LocalDocumentsTableCreateCompanionBuilder,
+      $$LocalDocumentsTableUpdateCompanionBuilder,
+      (
+        LocalDocumentRow,
+        BaseReferences<_$AppDatabase, $LocalDocumentsTable, LocalDocumentRow>,
+      ),
+      LocalDocumentRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SampleEvidenceTableCreateCompanionBuilder =
+    SampleEvidenceCompanion Function({
+      required String stream,
+      required DateTime timestamp,
+      Value<String?> firmware,
+      Value<String?> hardware,
+      required String definition,
+      required DateTime observedAt,
+      Value<int> rowid,
+    });
+typedef $$SampleEvidenceTableUpdateCompanionBuilder =
+    SampleEvidenceCompanion Function({
+      Value<String> stream,
+      Value<DateTime> timestamp,
+      Value<String?> firmware,
+      Value<String?> hardware,
+      Value<String> definition,
+      Value<DateTime> observedAt,
+      Value<int> rowid,
+    });
+
+class $$SampleEvidenceTableFilterComposer
+    extends Composer<_$AppDatabase, $SampleEvidenceTable> {
+  $$SampleEvidenceTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get stream => $composableBuilder(
+    column: $table.stream,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get timestamp => $composableBuilder(
+    column: $table.timestamp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get firmware => $composableBuilder(
+    column: $table.firmware,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hardware => $composableBuilder(
+    column: $table.hardware,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get definition => $composableBuilder(
+    column: $table.definition,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SampleEvidenceTableOrderingComposer
+    extends Composer<_$AppDatabase, $SampleEvidenceTable> {
+  $$SampleEvidenceTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get stream => $composableBuilder(
+    column: $table.stream,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get timestamp => $composableBuilder(
+    column: $table.timestamp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get firmware => $composableBuilder(
+    column: $table.firmware,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hardware => $composableBuilder(
+    column: $table.hardware,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get definition => $composableBuilder(
+    column: $table.definition,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SampleEvidenceTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SampleEvidenceTable> {
+  $$SampleEvidenceTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get stream =>
+      $composableBuilder(column: $table.stream, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get timestamp =>
+      $composableBuilder(column: $table.timestamp, builder: (column) => column);
+
+  GeneratedColumn<String> get firmware =>
+      $composableBuilder(column: $table.firmware, builder: (column) => column);
+
+  GeneratedColumn<String> get hardware =>
+      $composableBuilder(column: $table.hardware, builder: (column) => column);
+
+  GeneratedColumn<String> get definition => $composableBuilder(
+    column: $table.definition,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$SampleEvidenceTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SampleEvidenceTable,
+          SampleEvidenceRow,
+          $$SampleEvidenceTableFilterComposer,
+          $$SampleEvidenceTableOrderingComposer,
+          $$SampleEvidenceTableAnnotationComposer,
+          $$SampleEvidenceTableCreateCompanionBuilder,
+          $$SampleEvidenceTableUpdateCompanionBuilder,
+          (
+            SampleEvidenceRow,
+            BaseReferences<
+              _$AppDatabase,
+              $SampleEvidenceTable,
+              SampleEvidenceRow
+            >,
+          ),
+          SampleEvidenceRow,
+          PrefetchHooks Function()
+        > {
+  $$SampleEvidenceTableTableManager(
+    _$AppDatabase db,
+    $SampleEvidenceTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SampleEvidenceTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SampleEvidenceTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SampleEvidenceTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> stream = const Value.absent(),
+                Value<DateTime> timestamp = const Value.absent(),
+                Value<String?> firmware = const Value.absent(),
+                Value<String?> hardware = const Value.absent(),
+                Value<String> definition = const Value.absent(),
+                Value<DateTime> observedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SampleEvidenceCompanion(
+                stream: stream,
+                timestamp: timestamp,
+                firmware: firmware,
+                hardware: hardware,
+                definition: definition,
+                observedAt: observedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String stream,
+                required DateTime timestamp,
+                Value<String?> firmware = const Value.absent(),
+                Value<String?> hardware = const Value.absent(),
+                required String definition,
+                required DateTime observedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SampleEvidenceCompanion.insert(
+                stream: stream,
+                timestamp: timestamp,
+                firmware: firmware,
+                hardware: hardware,
+                definition: definition,
+                observedAt: observedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SampleEvidenceTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SampleEvidenceTable,
+      SampleEvidenceRow,
+      $$SampleEvidenceTableFilterComposer,
+      $$SampleEvidenceTableOrderingComposer,
+      $$SampleEvidenceTableAnnotationComposer,
+      $$SampleEvidenceTableCreateCompanionBuilder,
+      $$SampleEvidenceTableUpdateCompanionBuilder,
+      (
+        SampleEvidenceRow,
+        BaseReferences<_$AppDatabase, $SampleEvidenceTable, SampleEvidenceRow>,
+      ),
+      SampleEvidenceRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SyncCoverageTableCreateCompanionBuilder =
+    SyncCoverageCompanion Function({
+      required String stream,
+      required DateTime requestedDay,
+      required String outcome,
+      required DateTime observedAt,
+      Value<int> rowid,
+    });
+typedef $$SyncCoverageTableUpdateCompanionBuilder =
+    SyncCoverageCompanion Function({
+      Value<String> stream,
+      Value<DateTime> requestedDay,
+      Value<String> outcome,
+      Value<DateTime> observedAt,
+      Value<int> rowid,
+    });
+
+class $$SyncCoverageTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncCoverageTable> {
+  $$SyncCoverageTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get stream => $composableBuilder(
+    column: $table.stream,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get requestedDay => $composableBuilder(
+    column: $table.requestedDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncCoverageTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncCoverageTable> {
+  $$SyncCoverageTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get stream => $composableBuilder(
+    column: $table.stream,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get requestedDay => $composableBuilder(
+    column: $table.requestedDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncCoverageTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncCoverageTable> {
+  $$SyncCoverageTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get stream =>
+      $composableBuilder(column: $table.stream, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get requestedDay => $composableBuilder(
+    column: $table.requestedDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outcome =>
+      $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get observedAt => $composableBuilder(
+    column: $table.observedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$SyncCoverageTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncCoverageTable,
+          CoverageRow,
+          $$SyncCoverageTableFilterComposer,
+          $$SyncCoverageTableOrderingComposer,
+          $$SyncCoverageTableAnnotationComposer,
+          $$SyncCoverageTableCreateCompanionBuilder,
+          $$SyncCoverageTableUpdateCompanionBuilder,
+          (
+            CoverageRow,
+            BaseReferences<_$AppDatabase, $SyncCoverageTable, CoverageRow>,
+          ),
+          CoverageRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncCoverageTableTableManager(_$AppDatabase db, $SyncCoverageTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncCoverageTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncCoverageTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncCoverageTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> stream = const Value.absent(),
+                Value<DateTime> requestedDay = const Value.absent(),
+                Value<String> outcome = const Value.absent(),
+                Value<DateTime> observedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncCoverageCompanion(
+                stream: stream,
+                requestedDay: requestedDay,
+                outcome: outcome,
+                observedAt: observedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String stream,
+                required DateTime requestedDay,
+                required String outcome,
+                required DateTime observedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncCoverageCompanion.insert(
+                stream: stream,
+                requestedDay: requestedDay,
+                outcome: outcome,
+                observedAt: observedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncCoverageTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncCoverageTable,
+      CoverageRow,
+      $$SyncCoverageTableFilterComposer,
+      $$SyncCoverageTableOrderingComposer,
+      $$SyncCoverageTableAnnotationComposer,
+      $$SyncCoverageTableCreateCompanionBuilder,
+      $$SyncCoverageTableUpdateCompanionBuilder,
+      (
+        CoverageRow,
+        BaseReferences<_$AppDatabase, $SyncCoverageTable, CoverageRow>,
+      ),
+      CoverageRow,
+      PrefetchHooks Function()
+    >;
+typedef $$ScoreSnapshotsTableCreateCompanionBuilder =
+    ScoreSnapshotsCompanion Function({
+      Value<int> id,
+      required DateTime date,
+      required int kind,
+      required String algorithm,
+      required String payload,
+      required DateTime recordedAt,
+    });
+typedef $$ScoreSnapshotsTableUpdateCompanionBuilder =
+    ScoreSnapshotsCompanion Function({
+      Value<int> id,
+      Value<DateTime> date,
+      Value<int> kind,
+      Value<String> algorithm,
+      Value<String> payload,
+      Value<DateTime> recordedAt,
+    });
+
+class $$ScoreSnapshotsTableFilterComposer
+    extends Composer<_$AppDatabase, $ScoreSnapshotsTable> {
+  $$ScoreSnapshotsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get algorithm => $composableBuilder(
+    column: $table.algorithm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ScoreSnapshotsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScoreSnapshotsTable> {
+  $$ScoreSnapshotsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get algorithm => $composableBuilder(
+    column: $table.algorithm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ScoreSnapshotsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScoreSnapshotsTable> {
+  $$ScoreSnapshotsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get algorithm =>
+      $composableBuilder(column: $table.algorithm, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$ScoreSnapshotsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScoreSnapshotsTable,
+          ScoreSnapshotRow,
+          $$ScoreSnapshotsTableFilterComposer,
+          $$ScoreSnapshotsTableOrderingComposer,
+          $$ScoreSnapshotsTableAnnotationComposer,
+          $$ScoreSnapshotsTableCreateCompanionBuilder,
+          $$ScoreSnapshotsTableUpdateCompanionBuilder,
+          (
+            ScoreSnapshotRow,
+            BaseReferences<
+              _$AppDatabase,
+              $ScoreSnapshotsTable,
+              ScoreSnapshotRow
+            >,
+          ),
+          ScoreSnapshotRow,
+          PrefetchHooks Function()
+        > {
+  $$ScoreSnapshotsTableTableManager(
+    _$AppDatabase db,
+    $ScoreSnapshotsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScoreSnapshotsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScoreSnapshotsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ScoreSnapshotsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+                Value<int> kind = const Value.absent(),
+                Value<String> algorithm = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<DateTime> recordedAt = const Value.absent(),
+              }) => ScoreSnapshotsCompanion(
+                id: id,
+                date: date,
+                kind: kind,
+                algorithm: algorithm,
+                payload: payload,
+                recordedAt: recordedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required DateTime date,
+                required int kind,
+                required String algorithm,
+                required String payload,
+                required DateTime recordedAt,
+              }) => ScoreSnapshotsCompanion.insert(
+                id: id,
+                date: date,
+                kind: kind,
+                algorithm: algorithm,
+                payload: payload,
+                recordedAt: recordedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ScoreSnapshotsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScoreSnapshotsTable,
+      ScoreSnapshotRow,
+      $$ScoreSnapshotsTableFilterComposer,
+      $$ScoreSnapshotsTableOrderingComposer,
+      $$ScoreSnapshotsTableAnnotationComposer,
+      $$ScoreSnapshotsTableCreateCompanionBuilder,
+      $$ScoreSnapshotsTableUpdateCompanionBuilder,
+      (
+        ScoreSnapshotRow,
+        BaseReferences<_$AppDatabase, $ScoreSnapshotsTable, ScoreSnapshotRow>,
+      ),
+      ScoreSnapshotRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11142,4 +13581,12 @@ class $AppDatabaseManager {
       $$SyncStatesTableTableManager(_db, _db.syncStates);
   $$PreferencesTableTableManager get preferences =>
       $$PreferencesTableTableManager(_db, _db.preferences);
+  $$LocalDocumentsTableTableManager get localDocuments =>
+      $$LocalDocumentsTableTableManager(_db, _db.localDocuments);
+  $$SampleEvidenceTableTableManager get sampleEvidence =>
+      $$SampleEvidenceTableTableManager(_db, _db.sampleEvidence);
+  $$SyncCoverageTableTableManager get syncCoverage =>
+      $$SyncCoverageTableTableManager(_db, _db.syncCoverage);
+  $$ScoreSnapshotsTableTableManager get scoreSnapshots =>
+      $$ScoreSnapshotsTableTableManager(_db, _db.scoreSnapshots);
 }

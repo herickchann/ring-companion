@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/data_quality_service.dart';
 import 'dart:math' as math;
 
 import 'package:ring_companion/data/local/app_database.dart';
@@ -33,11 +34,7 @@ class MetricsRepository {
   /// How far before bed the waking heart rate is read from, for the dip.
   static const _wakingWindow = Duration(hours: 12);
 
-  /// An hour whose oxygen floor sits this many points under the night's own
-  /// typical level counts as a dip. Three is the clinical desaturation mark,
-  /// but that is for a fingertip oximeter sampling every second; an hourly
-  /// minimum from a ring is noisier, and one point of headroom keeps a loose
-  /// fit from reading as a breathing problem.
+  /// Descriptive low-range hour threshold; not an event detector.
   static const _spO2DipPoints = 4;
 
   /// Below this many readings a night's spread or dip count is two numbers
@@ -84,6 +81,22 @@ class MetricsRepository {
             session.start,
           );
 
+    bool covered(Iterable<DateTime> times, int minutes) =>
+        session != null &&
+        const DataQualityService()
+            .coverage(
+              times,
+              nightStart,
+              nightEnd,
+              cadence: Duration(minutes: minutes),
+            )
+            .isSufficient;
+    final hrCovered = covered(
+      nightHeartRate
+          .where((s) => s.source == HeartRateSource.log)
+          .map((s) => s.timestamp),
+      30,
+    );
     final steps = intervals.fold<int>(0, (sum, i) => sum + i.steps);
     // Summed in the ring's units and converted once, so no bucket loses its
     // fraction of a kilocalorie to rounding 96 times a day.
@@ -95,19 +108,23 @@ class MetricsRepository {
     return DailyMetrics(
       date: day,
       sleep: session,
-      restingHeartRate: restingHeartRateFrom(nightHeartRate),
+      restingHeartRate: hrCovered ? restingHeartRateFrom(nightHeartRate) : null,
       nightHeartRateSamples: nightHeartRate
           .where((s) => s.source == HeartRateSource.log)
           .length,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
-      averageHrv: _mean(nightHrv.map((s) => s.milliseconds.toDouble())),
+      averageHrv: covered(nightHrv.map((s) => s.timestamp), 60)
+          ? _mean(nightHrv.map((s) => s.vendorValue.toDouble()))
+          : null,
       averageStress: _mean(dayStress.map((s) => s.value.toDouble())),
       averageSpO2: _mean(nightSpO2.map((s) => s.average)),
       lowestSpO2: nightSpO2.isEmpty
           ? null
           : nightSpO2.map((s) => s.min).reduce(math.min),
       spO2Dips: _spO2Dips(nightSpO2),
-      skinTemperature: _mean(nightTemperature.map((s) => s.celsius)),
+      skinTemperature: covered(nightTemperature.map((s) => s.timestamp), 30)
+          ? _mean(nightTemperature.map((s) => s.celsius))
+          : null,
       temperatureRange: _temperatureRange(nightTemperature),
       heartRateDip: _heartRateDip(awake: beforeBed, asleep: nightHeartRate),
       steps: steps,
@@ -132,7 +149,11 @@ class MetricsRepository {
     final anchor = startOfDay(endingAt ?? DateTime.now());
     final result = <DailyMetrics>[];
     for (var offset = 0; offset < days; offset++) {
-      result.add(await metricsFor(anchor.subtract(Duration(days: offset))));
+      result.add(
+        await metricsFor(
+          DateTime(anchor.year, anchor.month, anchor.day - offset),
+        ),
+      );
     }
     return result;
   }
@@ -211,36 +232,18 @@ class MetricsRepository {
   }
 
   /// Waking hours that saw essentially no movement.
-  static int _inactiveHours(List<ActivityInterval> intervals) {
-    if (intervals.isEmpty) return 0;
+  /// Missing buckets do not establish inactivity or wear. Count only explicitly
+  /// observed low-step hours; return unknown unless the entire window exists.
+  static int? _inactiveHours(List<ActivityInterval> intervals) {
     final byHour = <int, int>{};
     for (final interval in intervals) {
-      final hour = interval.timestamp.hour;
-      if (hour < _wakingStartHour || hour >= _wakingEndHour) continue;
-      byHour[hour] = (byHour[hour] ?? 0) + interval.steps;
+      final h = interval.timestamp.hour;
+      if (h >= _wakingStartHour && h < _wakingEndHour) {
+        byHour[h] = (byHour[h] ?? 0) + interval.steps;
+      }
     }
-    if (byHour.isEmpty) return 0;
-
-    // The ring only logs buckets that saw movement, so an hour spent
-    // completely still produces no packet and no row. Counting only the
-    // hours present in the data therefore skipped exactly the hours this is
-    // trying to find, and the "Staying active" contributor read as though
-    // you had been moving through them. Walk the range instead and treat a
-    // missing hour as what it is: zero steps.
-    //
-    // Bounded by the last hour actually recorded rather than by the clock —
-    // hours that have not happened yet are not inactive, and a day synced
-    // mid-afternoon must not be judged on its evening.
-    final lastRecordedHour = intervals
-        .map((i) => i.timestamp.hour)
-        .reduce(math.max);
-    final end = math.min(lastRecordedHour + 1, _wakingEndHour);
-
-    var inactive = 0;
-    for (var hour = _wakingStartHour; hour < end; hour++) {
-      if ((byHour[hour] ?? 0) < 50) inactive++;
-    }
-    return inactive;
+    if (byHour.length != _wakingEndHour - _wakingStartHour) return null;
+    return byHour.values.where((steps) => steps < 50).length;
   }
 }
 

@@ -52,6 +52,12 @@ class TestClient extends ColmiBleClient {
 }
 
 class TestSink implements SyncSink {
+  @override
+  Future<void> recordCoverage(
+    MetricStream stream,
+    DateTime day,
+    String outcome,
+  ) async {}
   Completer<void>? gate;
   bool failWrites = false;
   int saved = 0;

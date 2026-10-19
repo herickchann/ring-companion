@@ -42,13 +42,17 @@ DateTime endOfDay(DateTime value) =>
     Alarms,
     SyncStates,
     Preferences,
+    LocalDocuments,
+    SampleEvidence,
+    SyncCoverage,
+    ScoreSnapshots,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -67,6 +71,16 @@ class AppDatabase extends _$AppDatabase {
         }
         await m.createAll();
         return;
+      }
+      if (from < 12) {
+        await m.createTable(localDocuments);
+        await m.createTable(sampleEvidence);
+        await m.createTable(syncCoverage);
+        await m.createTable(scoreSnapshots);
+        await _addMissingColumns(m, dailyScores, [
+          dailyScores.algorithm,
+          dailyScores.calculatedAt,
+        ]);
       }
       if (from < 3) {
         await m.addColumn(preferences, preferences.gestureTemplatesJson);
@@ -706,12 +720,72 @@ class AppDatabase extends _$AppDatabase {
   // ----------------------------------------------------------------- scores
 
   Future<void> saveScore(DailyScore score) async {
+    final previous =
+        await (select(dailyScores)..where(
+              (t) =>
+                  t.date.equals(startOfDay(score.date)) &
+                  t.kind.equals(score.kind.index),
+            ))
+            .getSingleOrNull();
+    final payload = jsonEncode({
+      'value': score.value,
+      'summary': score.summary,
+      'availability': score.availability.name,
+      'contributors': [
+        for (final c in score.contributors)
+          {
+            'label': c.label,
+            'value': c.value,
+            'baseline': c.baseline,
+            'earned': c.earned,
+            'weight': c.weight,
+          },
+      ],
+    });
+    final latest =
+        await (select(scoreSnapshots)
+              ..where(
+                (t) =>
+                    t.date.equals(startOfDay(score.date)) &
+                    t.kind.equals(score.kind.index),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (latest == null && previous != null) {
+      await into(scoreSnapshots).insert(
+        ScoreSnapshotsCompanion.insert(
+          date: previous.date,
+          kind: previous.kind,
+          algorithm: previous.algorithm,
+          payload: jsonEncode({
+            'value': previous.value,
+            'summary': previous.summary,
+            'contributors': jsonDecode(previous.contributors),
+          }),
+          recordedAt: previous.calculatedAt ?? DateTime.now(),
+        ),
+      );
+    }
+    if (latest?.payload != payload || latest?.algorithm != score.algorithm) {
+      await into(scoreSnapshots).insert(
+        ScoreSnapshotsCompanion.insert(
+          date: startOfDay(score.date),
+          kind: score.kind.index,
+          algorithm: score.algorithm,
+          payload: payload,
+          recordedAt: DateTime.now(),
+        ),
+      );
+    }
     await into(dailyScores).insertOnConflictUpdate(
       DailyScoresCompanion.insert(
         date: startOfDay(score.date),
         kind: score.kind.index,
         value: score.value,
         availability: score.availability.index,
+        algorithm: Value(score.algorithm),
+        calculatedAt: Value(DateTime.now()),
         nightsRecorded: Value(score.nightsRecorded),
         summary: Value(score.summary),
         contributors: Value(
@@ -779,6 +853,7 @@ class AppDatabase extends _$AppDatabase {
       // "of 0 nights" while the summary beside it said "0 of 7".
       nightsRequired: ScoreEngine.requiredNights,
       summary: row.summary,
+      algorithm: row.algorithm,
       contributors: decoded
           .cast<Map<String, dynamic>>()
           .map(
@@ -1234,10 +1309,91 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  Future<Map<String, dynamic>?> document(String key) async {
+    final row = await (select(
+      localDocuments,
+    )..where((t) => t.key.equals(key))).getSingleOrNull();
+    return row == null
+        ? null
+        : (jsonDecode(row.payload) as Map).cast<String, dynamic>();
+  }
+
+  Future<void> putDocument(
+    String key,
+    Map<String, Object?> payload, {
+    bool healthData = true,
+  }) => into(localDocuments).insertOnConflictUpdate(
+    LocalDocumentsCompanion.insert(
+      key: key,
+      payload: jsonEncode(payload),
+      healthData: Value(healthData),
+      updatedAt: DateTime.now(),
+    ),
+  );
+
+  Future<void> removeDocument(String key) =>
+      (delete(localDocuments)..where((t) => t.key.equals(key))).go();
+
+  Future<List<LocalDocumentRow>> documentsWithPrefix(String prefix) =>
+      (select(localDocuments)
+            ..where((t) => t.key.like('$prefix%'))
+            ..orderBy([(t) => OrderingTerm(expression: t.key)]))
+          .get();
+
+  Stream<List<LocalDocumentRow>> watchDocuments() =>
+      select(localDocuments).watch();
+
+  Future<void> recordEvidence(
+    MetricStream stream,
+    Iterable<DateTime> times, {
+    String? firmware,
+    String? hardware,
+  }) async {
+    final definition = switch (stream) {
+      MetricStream.hrv => 'colmi-hrv-vendor-unverified',
+      MetricStream.spO2 => 'colmi-hourly-min-max',
+      MetricStream.sleep => 'colmi-firmware-stages',
+      _ => 'colmi-${stream.name}-v1',
+    };
+    final now = DateTime.now();
+    await batch(
+      (b) => b.insertAllOnConflictUpdate(sampleEvidence, [
+        for (final time in times)
+          SampleEvidenceCompanion.insert(
+            stream: stream.name,
+            timestamp: time,
+            firmware: Value(firmware),
+            hardware: Value(hardware),
+            definition: definition,
+            observedAt: now,
+          ),
+      ]),
+    );
+  }
+
+  Future<void> recordCoverage(
+    MetricStream stream,
+    DateTime day,
+    String outcome,
+  ) => into(syncCoverage).insertOnConflictUpdate(
+    SyncCoverageCompanion.insert(
+      stream: stream.name,
+      requestedDay: startOfDay(day),
+      outcome: outcome,
+      observedAt: DateTime.now(),
+    ),
+  );
+
   // ------------------------------------------------------------ maintenance
 
   Future<void> deleteAllHealthData() async {
     await transaction(() async {
+      await (delete(
+        localDocuments,
+      )..where((t) => t.healthData.equals(true))).go();
+      await delete(sampleEvidence).go();
+      await delete(syncCoverage).go();
+      await delete(scoreSnapshots).go();
       await delete(heartRateSamples).go();
       await delete(spO2Samples).go();
       await delete(hrvSamples).go();

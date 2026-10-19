@@ -21,7 +21,7 @@ import 'package:ring_companion/domain/services/robust_stats.dart';
 /// median hold their ground until the bad nights are close to half the
 /// window, and days tagged "Feeling unwell" are left out altogether.
 class BaselineEngine {
-  const BaselineEngine({this.windowDays = 28, this.minimumSamples = 3});
+  const BaselineEngine({this.windowDays = 28, this.minimumSamples = 7});
 
   /// How far back a baseline looks.
   final int windowDays;

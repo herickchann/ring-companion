@@ -58,7 +58,8 @@ class NotificationService {
             MacOSFlutterLocalNotificationsPlugin
           >();
       if (macos != null) {
-        return await macos.requestPermissions(alert: true, sound: true) ?? false;
+        return await macos.requestPermissions(alert: true, sound: true) ??
+            false;
       }
       final android = _plugin
           .resolvePlatformSpecificImplementation<

@@ -135,7 +135,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     '${Format.count(metrics.calories)} of '
                         '${Format.count(profile.calorieGoal)} kcal',
                   ),
-                  ('Idle waking hours', '${metrics.inactiveHours}h'),
+                  (
+                    'Idle waking hours',
+                    metrics.inactiveHours == null
+                        ? 'Unknown'
+                        : '${metrics.inactiveHours}h',
+                  ),
                 ],
               ),
             ],

@@ -384,13 +384,13 @@ class BodyWeekAnalysis {
     final relative = change / hrv.usual!;
     if (relative <= -0.1) {
       return ReviewLine(
-        'HRV ran ${change.abs().round()} ms below your usual.',
+        'HRV ran ${change.abs().round()} units below your usual.',
         ReviewTone.attention,
       );
     }
     if (relative >= 0.1) {
       return ReviewLine(
-        'HRV ran ${change.round()} ms above your usual.',
+        'HRV ran ${change.round()} units above your usual.',
         ReviewTone.good,
       );
     }
@@ -425,7 +425,7 @@ class BodyWeekAnalysis {
     if (thisWeek == null || usual == null) return null;
     if (thisWeek < 3 || thisWeek < usual + 3) return null;
     return ReviewLine(
-      'Blood oxygen dipped during ${thisWeek.round()} overnight hours this '
+      'Low oxygen minima appeared in ${thisWeek.round()} overnight hours this '
       'week, more than usual.',
       ReviewTone.attention,
     );

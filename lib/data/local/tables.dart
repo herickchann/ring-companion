@@ -135,6 +135,8 @@ class SleepStageSegments extends Table {
 
 @DataClassName('DailyScoreRow')
 class DailyScores extends Table {
+  TextColumn get algorithm => text().withDefault(const Constant('legacy-v1'))();
+  DateTimeColumn get calculatedAt => dateTime().nullable()();
   DateTimeColumn get date => dateTime()();
 
   /// 0 = readiness, 1 = sleep, 2 = activity.
@@ -307,4 +309,47 @@ class Preferences extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Versioned local feature documents. Typed domain services own each payload.
+@DataClassName('LocalDocumentRow')
+class LocalDocuments extends Table {
+  TextColumn get key => text()();
+  TextColumn get payload => text()();
+  BoolColumn get healthData => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DataClassName('SampleEvidenceRow')
+class SampleEvidence extends Table {
+  TextColumn get stream => text()();
+  DateTimeColumn get timestamp => dateTime()();
+  TextColumn get firmware => text().nullable()();
+  TextColumn get hardware => text().nullable()();
+  TextColumn get definition => text()();
+  DateTimeColumn get observedAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {stream, timestamp};
+}
+
+@DataClassName('CoverageRow')
+class SyncCoverage extends Table {
+  TextColumn get stream => text()();
+  DateTimeColumn get requestedDay => dateTime()();
+  TextColumn get outcome => text()();
+  DateTimeColumn get observedAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {stream, requestedDay};
+}
+
+@DataClassName('ScoreSnapshotRow')
+class ScoreSnapshots extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get date => dateTime()();
+  IntColumn get kind => integer()();
+  TextColumn get algorithm => text()();
+  TextColumn get payload => text()();
+  DateTimeColumn get recordedAt => dateTime()();
 }

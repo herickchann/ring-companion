@@ -49,7 +49,7 @@ enum BodySignal {
     final amount = switch (this) {
       BodySignal.temperature => '${size.toStringAsFixed(1)} °C',
       BodySignal.restingHeartRate => '${size.round()} bpm',
-      BodySignal.hrv => '${size.round()} ms',
+      BodySignal.hrv => '${size.round()} units',
       BodySignal.spO2 => '${size.toStringAsFixed(1)} points',
     };
     return '${change >= 0 ? 'up' : 'down'} $amount';
@@ -296,10 +296,16 @@ class StrainWatch {
       );
     }
 
-    final readable = assessed
-        .skip(latestIndex)
-        .where((night) => night.isReadable)
-        .toList();
+    final readable = <NightAssessment>[];
+    for (final night in assessed.skip(latestIndex)) {
+      if (!night.isReadable) break;
+      if (readable.isNotEmpty &&
+          startOfDay(readable.last.date) !=
+              DateTime(night.date.year, night.date.month, night.date.day + 1)) {
+        break;
+      }
+      readable.add(night);
+    }
     final streak = readable.takeWhile((night) => night.isStrained).length;
     final latest = readable.first;
     final setAsideNote = latest.setAside.contains(BodySignal.temperature)
@@ -408,12 +414,9 @@ class StrainWatch {
     final readable = counted.length >= minimumSignals;
     // The wearer's own early-warning signal can stand in for the second
     // signal, but only at the size it reached before past illnesses.
-    final matchesPattern =
-        readable &&
-        off.length == 1 &&
-        warning != null &&
-        off.single.signal == warning.signal &&
-        off.single.change.abs() >= warning.threshold;
+    // Personal illness history remains descriptive. Two episodes cannot
+    // establish a predictive single-signal warning.
+    const matchesPattern = false;
 
     return NightAssessment(
       date: day.date,

@@ -50,6 +50,7 @@ class SpO2Sample {
   final int min;
   final int max;
 
+  /// Midpoint of the reported range, not a measured time average.
   double get average => (min + max) / 2;
 }
 
@@ -57,7 +58,10 @@ class HrvSample {
   const HrvSample({required this.timestamp, required this.milliseconds});
 
   final DateTime timestamp;
+
+  /// Legacy storage name. Vendor statistic and units are unverified.
   final int milliseconds;
+  int get vendorValue => milliseconds;
 }
 
 class StressSample {

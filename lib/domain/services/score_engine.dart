@@ -347,8 +347,8 @@ class ScoreEngine {
           earned: 20 * _rampUp(z),
           weight: 20,
           detail:
-              '${hrv.round()} ms, '
-              '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' ms')} '
+              '${hrv.round()} vendor units, '
+              '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' units')} '
               'vs baseline',
           value: hrv,
           baseline: hrvBaseline.typical,
@@ -584,16 +584,17 @@ class ScoreEngine {
         value: trainingDays,
         baseline: _weeklyTrainingDaysTarget,
       ),
-      ScoreContributor(
-        label: 'Staying active',
-        earned: 15 * (1 - (today.inactiveHours / 6)).clamp(0.0, 1.0),
-        weight: 15,
-        detail: today.inactiveHours == 0
-            ? 'No long idle stretches'
-            : '${today.inactiveHours}h with almost no movement',
-        value: today.inactiveHours.toDouble(),
-        baseline: 0,
-      ),
+      if (today.inactiveHours != null)
+        ScoreContributor(
+          label: 'Staying active',
+          earned: 15 * (1 - (today.inactiveHours! / 6)).clamp(0.0, 1.0),
+          weight: 15,
+          detail: today.inactiveHours == 0
+              ? 'No long idle stretches'
+              : '${today.inactiveHours}h with almost no movement',
+          value: today.inactiveHours!.toDouble(),
+          baseline: 0,
+        ),
     ];
 
     return _assemble(

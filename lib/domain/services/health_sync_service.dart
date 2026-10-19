@@ -473,17 +473,8 @@ class HealthSyncService {
   /// saturation as an instant, so the average is what survives. The minimum —
   /// the more interesting number — stays in this app's sleep view.
   List<_MirrorRecord> _spO2Records(List<SpO2Sample> samples) {
-    return samples
-        .where((sample) => sample.average > 0 && sample.average <= 100)
-        .map(
-          (sample) => _MirrorRecord(
-            HealthDataType.BLOOD_OXYGEN,
-            sample.average,
-            sample.timestamp,
-            sample.timestamp,
-          ),
-        )
-        .toList();
+    // Hourly range summaries cannot be exported as point measurements.
+    return const [];
   }
 
   /// Skin temperature only, and only where the store models it.

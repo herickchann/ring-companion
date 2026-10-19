@@ -960,33 +960,73 @@ class RingRepository implements SyncSink {
 
   // ------------------------------------------------------------- SyncSink
 
-  @override
-  Future<void> saveHeartRate(List<HeartRateSample> samples) =>
-      database.upsertHeartRateSamples(samples);
+  Future<void> _saveObserved(
+    MetricStream stream,
+    List<DateTime> timestamps,
+    Future<void> Function() save,
+  ) async {
+    await database.transaction(() async {
+      await save();
+      await database.recordEvidence(
+        stream,
+        timestamps,
+        firmware: _status.firmwareRevision,
+        hardware: _status.hardwareRevision,
+      );
+    });
+    DebugTrace.log('PARSED ${stream.name} count=${timestamps.length}');
+  }
 
   @override
-  Future<void> saveSpO2(List<SpO2Sample> samples) =>
-      database.upsertSpO2Samples(samples);
+  Future<void> recordCoverage(
+    MetricStream stream,
+    DateTime day,
+    String outcome,
+  ) => database.recordCoverage(stream, day, outcome);
 
   @override
-  Future<void> saveHrv(List<HrvSample> samples) =>
-      database.upsertHrvSamples(samples);
-
+  Future<void> saveHeartRate(List<HeartRateSample> samples) => _saveObserved(
+    MetricStream.heartRate,
+    samples.map((s) => s.timestamp).toList(),
+    () => database.upsertHeartRateSamples(samples),
+  );
   @override
-  Future<void> saveStress(List<StressSample> samples) =>
-      database.upsertStressSamples(samples);
-
+  Future<void> saveSpO2(List<SpO2Sample> samples) => _saveObserved(
+    MetricStream.spO2,
+    samples.map((s) => s.timestamp).toList(),
+    () => database.upsertSpO2Samples(samples),
+  );
+  @override
+  Future<void> saveHrv(List<HrvSample> samples) => _saveObserved(
+    MetricStream.hrv,
+    samples.map((s) => s.timestamp).toList(),
+    () => database.upsertHrvSamples(samples),
+  );
+  @override
+  Future<void> saveStress(List<StressSample> samples) => _saveObserved(
+    MetricStream.stress,
+    samples.map((s) => s.timestamp).toList(),
+    () => database.upsertStressSamples(samples),
+  );
   @override
   Future<void> saveTemperature(List<TemperatureSample> samples) =>
-      database.upsertTemperatureSamples(samples);
-
+      _saveObserved(
+        MetricStream.temperature,
+        samples.map((s) => s.timestamp).toList(),
+        () => database.upsertTemperatureSamples(samples),
+      );
   @override
-  Future<void> saveActivity(List<ActivityInterval> intervals) =>
-      database.upsertActivityIntervals(intervals);
-
+  Future<void> saveActivity(List<ActivityInterval> samples) => _saveObserved(
+    MetricStream.activity,
+    samples.map((s) => s.timestamp).toList(),
+    () => database.upsertActivityIntervals(samples),
+  );
   @override
-  Future<void> saveSleep(List<SleepSession> sessions) =>
-      database.upsertSleepSessions(sessions);
+  Future<void> saveSleep(List<SleepSession> samples) => _saveObserved(
+    MetricStream.sleep,
+    samples.map((s) => s.start).toList(),
+    () => database.upsertSleepSessions(samples),
+  );
 
   @override
   Future<void> saveAlarms(List<RingAlarm> alarms) =>
