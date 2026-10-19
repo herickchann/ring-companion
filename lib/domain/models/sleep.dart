@@ -4,14 +4,15 @@ enum SleepStage {
   deep,
   light,
   rem,
-  awake;
+  awake,
+  unknown;
 
   static SleepStage? fromProtocol(int code) => switch (code) {
     ColmiSleepStageCode.light => SleepStage.light,
     ColmiSleepStageCode.deep => SleepStage.deep,
     ColmiSleepStageCode.rem => SleepStage.rem,
     ColmiSleepStageCode.awake => SleepStage.awake,
-    _ => null,
+    _ => SleepStage.unknown,
   };
 
   String get label => switch (this) {
@@ -19,6 +20,7 @@ enum SleepStage {
     SleepStage.light => 'Light',
     SleepStage.rem => 'REM',
     SleepStage.awake => 'Awake',
+    SleepStage.unknown => 'Unknown',
   };
 
   /// Row order in a hypnogram, awake at the top down to deep at the bottom.
@@ -27,9 +29,10 @@ enum SleepStage {
     SleepStage.rem => 1,
     SleepStage.light => 2,
     SleepStage.deep => 3,
+    SleepStage.unknown => 0,
   };
 
-  bool get isAsleep => this != SleepStage.awake;
+  bool get isAsleep => this != SleepStage.awake && this != SleepStage.unknown;
 }
 
 class SleepSegment {
@@ -52,8 +55,13 @@ class SleepSession {
     required this.start,
     required this.end,
     required this.segments,
+    this.originalStart,
+    this.napConfirmed = false,
   });
 
+  final DateTime? originalStart;
+  final bool napConfirmed;
+  DateTime get recordStart => originalStart ?? start;
   final DateTime start;
   final DateTime end;
   final List<SleepSegment> segments;
@@ -82,9 +90,13 @@ class SleepSession {
   }
 
   /// Minutes awake before the first sleep stage of the night.
-  int get latencyMinutes {
+  int? get latencyMinutes {
+    if (segments.isEmpty || segments.first.stage != SleepStage.awake) {
+      return null;
+    }
     var latency = 0;
     for (final segment in segments) {
+      if (segment.stage == SleepStage.unknown) return null;
       if (segment.stage.isAsleep) break;
       latency += segment.minutes;
     }
@@ -103,6 +115,65 @@ class SleepSession {
       }
     }
     return episodes;
+  }
+
+  double get knownFraction => inBedMinutes <= 0
+      ? 0
+      : ((asleepMinutes + awakeMinutes) / inBedMinutes).clamp(0, 1);
+  bool get isUsable =>
+      inBedMinutes > 0 &&
+      inBedMinutes <= 1440 &&
+      knownFraction >= .9 &&
+      segments.every((s) => !s.start.isBefore(start) && !s.end.isAfter(end));
+
+  SleepSession withBounds(DateTime from, DateTime to, {bool? confirmedNap}) {
+    if (!to.isAfter(from) || to.difference(from) > const Duration(hours: 24)) {
+      throw ArgumentError('Sleep must last between one minute and 24 hours.');
+    }
+    final clipped = <SleepSegment>[];
+    var cursor = from;
+    for (final segment in [
+      ...segments,
+    ]..sort((a, b) => a.start.compareTo(b.start))) {
+      if (!segment.end.isAfter(from) || !segment.start.isBefore(to)) continue;
+      final a = segment.start.isBefore(cursor) ? cursor : segment.start;
+      final b = segment.end.isAfter(to) ? to : segment.end;
+      if (a.isAfter(cursor)) {
+        clipped.add(
+          SleepSegment(
+            start: cursor,
+            stage: SleepStage.unknown,
+            minutes: a.difference(cursor).inMinutes,
+          ),
+        );
+      }
+      if (b.isAfter(a)) {
+        clipped.add(
+          SleepSegment(
+            start: a,
+            stage: segment.stage,
+            minutes: b.difference(a).inMinutes,
+          ),
+        );
+        cursor = b;
+      }
+    }
+    if (cursor.isBefore(to)) {
+      clipped.add(
+        SleepSegment(
+          start: cursor,
+          stage: SleepStage.unknown,
+          minutes: to.difference(cursor).inMinutes,
+        ),
+      );
+    }
+    return SleepSession(
+      start: from,
+      end: to,
+      segments: clipped,
+      originalStart: from == start && to == end ? originalStart : recordStart,
+      napConfirmed: confirmedNap ?? napConfirmed,
+    );
   }
 
   double stageShare(SleepStage stage) {

@@ -1,3 +1,6 @@
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/services/heart_rate_quality.dart';
+import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
@@ -20,9 +23,6 @@ class ScoreEngine {
   static const requiredNights = BaselineEngine.requiredNights;
 
   // Ideal targets used only where no personal baseline is available yet.
-  static const _targetRemShare = 20.0;
-  static const _targetDeepShare = 15.0;
-  static const _idealLatencyMinutes = 20.0;
   static const _idealEfficiency = 0.90;
   static const _weeklyActiveMinutesTarget = 150.0;
   static const _weeklyTrainingDaysTarget = 4.0;
@@ -96,9 +96,10 @@ class ScoreEngine {
     required Map<String, MetricBaseline> baselines,
     required UserProfile profile,
     required int nightsRecorded,
+    List<DailyMetrics> recent = const [],
   }) {
     final session = today.sleep;
-    if (session == null || session.asleepMinutes <= 0) {
+    if (session == null || session.asleepMinutes <= 0 || !session.isUsable) {
       return DailyScore.unavailable(
         kind: ScoreKind.sleep,
         date: today.date,
@@ -124,29 +125,42 @@ class ScoreEngine {
     final contributors = <ScoreContributor>[
       _sleepDuration(session, profile),
       _sleepEfficiency(session),
-      _stageShare(
-        session,
-        SleepStage.rem,
-        baselines[BaselineMetric.remShare],
-        _targetRemShare,
-        12,
-      ),
-      _stageShare(
-        session,
-        SleepStage.deep,
-        baselines[BaselineMetric.deepShare],
-        _targetDeepShare,
-        12,
-      ),
-      _sleepLatency(session),
       _sleepRestfulness(session),
     ];
 
-    final timing = _sleepTiming(
-      today,
-      baselines[BaselineMetric.bedtimeMinutes],
+    final recentStart = DateTime(
+      today.date.year,
+      today.date.month,
+      today.date.day - 13,
     );
-    if (timing != null) contributors.add(timing);
+    final sessions = [today, ...recent]
+        .where(
+          (d) =>
+              !d.date.isBefore(recentStart) &&
+              !d.date.isAfter(today.date) &&
+              d.sleep?.isUsable == true,
+        )
+        .map((d) => d.sleep!)
+        .toList();
+    final bedSpread = SleepScheduleService.spread(
+      sessions.map((s) => SleepScheduleService.minuteOfDay(s.start).toDouble()),
+    );
+    final wakeSpread = SleepScheduleService.spread(
+      sessions.map((s) => SleepScheduleService.minuteOfDay(s.end).toDouble()),
+    );
+    if (bedSpread != null && wakeSpread != null) {
+      contributors.add(
+        ScoreContributor(
+          label: 'Regularity',
+          earned: 20 * (1 - ((bedSpread + wakeSpread) / 2 / 120)).clamp(0, 1),
+          weight: 20,
+          detail:
+              '${sessions.length} recorded sleeps; bedtime spread ${bedSpread.round()} min, wake spread ${wakeSpread.round()} min',
+          value: (bedSpread + wakeSpread) / 2,
+          baseline: 0,
+        ),
+      );
+    }
 
     return _assemble(
       kind: ScoreKind.sleep,
@@ -157,7 +171,7 @@ class ScoreEngine {
         final hours = session.asleepMinutes ~/ 60;
         final minutes = session.asleepMinutes % 60;
         if (value >= 85) {
-          return '${hours}h ${minutes}m asleep with strong deep and REM time.';
+          return '${hours}h ${minutes}m asleep with a settled sleep pattern.';
         }
         if (session.wakeEpisodes >= 3) {
           return '${hours}h ${minutes}m asleep, broken by '
@@ -173,7 +187,7 @@ class ScoreEngine {
   }
 
   ScoreContributor _sleepDuration(SleepSession session, UserProfile profile) {
-    const weight = 30.0;
+    const weight = 45.0;
     final ratio = _ratio(session.asleepMinutes, profile.sleepGoalMinutes);
     final hours = session.asleepMinutes ~/ 60;
     final minutes = session.asleepMinutes % 60;
@@ -190,7 +204,7 @@ class ScoreEngine {
   }
 
   ScoreContributor _sleepEfficiency(SleepSession session) {
-    const weight = 15.0;
+    const weight = 20.0;
     final ratio = _ratio(session.efficiency, _idealEfficiency);
     return ScoreContributor(
       label: 'Efficiency',
@@ -202,50 +216,8 @@ class ScoreEngine {
     );
   }
 
-  ScoreContributor _stageShare(
-    SleepSession session,
-    SleepStage stage,
-    MetricBaseline? baseline,
-    double fallbackTarget,
-    double weight,
-  ) {
-    final share = session.stageShare(stage) * 100;
-    // Prefer the personal baseline; fall back to a population target only
-    // while there isn't one.
-    final ratio = baseline != null && baseline.isUsable
-        ? _rampUp(baseline.zScore(share))
-        : _ratio(share, fallbackTarget);
-    return ScoreContributor(
-      label: '${stage.label} sleep',
-      earned: weight * ratio,
-      weight: weight,
-      detail:
-          '${share.round()}% of the night '
-          '(${session.minutesIn(stage)} min)',
-      value: share,
-      baseline: baseline != null && baseline.isUsable
-          ? baseline.typical
-          : fallbackTarget,
-    );
-  }
-
-  ScoreContributor _sleepLatency(SleepSession session) {
-    const weight = 10.0;
-    final latency = session.latencyMinutes.toDouble();
-    // Anything up to 20 minutes is ideal; an hour scores zero.
-    final ratio = (1 - ((latency - _idealLatencyMinutes) / 40)).clamp(0.0, 1.0);
-    return ScoreContributor(
-      label: 'Falling asleep',
-      earned: weight * ratio,
-      weight: weight,
-      detail: '${session.latencyMinutes} min to fall asleep',
-      value: latency,
-      baseline: _idealLatencyMinutes,
-    );
-  }
-
   ScoreContributor _sleepRestfulness(SleepSession session) {
-    const weight = 11.0;
+    const weight = 15.0;
     final episodes = session.wakeEpisodes;
     final ratio = (1 - (episodes / 6)).clamp(0.0, 1.0);
     return ScoreContributor(
@@ -258,26 +230,6 @@ class ScoreEngine {
                 '${session.awakeMinutes} min awake',
       value: episodes.toDouble(),
       baseline: 0,
-    );
-  }
-
-  ScoreContributor? _sleepTiming(DailyMetrics today, MetricBaseline? baseline) {
-    const weight = 10.0;
-    final bedtime = today.metric(BaselineMetric.bedtimeMinutes);
-    if (bedtime == null || baseline == null || !baseline.isUsable) return null;
-
-    final driftMinutes = (bedtime - baseline.typical).abs();
-    // Half an hour of drift is unremarkable; two hours is not.
-    final ratio = (1 - ((driftMinutes - 30) / 90)).clamp(0.0, 1.0);
-    return ScoreContributor(
-      label: 'Timing',
-      earned: weight * ratio,
-      weight: weight,
-      detail: driftMinutes < 30
-          ? 'Went to bed at your usual time'
-          : '${driftMinutes.round()} min from your usual bedtime',
-      value: bedtime,
-      baseline: baseline.typical,
     );
   }
 
@@ -325,7 +277,7 @@ class ScoreEngine {
       contributors.add(
         ScoreContributor(
           label: 'Resting heart rate',
-          earned: 20 * _rampDown(z),
+          earned: 20 * (z < -3 ? _deviation(z / 3) : _rampDown(z)),
           weight: 20,
           detail:
               '${restingHeartRate.round()} bpm, '
@@ -343,9 +295,9 @@ class ScoreEngine {
       final z = hrvBaseline.zScore(hrv);
       contributors.add(
         ScoreContributor(
-          label: 'HRV balance',
-          earned: 20 * _rampUp(z),
-          weight: 20,
+          label: 'Ring HRV deviation',
+          earned: 15 * _rampUp(z),
+          weight: 15,
           detail:
               '${hrv.round()} vendor units, '
               '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' units')} '
@@ -356,6 +308,34 @@ class ScoreEngine {
       );
     }
 
+    final recentStart = DateTime(
+      today.date.year,
+      today.date.month,
+      today.date.day - 14,
+    );
+    final recentHrv = recent
+        .where(
+          (d) =>
+              !d.date.isBefore(recentStart) &&
+              d.date.isBefore(today.date) &&
+              d.averageHrv != null,
+        )
+        .map((d) => d.averageHrv!)
+        .toList();
+    if (recentHrv.length >= 7 && hrvBaseline != null && hrvBaseline.isUsable) {
+      final average = recentHrv.reduce((a, b) => a + b) / recentHrv.length;
+      contributors.add(
+        ScoreContributor(
+          label: 'Recent Ring HRV',
+          earned: 5 * _rampUp(hrvBaseline.zScore(average)),
+          weight: 5,
+          detail:
+              '${recentHrv.length} of 14 prior days; ${average.round()} vendor units against ${hrvBaseline.typical.round()}',
+          value: average,
+          baseline: hrvBaseline.typical,
+        ),
+      );
+    }
     final temperature = today.skinTemperature;
     final tempBaseline = baselines[BaselineMetric.skinTemperature];
     if (temperature != null && tempBaseline != null && tempBaseline.isUsable) {
@@ -416,7 +396,7 @@ class ScoreEngine {
     }
     if (weakest != null && weakest.ratio < 0.55) {
       return switch (weakest.label) {
-        'HRV balance' =>
+        'Ring HRV deviation' =>
           '${weakest.detail}. This is below your usual range; consider a gentler day.',
         'Resting heart rate' => '${weakest.detail}. Consider an easy day.',
         'Skin temperature' =>
@@ -432,12 +412,21 @@ class ScoreEngine {
     List<DailyMetrics> recent,
     UserProfile profile,
   ) {
+    if (recent.isEmpty) return null;
+    final anchor = recent
+        .map((d) => d.date)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final start = DateTime(anchor.year, anchor.month, anchor.day - 13);
     final nights = recent
-        .where((day) => day.hasSleep)
-        .take(7)
-        .map((day) => day.sleep!.asleepMinutes)
+        .where((d) => !d.date.isBefore(start) && d.sleep?.isUsable == true)
+        .map(
+          (d) => SleepScheduleService.unionSleepMinutes([
+            d.sleep!,
+            ...d.naps.where((n) => n.napConfirmed && n.isUsable),
+          ]),
+        )
         .toList();
-    if (nights.isEmpty) return null;
+    if (nights.length < 7) return null;
 
     final average = nights.reduce((a, b) => a + b) / nights.length;
     return ScoreContributor(
@@ -458,7 +447,7 @@ class ScoreEngine {
     DailyMetrics? yesterday,
     Map<String, MetricBaseline> baselines,
   ) {
-    if (yesterday == null) return null;
+    if (yesterday == null || yesterday.activityIntervals.isEmpty) return null;
     final baseline = baselines[BaselineMetric.activeMinutes];
     if (baseline == null || !baseline.isUsable) return null;
 
@@ -481,19 +470,29 @@ class ScoreEngine {
     final session = today.sleep;
     if (session == null) return null;
 
-    final nightSamples = today.heartRateSamples
-        .where(
-          (sample) =>
-              !sample.timestamp.isBefore(session.start) &&
-              sample.timestamp.isBefore(session.end),
-        )
-        .toList();
+    if (today.restingHeartRate == null) return null;
+    final nightSamples = HeartRateQuality.clean(
+      today.overnightHeartRateSamples.where(
+        (s) =>
+            s.source == HeartRateSource.log &&
+            !s.timestamp.isBefore(session.start) &&
+            s.timestamp.isBefore(session.end),
+      ),
+    );
     if (nightSamples.length < 6) return null;
-
-    var lowest = nightSamples.first;
-    for (final sample in nightSamples) {
-      if (sample.bpm < lowest.bpm) lowest = sample;
+    HeartRateSample? lowest;
+    double? lowestMean;
+    for (var i = 0; i < nightSamples.length - 1; i++) {
+      final current = nightSamples[i], next = nightSamples[i + 1];
+      final gap = next.timestamp.difference(current.timestamp).inMinutes;
+      if (gap < 10 || gap > 30) continue;
+      final mean = (current.bpm + next.bpm) / 2;
+      if (lowestMean == null || mean < lowestMean) {
+        lowestMean = mean;
+        lowest = current;
+      }
     }
+    if (lowest == null) return null;
 
     final totalMinutes = session.timeInBed.inMinutes;
     if (totalMinutes <= 0) return null;
@@ -507,7 +506,7 @@ class ScoreEngine {
       earned: 10 * ratio,
       weight: 10,
       detail:
-          'Heart rate bottomed out ${(fraction * 100).round()}% '
+          'Lowest sustained heart-rate window began ${(fraction * 100).round()}% '
           'through the night at ${lowest.bpm} bpm',
       value: fraction * 100,
       baseline: 50,

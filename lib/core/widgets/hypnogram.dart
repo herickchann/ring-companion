@@ -52,6 +52,7 @@ class _HypnogramState extends State<Hypnogram>
     SleepStage.light => colors.light,
     SleepStage.rem => colors.rem,
     SleepStage.awake => colors.awake,
+    SleepStage.unknown => colors.inkFaint,
   };
 
   void _updateScrub(Offset localPosition, double width) {

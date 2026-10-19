@@ -83,6 +83,16 @@ class BaselineEngine {
 
   /// How many nights of usable sleep history exist — the gate on showing a
   /// sleep or readiness score.
-  int nightsRecorded(List<DailyMetrics> history) =>
-      history.where((day) => day.hasSleep).length;
+  int nightsRecorded(List<DailyMetrics> history) {
+    if (history.isEmpty) return 0;
+    final latest = history
+        .map((d) => d.date)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final start = DateTime(latest.year, latest.month, latest.day - 13);
+    return history
+        .where((d) => !d.date.isBefore(start) && d.sleep?.isUsable == true)
+        .map((d) => startOfDay(d.date))
+        .toSet()
+        .length;
+  }
 }

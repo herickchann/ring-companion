@@ -487,12 +487,16 @@ class AppDatabase extends _$AppDatabase {
             lightMinutes: s.minutesIn(SleepStage.light),
             remMinutes: s.minutesIn(SleepStage.rem),
             awakeMinutes: s.awakeMinutes,
-            latencyMinutes: s.latencyMinutes,
+            latencyMinutes: s.latencyMinutes ?? 0,
             wakeEpisodes: s.wakeEpisodes,
           ),
         ),
       );
       for (final session in sessions) {
+        b.deleteWhere(
+          sleepStageSegments,
+          (t) => t.sessionStart.equals(session.start),
+        );
         b.insertAllOnConflictUpdate(
           sleepStageSegments,
           session.segments.map(
@@ -639,45 +643,56 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// The night filed under [night] — the morning the user woke up.
-  Future<SleepSession?> sleepSessionForNight(DateTime night) async {
-    final day = startOfDay(night);
-    final row =
-        await (select(sleepSessions)
-              ..where((t) => t.night.equals(day))
-              ..orderBy([
-                (t) => OrderingTerm(
-                  expression: t.asleepMinutes,
-                  mode: OrderingMode.desc,
-                ),
-              ])
-              ..limit(1))
-            .getSingleOrNull();
-    if (row == null) return null;
-    return _hydrateSession(row);
-  }
-
-  /// Every staged session for [night] except the main one.
-  ///
-  /// The ring stages daytime sleep the same way it stages a night, and those
-  /// rows were already being written — [sleepSessionForNight] simply took the
-  /// longest and dropped the rest on the floor. A nap here is defined by the
-  /// data rather than by a clock rule: whatever the ring recorded that was not
-  /// your longest sleep of that day.
-  Future<List<SleepSession>> napSessionsForNight(DateTime night) async {
+  Future<List<SleepSession>> _sessionsForDay(DateTime night) async {
     final day = startOfDay(night);
     final rows =
-        await (select(sleepSessions)
-              ..where((t) => t.night.equals(day))
-              ..orderBy([
-                (t) => OrderingTerm(
-                  expression: t.asleepMinutes,
-                  mode: OrderingMode.desc,
-                ),
-              ]))
+        await (select(sleepSessions)..where(
+              (t) => t.night.isBetweenValues(
+                DateTime(day.year, day.month, day.day - 2),
+                DateTime(day.year, day.month, day.day + 2),
+              ),
+            ))
             .get();
-    if (rows.length < 2) return const [];
-    return Future.wait(rows.skip(1).map(_hydrateSession));
+    final sessions = <SleepSession>[];
+    for (final row in rows) {
+      final s = await _hydrateSession(row);
+      if (s.night == day) sessions.add(s);
+    }
+    sessions.sort((a, b) => b.asleepMinutes.compareTo(a.asleepMinutes));
+    return sessions;
   }
+
+  Future<SleepSession?> sleepSessionForNight(DateTime night) async =>
+      (await _sessionsForDay(night)).firstOrNull;
+  Future<List<SleepSession>> napSessionsForNight(DateTime night) async =>
+      (await _sessionsForDay(night)).skip(1).toList();
+
+  Future<void> editSleep(
+    SleepSession session,
+    DateTime start,
+    DateTime end, {
+    bool? confirmedNap,
+  }) async {
+    if (start.difference(session.recordStart).abs() >
+        const Duration(hours: 24)) {
+      throw ArgumentError(
+        'Keep a correction within one day of the recorded sleep.',
+      );
+    }
+    session.withBounds(start, end);
+    await putDocument(
+      'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
+      {
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+        'napConfirmed': confirmedNap ?? session.napConfirmed,
+      },
+    );
+  }
+
+  Future<void> resetSleepEdit(SleepSession session) => removeDocument(
+    'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
+  );
 
   Future<List<SleepSession>> sleepSessionsBetween(
     DateTime from,
@@ -685,13 +700,25 @@ class AppDatabase extends _$AppDatabase {
   ) async {
     final rows =
         await (select(sleepSessions)
-              ..where((t) => t.night.isBiggerOrEqualValue(startOfDay(from)))
-              ..where((t) => t.night.isSmallerThanValue(to))
+              ..where(
+                (t) => t.night.isBiggerOrEqualValue(
+                  DateTime(from.year, from.month, from.day - 2),
+                ),
+              )
+              ..where(
+                (t) => t.night.isSmallerThanValue(
+                  DateTime(to.year, to.month, to.day + 2),
+                ),
+              )
               ..orderBy([(t) => OrderingTerm(expression: t.night)]))
             .get();
     final sessions = <SleepSession>[];
     for (final row in rows) {
-      sessions.add(await _hydrateSession(row));
+      final session = await _hydrateSession(row);
+      if (!session.night.isBefore(startOfDay(from)) &&
+          session.night.isBefore(to)) {
+        sessions.add(session);
+      }
     }
     return sessions;
   }
@@ -702,18 +729,27 @@ class AppDatabase extends _$AppDatabase {
               ..where((t) => t.sessionStart.equals(row.start))
               ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
             .get();
-    return SleepSession(
+    final original = SleepSession(
       start: row.start,
       end: row.end,
       segments: segments
           .map(
             (s) => SleepSegment(
               start: s.timestamp,
-              stage: SleepStage.values[s.stage.clamp(0, 3)],
+              stage: SleepStage.values[s.stage.clamp(0, 4)],
               minutes: s.minutes,
             ),
           )
           .toList(),
+    );
+    final edit = await document(
+      'sleep-edit:${row.start.millisecondsSinceEpoch}',
+    );
+    if (edit == null) return original.withBounds(original.start, original.end);
+    return original.withBounds(
+      DateTime.parse(edit['start'] as String),
+      DateTime.parse(edit['end'] as String),
+      confirmedNap: edit['napConfirmed'] as bool?,
     );
   }
 

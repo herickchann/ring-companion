@@ -400,6 +400,7 @@ class _NightStrip extends StatelessWidget {
       SleepStage.light => colors.light,
       SleepStage.rem => colors.rem,
       SleepStage.awake => colors.awake,
+      SleepStage.unknown => colors.inkFaint,
     };
 
     return ExcludeSemantics(

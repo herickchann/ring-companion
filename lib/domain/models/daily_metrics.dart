@@ -7,6 +7,8 @@ class DailyMetrics {
   const DailyMetrics({
     required this.date,
     this.sleep,
+    this.naps = const [],
+    this.overnightHeartRateSamples = const [],
     this.restingHeartRate,
     this.nightHeartRateSamples = 0,
     this.averageHeartRate,
@@ -33,6 +35,8 @@ class DailyMetrics {
 
   final DateTime date;
   final SleepSession? sleep;
+  final List<SleepSession> naps;
+  final List<HeartRateSample> overnightHeartRateSamples;
 
   /// The quietest sustained ten minutes of the night, from the ring's own
   /// periodic log and after artefact rejection. Null when the night holds too

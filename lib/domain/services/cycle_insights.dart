@@ -31,7 +31,7 @@ class CycleSummary {
   final bool hasEnoughData;
 }
 
-/// Reads the sustained temperature shift that follows ovulation.
+/// Descriptive skin-temperature history. No phase or ovulation inference.
 ///
 /// This is a pattern in your own temperature record, not a medical
 /// assessment, and it says nothing about fertility. It is opt-in, and the app
@@ -70,51 +70,16 @@ class CycleInsights {
         CycleSignal(
           date: day.date,
           temperatureDelta: delta,
-          phase: delta >= shiftThresholdCelsius
-              ? CyclePhaseGuess.luteal
-              : CyclePhaseGuess.follicular,
+          phase: CyclePhaseGuess.unknown,
         ),
       );
-    }
-
-    // A single warm night is noise; a phase needs three consecutive days.
-    final smoothed = _smooth(signals);
-    final currentPhase = smoothed.last.phase;
-    var daysInPhase = 0;
-    for (final signal in smoothed.reversed) {
-      if (signal.phase != currentPhase) break;
-      daysInPhase++;
     }
 
     return CycleSummary(
-      signals: smoothed,
-      currentPhase: currentPhase,
-      daysInPhase: daysInPhase,
+      signals: signals,
+      currentPhase: CyclePhaseGuess.unknown,
+      daysInPhase: 0,
       hasEnoughData: true,
     );
-  }
-
-  List<CycleSignal> _smooth(List<CycleSignal> signals) {
-    if (signals.length < 3) return signals;
-    final result = <CycleSignal>[];
-    for (var i = 0; i < signals.length; i++) {
-      final window = signals.sublist(
-        (i - 1).clamp(0, signals.length - 1),
-        (i + 2).clamp(0, signals.length),
-      );
-      final lutealCount = window
-          .where((s) => s.phase == CyclePhaseGuess.luteal)
-          .length;
-      result.add(
-        CycleSignal(
-          date: signals[i].date,
-          temperatureDelta: signals[i].temperatureDelta,
-          phase: lutealCount > window.length / 2
-              ? CyclePhaseGuess.luteal
-              : CyclePhaseGuess.follicular,
-        ),
-      );
-    }
-    return result;
   }
 }

@@ -912,6 +912,7 @@ class RingRepository implements SyncSink {
       baselines: baselines,
       profile: profile,
       nightsRecorded: nights,
+      recent: history.skip(1).toList(),
     );
     final readiness = _scores.readinessScore(
       today: today,
@@ -931,6 +932,27 @@ class RingRepository implements SyncSink {
     await database.saveScore(sleep);
     await database.saveScore(readiness);
     await database.saveScore(activity);
+  }
+
+  Future<void> recomputeAfterSleepEdit(
+    DateTime originalNight,
+    DateTime correctedNight,
+  ) async {
+    final earliest = originalNight.isBefore(correctedNight)
+        ? originalNight
+        : correctedNight;
+    final today = startOfDay(DateTime.now());
+    final lastAffected = DateTime(
+      correctedNight.year,
+      correctedNight.month,
+      correctedNight.day + _baselines.windowDays,
+    );
+    final end = lastAffected.isBefore(today) ? lastAffected : today;
+    var day = startOfDay(earliest);
+    while (!day.isAfter(end)) {
+      await recomputeScores(date: day);
+      day = DateTime(day.year, day.month, day.day + 1);
+    }
   }
 
   Future<Map<String, MetricBaseline>> baselinesFor(DateTime date) async {

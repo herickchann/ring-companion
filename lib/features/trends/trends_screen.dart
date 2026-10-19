@@ -14,7 +14,6 @@ import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:ring_companion/domain/models/workout_kind.dart';
 import 'package:ring_companion/domain/services/body_week.dart';
 import 'package:ring_companion/domain/services/correlation_engine.dart';
-import 'package:ring_companion/domain/services/cycle_insights.dart';
 import 'package:ring_companion/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -620,11 +619,7 @@ class _CycleCard extends ConsumerWidget {
       );
     }
 
-    final phase = switch (summary.currentPhase) {
-      CyclePhaseGuess.luteal => 'Raised temperature phase',
-      CyclePhaseGuess.follicular => 'Baseline temperature phase',
-      CyclePhaseGuess.unknown => 'Unclear',
-    };
+    const phase = 'Skin-temperature history';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,7 +627,7 @@ class _CycleCard extends ConsumerWidget {
         Text(phase, style: theme.textTheme.titleMedium),
         const SizedBox(height: 3),
         Text(
-          'Day ${summary.daysInPhase} of this phase.',
+          '${summary.signals.length} recorded days; no cycle phase is inferred.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 18),

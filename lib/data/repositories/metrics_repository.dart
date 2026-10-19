@@ -108,6 +108,8 @@ class MetricsRepository {
     return DailyMetrics(
       date: day,
       sleep: session,
+      naps: await _database.napSessionsForNight(day),
+      overnightHeartRateSamples: HeartRateQuality.clean(nightHeartRate),
       restingHeartRate: hrCovered ? restingHeartRateFrom(nightHeartRate) : null,
       nightHeartRateSamples: nightHeartRate
           .where((s) => s.source == HeartRateSource.log)

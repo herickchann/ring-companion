@@ -68,6 +68,13 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const _Profile(),
             const Gap.section(),
+            SettingRow(
+              icon: Icons.bedtime_outlined,
+              title: 'Sleep routine',
+              subtitle: 'Bedtime guidance and recorded shortfall',
+              onTap: () => context.push('/schedule'),
+            ),
+            const Gap.section(),
             const _Notifications(),
             const Gap.section(),
             const _Appearance(),

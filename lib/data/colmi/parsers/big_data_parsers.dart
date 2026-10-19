@@ -61,15 +61,25 @@ class SleepParser {
         final minutes = frame[index + 1];
         index += 2;
         // Zero-length stages are padding, not real segments.
-        if (stage == null || minutes <= 0) continue;
+        if (minutes <= 0) continue;
         segments.add(
-          SleepSegment(start: cursor, stage: stage, minutes: minutes),
+          SleepSegment(
+            start: cursor,
+            stage: stage ?? SleepStage.unknown,
+            minutes: minutes,
+          ),
         );
         cursor = cursor.add(Duration(minutes: minutes));
       }
 
       if (segments.isNotEmpty) {
-        sessions.add(SleepSession(start: start, end: end, segments: segments));
+        sessions.add(
+          SleepSession(
+            start: start,
+            end: end,
+            segments: segments,
+          ).withBounds(start, end),
+        );
       }
     }
 

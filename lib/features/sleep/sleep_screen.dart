@@ -40,6 +40,51 @@ class SleepScreen extends ConsumerStatefulWidget {
 class _SleepScreenState extends ConsumerState<SleepScreen> {
   late DateTime _night = widget.date;
 
+  Future<void> _editSleep(SleepSession session) async {
+    Future<DateTime?> pick(DateTime initial, String label) async {
+      final date = await showDatePicker(
+        context: context,
+        initialDate: initial,
+        firstDate: session.recordStart.subtract(const Duration(days: 1)),
+        lastDate: session.end.add(const Duration(days: 1)),
+        helpText: label,
+      );
+      if (date == null || !mounted) return null;
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(initial),
+      );
+      return time == null
+          ? null
+          : DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    }
+
+    final from = await pick(session.start, 'Sleep start');
+    if (from == null || !mounted) return;
+    final to = await pick(session.end, 'Sleep end');
+    if (to == null || !mounted) return;
+    try {
+      await ref.read(appDatabaseProvider).editSleep(session, from, to);
+      await ref
+          .read(ringRepositoryProvider)
+          .recomputeAfterSleepEdit(
+            session.night,
+            DateTime(to.year, to.month, to.day),
+          );
+      ref.read(dataVersionProvider.notifier).state++;
+    } on ArgumentError {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Choose a sleep window of up to 24 hours close to the recorded time.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -72,6 +117,25 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
           ),
         ),
         if (session != null) ...[
+          TextButton.icon(
+            onPressed: () => _editSleep(session),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Correct sleep times'),
+          ),
+          if (session.originalStart != null)
+            TextButton(
+              onPressed: () async {
+                await ref.read(appDatabaseProvider).resetSleepEdit(session);
+                await ref
+                    .read(ringRepositoryProvider)
+                    .recomputeScores(date: _night);
+                ref.read(dataVersionProvider.notifier).state++;
+              },
+              child: const Text('Use original ring times'),
+            ),
+          const Text(
+            'Stages are ring estimates. Unknown periods remain unclassified.',
+          ),
           const Gap(28),
           // The totals are set as figures in the row below, so the legend
           // stays a colour key rather than repeating them.
@@ -92,12 +156,17 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
               // Not the wake-up count: the sentence above already says it.
               Fact(
                 label: 'Fell asleep in',
-                value: '${session.latencyMinutes}',
+                value: session.latencyMinutes?.toString(),
                 unit: 'min',
               ),
             ],
           ),
         ],
+        TextButton.icon(
+          onPressed: () => context.push('/schedule'),
+          icon: const Icon(Icons.bedtime_outlined),
+          label: const Text('Sleep routine and shortfall'),
+        ),
         const Gap(8),
         MoreDetails(
           summary: session == null
@@ -116,7 +185,7 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
               FactList(
                 rows: [
                   (
-                    'In bed',
+                    'Recorded window',
                     '${Format.time(session.start)} – '
                         '${Format.time(session.end)} · '
                         '${Format.duration(session.inBedMinutes)}',
@@ -149,6 +218,7 @@ class _StageBreakdown extends ConsumerWidget {
   final SleepSession session;
 
   static const _order = [
+    SleepStage.unknown,
     SleepStage.deep,
     SleepStage.rem,
     SleepStage.light,
@@ -166,6 +236,7 @@ class _StageBreakdown extends ConsumerWidget {
       SleepStage.light => colors.light,
       SleepStage.rem => colors.rem,
       SleepStage.awake => colors.awake,
+      SleepStage.unknown => colors.inkFaint,
     };
 
     String? baselineNote(SleepStage stage) {
@@ -303,6 +374,24 @@ class _Naps extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
+                Checkbox(
+                  value: naps[i].napConfirmed,
+                  semanticLabel: 'Confirm this nap',
+                  onChanged: (v) async {
+                    await ref
+                        .read(appDatabaseProvider)
+                        .editSleep(
+                          naps[i],
+                          naps[i].start,
+                          naps[i].end,
+                          confirmedNap: v ?? false,
+                        );
+                    await ref
+                        .read(ringRepositoryProvider)
+                        .recomputeScores(date: night);
+                    ref.read(dataVersionProvider.notifier).state++;
+                  },
                 ),
                 SizedBox(
                   width: 104,

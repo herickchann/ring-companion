@@ -535,6 +535,7 @@ class HealthSyncService {
               SleepStage.light => HealthDataType.SLEEP_LIGHT,
               SleepStage.rem => HealthDataType.SLEEP_REM,
               SleepStage.awake => HealthDataType.SLEEP_AWAKE,
+              SleepStage.unknown => HealthDataType.SLEEP_UNKNOWN,
             },
             segment.minutes.toDouble(),
             segment.start,
