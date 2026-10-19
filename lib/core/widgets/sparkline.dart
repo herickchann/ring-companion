@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 /// A compact trend line with an area fill, a faint baseline, and an
@@ -138,7 +138,11 @@ class _SparklinePainter extends CustomPainter {
 
     if (lastPoint != null) {
       canvas
-        ..drawCircle(lastPoint, 4.5, Paint()..color = color.withValues(alpha: 0.25))
+        ..drawCircle(
+          lastPoint,
+          4.5,
+          Paint()..color = color.withValues(alpha: 0.25),
+        )
         ..drawCircle(lastPoint, 2.6, Paint()..color = color);
     }
   }
@@ -158,7 +162,5 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SparklinePainter old) =>
-      old.values != values ||
-      old.color != color ||
-      old.baseline != baseline;
+      old.values != values || old.color != color || old.baseline != baseline;
 }

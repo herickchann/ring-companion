@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
 
 /// The character of a stretch of raw accelerometer data, in four numbers.
 ///
@@ -57,8 +57,10 @@ class MotionFeatures {
     if (samples.length < 100) return null;
 
     final seconds =
-        samples.last.timestamp.difference(samples.first.timestamp).inMilliseconds /
-            1000;
+        samples.last.timestamp
+            .difference(samples.first.timestamp)
+            .inMilliseconds /
+        1000;
     if (seconds < _minimumSeconds) return null;
 
     // The rate is measured rather than assumed: it is the frames that arrived
@@ -76,7 +78,9 @@ class MotionFeatures {
     // one-second moving average is both, and what is left is movement.
     final window = math.max(3, rate.round());
     final trend = _movingAverage(magnitude, window);
-    final motion = [for (var i = 0; i < magnitude.length; i++) magnitude[i] - trend[i]];
+    final motion = [
+      for (var i = 0; i < magnitude.length; i++) magnitude[i] - trend[i],
+    ];
 
     final energy = _rms(motion, 0, motion.length);
 
@@ -135,7 +139,8 @@ class MotionFeatures {
       // pick the whole-number multiples of it, which are always as strong.
       var bestLag = -1;
       for (var lag = shortest; lag <= longest; lag++) {
-        final isPeak = correlation[lag] > correlation[lag - 1] &&
+        final isPeak =
+            correlation[lag] > correlation[lag - 1] &&
             correlation[lag] >= correlation[lag + 1];
         if (isPeak && correlation[lag] >= _weakestRegularity) {
           bestLag = lag;

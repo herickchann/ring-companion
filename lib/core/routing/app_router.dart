@@ -1,27 +1,30 @@
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/features/activity/activity_screen.dart';
-import 'package:colmi_portal/features/activity/training_screen.dart';
-import 'package:colmi_portal/features/activity/workout_session_screen.dart';
-import 'package:colmi_portal/features/battery/battery_screen.dart';
-import 'package:colmi_portal/features/body/body_screen.dart';
-import 'package:colmi_portal/features/firmware/firmware_screen.dart';
-import 'package:colmi_portal/features/gestures/gestures_screen.dart';
-import 'package:colmi_portal/features/heart/heart_screen.dart';
-import 'package:colmi_portal/features/onboarding/onboarding_screen.dart';
-import 'package:colmi_portal/features/pairing/pairing_screen.dart';
-import 'package:colmi_portal/features/score/score_detail_screen.dart';
-import 'package:colmi_portal/features/shell/main_shell.dart';
-import 'package:colmi_portal/features/sleep/sleep_screen.dart';
-import 'package:colmi_portal/features/vitals/vitals_screen.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/features/activity/activity_screen.dart';
+import 'package:ring_companion/features/activity/training_screen.dart';
+import 'package:ring_companion/features/activity/workout_session_screen.dart';
+import 'package:ring_companion/features/battery/battery_screen.dart';
+import 'package:ring_companion/features/body/body_screen.dart';
+import 'package:ring_companion/features/firmware/firmware_screen.dart';
+import 'package:ring_companion/features/gestures/gestures_screen.dart';
+import 'package:ring_companion/features/heart/heart_screen.dart';
+import 'package:ring_companion/features/onboarding/onboarding_screen.dart';
+import 'package:ring_companion/features/pairing/pairing_screen.dart';
+import 'package:ring_companion/features/score/score_detail_screen.dart';
+import 'package:ring_companion/features/shell/main_shell.dart';
+import 'package:ring_companion/features/sleep/sleep_screen.dart';
+import 'package:ring_companion/features/vitals/vitals_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(onboardingCompleteProvider, (_, _) => refresh.value++);
+  final router = GoRouter(
+    refreshListenable: refresh,
     initialLocation: '/',
     redirect: (context, state) {
       final onboarding = ref.read(onboardingCompleteProvider);
@@ -110,12 +113,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: ScoreDetailScreen(kind: kind, date: date),
             transitionsBuilder: (context, animation, secondary, child) =>
                 FadeTransition(
-              opacity: CurvedAnimation(
-                parent: animation,
-                curve: Motion.transitionCurve,
-              ),
-              child: child,
-            ),
+                  opacity: CurvedAnimation(
+                    parent: animation,
+                    curve: Motion.transitionCurve,
+                  ),
+                  child: child,
+                ),
           );
         },
       ),
@@ -126,4 +129,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
 });

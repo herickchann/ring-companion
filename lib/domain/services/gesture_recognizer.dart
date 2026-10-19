@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 
 /// A trained gesture: a short window of accelerometer motion plus the summary
 /// statistics used to match against it.
@@ -40,14 +40,18 @@ class GestureTemplate {
       name: name,
       samples: samples,
       means: axes
-          .map((values) => values.isEmpty
-              ? 0.0
-              : values.reduce((a, b) => a + b) / values.length)
+          .map(
+            (values) => values.isEmpty
+                ? 0.0
+                : values.reduce((a, b) => a + b) / values.length,
+          )
           .toList(),
       ranges: axes
-          .map((values) => values.isEmpty
-              ? 0.0
-              : values.reduce(math.max) - values.reduce(math.min))
+          .map(
+            (values) => values.isEmpty
+                ? 0.0
+                : values.reduce(math.max) - values.reduce(math.min),
+          )
           .toList(),
       action: action,
     );

@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/data/repositories/ring_repository.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/services/gesture_recognizer.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/data/repositories/ring_repository.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/services/gesture_recognizer.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -84,37 +84,39 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
       _nameController.clear();
       _actionController.clear();
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved gesture "$name"')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Saved gesture "$name"')));
   }
 
   Future<void> _deleteGesture(String name) async {
     final templates = await ref.read(gestureTemplatesProvider.future);
-    await ref.read(appDatabaseProvider).saveGestureTemplates(
-          templates.where((g) => g.name != name).toList(),
-        );
+    await ref
+        .read(appDatabaseProvider)
+        .saveGestureTemplates(templates.where((g) => g.name != name).toList());
     ref.invalidate(gestureTemplatesProvider);
   }
 
   void _listenForMatches(List<GestureTemplate> templates) {
-    _accelSubscription ??=
-        ref.read(ringRepositoryProvider).accelerometer.listen((sample) {
-      if (_recordingActive) {
-        setState(() => _recording.add(sample));
-        return;
-      }
-      final match = _recognizer.add(sample, templates);
-      if (match != null) {
-        setState(() => _lastMatch = match);
-        final action = match.template.action.toLowerCase();
-        if (action.contains('sync')) {
-          unawaited(
-            ref.read(ringRepositoryProvider).syncNow(backfillDays: 0),
-          );
-        }
-      }
-    });
+    _accelSubscription ??= ref
+        .read(ringRepositoryProvider)
+        .accelerometer
+        .listen((sample) {
+          if (_recordingActive) {
+            setState(() => _recording.add(sample));
+            return;
+          }
+          final match = _recognizer.add(sample, templates);
+          if (match != null) {
+            setState(() => _lastMatch = match);
+            final action = match.template.action.toLowerCase();
+            if (action.contains('sync')) {
+              unawaited(
+                ref.read(ringRepositoryProvider).syncNow(backfillDays: 0),
+              );
+            }
+          }
+        });
   }
 
   @override
@@ -126,9 +128,8 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
     final templatesAsync = ref.watch(gestureTemplatesProvider);
 
     return templatesAsync.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, _) => Scaffold(
         appBar: AppBar(title: const Text('Gestures')),
         body: Center(child: Text('Could not load gestures: $error')),
@@ -143,33 +144,34 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
           slivers: [
             ScreenContent(
               children: [
-              if (!status.isConnected)
-                EmptyState(
-                  icon: status.isSearching
-                      ? Icons.bluetooth_searching
-                      : Icons.bluetooth_disabled,
-                  title: status.isSearching
-                      ? 'Looking for your ring'
-                      : 'Ring not connected',
-                  message: status.isSearching
-                      ? 'Keep it nearby — it connects on its own.'
-                      : 'Gesture training needs an active connection.',
-                  action: status.isSearching
-                      ? null
-                      : FilledButton(
-                          onPressed: repository.reconnect,
-                          child: const Text('Connect'),
-                        ),
-                )
-              else ...[
-                const SectionHeader(
-                  'Record a gesture',
-                  rule: false,
-                  subtitle: 'Wear the ring snugly, enable raw motion, then '
-                      'record a deliberate flick or twist. The app stores '
-                      'the axis profile and matches it live.',
-                ),
-                Column(
+                if (!status.isConnected)
+                  EmptyState(
+                    icon: status.isSearching
+                        ? Icons.bluetooth_searching
+                        : Icons.bluetooth_disabled,
+                    title: status.isSearching
+                        ? 'Looking for your ring'
+                        : 'Ring not connected',
+                    message: status.isSearching
+                        ? 'Keep it nearby — it connects on its own.'
+                        : 'Gesture training needs an active connection.',
+                    action: status.isSearching
+                        ? null
+                        : FilledButton(
+                            onPressed: repository.reconnect,
+                            child: const Text('Connect'),
+                          ),
+                  )
+                else ...[
+                  const SectionHeader(
+                    'Record a gesture',
+                    rule: false,
+                    subtitle:
+                        'Wear the ring snugly, enable raw motion, then '
+                        'record a deliberate flick or twist. The app stores '
+                        'the axis profile and matches it live.',
+                  ),
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
@@ -242,59 +244,60 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
                       ],
                     ],
                   ),
-                if (_lastMatch != null) ...[
-                  const Gap(24),
-                  Notice(
-                    message: 'Matched "${_lastMatch!.template.name}" '
-                        '(${(100 * _lastMatch!.confidence).round()}%)',
-                    accent: colors.deep,
-                    icon: Icons.gesture,
-                  ),
-                ],
-                const Gap.section(),
-                const SectionHeader('Saved gestures'),
-                if (templates.isEmpty)
-                  const EmptyState(
-                    icon: Icons.gesture_outlined,
-                    title: 'No gestures yet',
-                    message: 'Record your first motion above.',
-                  )
-                else
-                  for (var i = 0; i < templates.length; i++) ...[
-                    if (i > 0) const Rule(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  templates[i].name,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                if (templates[i].action.isNotEmpty)
-                                  Text(
-                                    templates[i].action,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                _deleteGesture(templates[i].name),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
-                      ),
+                  if (_lastMatch != null) ...[
+                    const Gap(24),
+                    Notice(
+                      message:
+                          'Matched "${_lastMatch!.template.name}" '
+                          '(${(100 * _lastMatch!.confidence).round()}%)',
+                      accent: colors.deep,
+                      icon: Icons.gesture,
                     ),
                   ],
+                  const Gap.section(),
+                  const SectionHeader('Saved gestures'),
+                  if (templates.isEmpty)
+                    const EmptyState(
+                      icon: Icons.gesture_outlined,
+                      title: 'No gestures yet',
+                      message: 'Record your first motion above.',
+                    )
+                  else
+                    for (var i = 0; i < templates.length; i++) ...[
+                      if (i > 0) const Rule(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    templates[i].name,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  if (templates[i].action.isNotEmpty)
+                                    Text(
+                                      templates[i].action,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () =>
+                                  _deleteGesture(templates[i].name),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                ],
               ],
-            ],
-              ),
-            ],
+            ),
+          ],
         );
       },
     );

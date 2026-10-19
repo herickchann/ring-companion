@@ -84,6 +84,18 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _batteryReadAtMeta = const VerificationMeta(
+    'batteryReadAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> batteryReadAt =
+      GeneratedColumn<DateTime>(
+        'battery_read_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _finishMeta = const VerificationMeta('finish');
   @override
   late final GeneratedColumn<String> finish = GeneratedColumn<String>(
@@ -132,6 +144,7 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
     firmwareRevision,
     hardwareRevision,
     battery,
+    batteryReadAt,
     finish,
     charging,
     isActive,
@@ -205,6 +218,15 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
         battery.isAcceptableOrUnknown(data['battery']!, _batteryMeta),
       );
     }
+    if (data.containsKey('battery_read_at')) {
+      context.handle(
+        _batteryReadAtMeta,
+        batteryReadAt.isAcceptableOrUnknown(
+          data['battery_read_at']!,
+          _batteryReadAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('finish')) {
       context.handle(
         _finishMeta,
@@ -260,6 +282,10 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceRow> {
         DriftSqlType.int,
         data['${effectivePrefix}battery'],
       ),
+      batteryReadAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}battery_read_at'],
+      ),
       finish: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}finish'],
@@ -289,6 +315,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
   final String? firmwareRevision;
   final String? hardwareRevision;
   final int? battery;
+  final DateTime? batteryReadAt;
 
   /// The finish the user told us this ring is, by [RingFinish] name. Null
   /// until they have been asked — which is what drives the asking.
@@ -303,6 +330,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     this.firmwareRevision,
     this.hardwareRevision,
     this.battery,
+    this.batteryReadAt,
     this.finish,
     required this.charging,
     required this.isActive,
@@ -324,6 +352,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     }
     if (!nullToAbsent || battery != null) {
       map['battery'] = Variable<int>(battery);
+    }
+    if (!nullToAbsent || batteryReadAt != null) {
+      map['battery_read_at'] = Variable<DateTime>(batteryReadAt);
     }
     if (!nullToAbsent || finish != null) {
       map['finish'] = Variable<String>(finish);
@@ -350,6 +381,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       battery: battery == null && nullToAbsent
           ? const Value.absent()
           : Value(battery),
+      batteryReadAt: batteryReadAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(batteryReadAt),
       finish: finish == null && nullToAbsent
           ? const Value.absent()
           : Value(finish),
@@ -371,6 +405,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       firmwareRevision: serializer.fromJson<String?>(json['firmwareRevision']),
       hardwareRevision: serializer.fromJson<String?>(json['hardwareRevision']),
       battery: serializer.fromJson<int?>(json['battery']),
+      batteryReadAt: serializer.fromJson<DateTime?>(json['batteryReadAt']),
       finish: serializer.fromJson<String?>(json['finish']),
       charging: serializer.fromJson<bool>(json['charging']),
       isActive: serializer.fromJson<bool>(json['isActive']),
@@ -387,6 +422,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
       'firmwareRevision': serializer.toJson<String?>(firmwareRevision),
       'hardwareRevision': serializer.toJson<String?>(hardwareRevision),
       'battery': serializer.toJson<int?>(battery),
+      'batteryReadAt': serializer.toJson<DateTime?>(batteryReadAt),
       'finish': serializer.toJson<String?>(finish),
       'charging': serializer.toJson<bool>(charging),
       'isActive': serializer.toJson<bool>(isActive),
@@ -401,6 +437,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     Value<String?> firmwareRevision = const Value.absent(),
     Value<String?> hardwareRevision = const Value.absent(),
     Value<int?> battery = const Value.absent(),
+    Value<DateTime?> batteryReadAt = const Value.absent(),
     Value<String?> finish = const Value.absent(),
     bool? charging,
     bool? isActive,
@@ -418,6 +455,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
         ? hardwareRevision.value
         : this.hardwareRevision,
     battery: battery.present ? battery.value : this.battery,
+    batteryReadAt: batteryReadAt.present
+        ? batteryReadAt.value
+        : this.batteryReadAt,
     finish: finish.present ? finish.value : this.finish,
     charging: charging ?? this.charging,
     isActive: isActive ?? this.isActive,
@@ -437,6 +477,9 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           ? data.hardwareRevision.value
           : this.hardwareRevision,
       battery: data.battery.present ? data.battery.value : this.battery,
+      batteryReadAt: data.batteryReadAt.present
+          ? data.batteryReadAt.value
+          : this.batteryReadAt,
       finish: data.finish.present ? data.finish.value : this.finish,
       charging: data.charging.present ? data.charging.value : this.charging,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
@@ -453,6 +496,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           ..write('firmwareRevision: $firmwareRevision, ')
           ..write('hardwareRevision: $hardwareRevision, ')
           ..write('battery: $battery, ')
+          ..write('batteryReadAt: $batteryReadAt, ')
           ..write('finish: $finish, ')
           ..write('charging: $charging, ')
           ..write('isActive: $isActive')
@@ -469,6 +513,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
     firmwareRevision,
     hardwareRevision,
     battery,
+    batteryReadAt,
     finish,
     charging,
     isActive,
@@ -484,6 +529,7 @@ class DeviceRow extends DataClass implements Insertable<DeviceRow> {
           other.firmwareRevision == this.firmwareRevision &&
           other.hardwareRevision == this.hardwareRevision &&
           other.battery == this.battery &&
+          other.batteryReadAt == this.batteryReadAt &&
           other.finish == this.finish &&
           other.charging == this.charging &&
           other.isActive == this.isActive);
@@ -497,6 +543,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
   final Value<String?> firmwareRevision;
   final Value<String?> hardwareRevision;
   final Value<int?> battery;
+  final Value<DateTime?> batteryReadAt;
   final Value<String?> finish;
   final Value<bool> charging;
   final Value<bool> isActive;
@@ -509,6 +556,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     this.firmwareRevision = const Value.absent(),
     this.hardwareRevision = const Value.absent(),
     this.battery = const Value.absent(),
+    this.batteryReadAt = const Value.absent(),
     this.finish = const Value.absent(),
     this.charging = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -522,6 +570,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     this.firmwareRevision = const Value.absent(),
     this.hardwareRevision = const Value.absent(),
     this.battery = const Value.absent(),
+    this.batteryReadAt = const Value.absent(),
     this.finish = const Value.absent(),
     this.charging = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -537,6 +586,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     Expression<String>? firmwareRevision,
     Expression<String>? hardwareRevision,
     Expression<int>? battery,
+    Expression<DateTime>? batteryReadAt,
     Expression<String>? finish,
     Expression<bool>? charging,
     Expression<bool>? isActive,
@@ -550,6 +600,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
       if (firmwareRevision != null) 'firmware_revision': firmwareRevision,
       if (hardwareRevision != null) 'hardware_revision': hardwareRevision,
       if (battery != null) 'battery': battery,
+      if (batteryReadAt != null) 'battery_read_at': batteryReadAt,
       if (finish != null) 'finish': finish,
       if (charging != null) 'charging': charging,
       if (isActive != null) 'is_active': isActive,
@@ -565,6 +616,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     Value<String?>? firmwareRevision,
     Value<String?>? hardwareRevision,
     Value<int?>? battery,
+    Value<DateTime?>? batteryReadAt,
     Value<String?>? finish,
     Value<bool>? charging,
     Value<bool>? isActive,
@@ -578,6 +630,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
       firmwareRevision: firmwareRevision ?? this.firmwareRevision,
       hardwareRevision: hardwareRevision ?? this.hardwareRevision,
       battery: battery ?? this.battery,
+      batteryReadAt: batteryReadAt ?? this.batteryReadAt,
       finish: finish ?? this.finish,
       charging: charging ?? this.charging,
       isActive: isActive ?? this.isActive,
@@ -609,6 +662,9 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
     if (battery.present) {
       map['battery'] = Variable<int>(battery.value);
     }
+    if (batteryReadAt.present) {
+      map['battery_read_at'] = Variable<DateTime>(batteryReadAt.value);
+    }
     if (finish.present) {
       map['finish'] = Variable<String>(finish.value);
     }
@@ -634,6 +690,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
           ..write('firmwareRevision: $firmwareRevision, ')
           ..write('hardwareRevision: $hardwareRevision, ')
           ..write('battery: $battery, ')
+          ..write('batteryReadAt: $batteryReadAt, ')
           ..write('finish: $finish, ')
           ..write('charging: $charging, ')
           ..write('isActive: $isActive, ')
@@ -5922,6 +5979,21 @@ class $PreferencesTable extends Preferences
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _connectionPausedMeta = const VerificationMeta(
+    'connectionPaused',
+  );
+  @override
+  late final GeneratedColumn<bool> connectionPaused = GeneratedColumn<bool>(
+    'connection_paused',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("connection_paused" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _keepConnectedInBackgroundMeta =
       const VerificationMeta('keepConnectedInBackground');
   @override
@@ -6065,6 +6137,7 @@ class $PreferencesTable extends Preferences
     morningSummary,
     moveReminders,
     lowBatteryAlert,
+    connectionPaused,
     keepConnectedInBackground,
     cycleInsights,
     backfillDays,
@@ -6199,6 +6272,15 @@ class $PreferencesTable extends Preferences
         lowBatteryAlert.isAcceptableOrUnknown(
           data['low_battery_alert']!,
           _lowBatteryAlertMeta,
+        ),
+      );
+    }
+    if (data.containsKey('connection_paused')) {
+      context.handle(
+        _connectionPausedMeta,
+        connectionPaused.isAcceptableOrUnknown(
+          data['connection_paused']!,
+          _connectionPausedMeta,
         ),
       );
     }
@@ -6358,6 +6440,10 @@ class $PreferencesTable extends Preferences
         DriftSqlType.bool,
         data['${effectivePrefix}low_battery_alert'],
       )!,
+      connectionPaused: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}connection_paused'],
+      )!,
       keepConnectedInBackground: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}keep_connected_in_background'],
@@ -6439,6 +6525,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
   /// the app happens to be open. Staying alive costs a standing notification,
   /// so it can be turned off. On by default because without it the rest of
   /// the app is working from a record with most of its days missing.
+  final bool connectionPaused;
   final bool keepConnectedInBackground;
   final bool cycleInsights;
   final int backfillDays;
@@ -6485,6 +6572,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     required this.morningSummary,
     required this.moveReminders,
     required this.lowBatteryAlert,
+    required this.connectionPaused,
     required this.keepConnectedInBackground,
     required this.cycleInsights,
     required this.backfillDays,
@@ -6514,6 +6602,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     map['morning_summary'] = Variable<bool>(morningSummary);
     map['move_reminders'] = Variable<bool>(moveReminders);
     map['low_battery_alert'] = Variable<bool>(lowBatteryAlert);
+    map['connection_paused'] = Variable<bool>(connectionPaused);
     map['keep_connected_in_background'] = Variable<bool>(
       keepConnectedInBackground,
     );
@@ -6554,6 +6643,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       morningSummary: Value(morningSummary),
       moveReminders: Value(moveReminders),
       lowBatteryAlert: Value(lowBatteryAlert),
+      connectionPaused: Value(connectionPaused),
       keepConnectedInBackground: Value(keepConnectedInBackground),
       cycleInsights: Value(cycleInsights),
       backfillDays: Value(backfillDays),
@@ -6596,6 +6686,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       morningSummary: serializer.fromJson<bool>(json['morningSummary']),
       moveReminders: serializer.fromJson<bool>(json['moveReminders']),
       lowBatteryAlert: serializer.fromJson<bool>(json['lowBatteryAlert']),
+      connectionPaused: serializer.fromJson<bool>(json['connectionPaused']),
       keepConnectedInBackground: serializer.fromJson<bool>(
         json['keepConnectedInBackground'],
       ),
@@ -6637,6 +6728,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       'morningSummary': serializer.toJson<bool>(morningSummary),
       'moveReminders': serializer.toJson<bool>(moveReminders),
       'lowBatteryAlert': serializer.toJson<bool>(lowBatteryAlert),
+      'connectionPaused': serializer.toJson<bool>(connectionPaused),
       'keepConnectedInBackground': serializer.toJson<bool>(
         keepConnectedInBackground,
       ),
@@ -6670,6 +6762,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     bool? morningSummary,
     bool? moveReminders,
     bool? lowBatteryAlert,
+    bool? connectionPaused,
     bool? keepConnectedInBackground,
     bool? cycleInsights,
     int? backfillDays,
@@ -6696,6 +6789,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     morningSummary: morningSummary ?? this.morningSummary,
     moveReminders: moveReminders ?? this.moveReminders,
     lowBatteryAlert: lowBatteryAlert ?? this.lowBatteryAlert,
+    connectionPaused: connectionPaused ?? this.connectionPaused,
     keepConnectedInBackground:
         keepConnectedInBackground ?? this.keepConnectedInBackground,
     cycleInsights: cycleInsights ?? this.cycleInsights,
@@ -6751,6 +6845,9 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
       lowBatteryAlert: data.lowBatteryAlert.present
           ? data.lowBatteryAlert.value
           : this.lowBatteryAlert,
+      connectionPaused: data.connectionPaused.present
+          ? data.connectionPaused.value
+          : this.connectionPaused,
       keepConnectedInBackground: data.keepConnectedInBackground.present
           ? data.keepConnectedInBackground.value
           : this.keepConnectedInBackground,
@@ -6800,6 +6897,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
           ..write('morningSummary: $morningSummary, ')
           ..write('moveReminders: $moveReminders, ')
           ..write('lowBatteryAlert: $lowBatteryAlert, ')
+          ..write('connectionPaused: $connectionPaused, ')
           ..write('keepConnectedInBackground: $keepConnectedInBackground, ')
           ..write('cycleInsights: $cycleInsights, ')
           ..write('backfillDays: $backfillDays, ')
@@ -6831,6 +6929,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
     morningSummary,
     moveReminders,
     lowBatteryAlert,
+    connectionPaused,
     keepConnectedInBackground,
     cycleInsights,
     backfillDays,
@@ -6861,6 +6960,7 @@ class PreferenceRow extends DataClass implements Insertable<PreferenceRow> {
           other.morningSummary == this.morningSummary &&
           other.moveReminders == this.moveReminders &&
           other.lowBatteryAlert == this.lowBatteryAlert &&
+          other.connectionPaused == this.connectionPaused &&
           other.keepConnectedInBackground == this.keepConnectedInBackground &&
           other.cycleInsights == this.cycleInsights &&
           other.backfillDays == this.backfillDays &&
@@ -6889,6 +6989,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
   final Value<bool> morningSummary;
   final Value<bool> moveReminders;
   final Value<bool> lowBatteryAlert;
+  final Value<bool> connectionPaused;
   final Value<bool> keepConnectedInBackground;
   final Value<bool> cycleInsights;
   final Value<int> backfillDays;
@@ -6915,6 +7016,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.morningSummary = const Value.absent(),
     this.moveReminders = const Value.absent(),
     this.lowBatteryAlert = const Value.absent(),
+    this.connectionPaused = const Value.absent(),
     this.keepConnectedInBackground = const Value.absent(),
     this.cycleInsights = const Value.absent(),
     this.backfillDays = const Value.absent(),
@@ -6942,6 +7044,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     this.morningSummary = const Value.absent(),
     this.moveReminders = const Value.absent(),
     this.lowBatteryAlert = const Value.absent(),
+    this.connectionPaused = const Value.absent(),
     this.keepConnectedInBackground = const Value.absent(),
     this.cycleInsights = const Value.absent(),
     this.backfillDays = const Value.absent(),
@@ -6969,6 +7072,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Expression<bool>? morningSummary,
     Expression<bool>? moveReminders,
     Expression<bool>? lowBatteryAlert,
+    Expression<bool>? connectionPaused,
     Expression<bool>? keepConnectedInBackground,
     Expression<bool>? cycleInsights,
     Expression<int>? backfillDays,
@@ -6996,6 +7100,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       if (morningSummary != null) 'morning_summary': morningSummary,
       if (moveReminders != null) 'move_reminders': moveReminders,
       if (lowBatteryAlert != null) 'low_battery_alert': lowBatteryAlert,
+      if (connectionPaused != null) 'connection_paused': connectionPaused,
       if (keepConnectedInBackground != null)
         'keep_connected_in_background': keepConnectedInBackground,
       if (cycleInsights != null) 'cycle_insights': cycleInsights,
@@ -7029,6 +7134,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     Value<bool>? morningSummary,
     Value<bool>? moveReminders,
     Value<bool>? lowBatteryAlert,
+    Value<bool>? connectionPaused,
     Value<bool>? keepConnectedInBackground,
     Value<bool>? cycleInsights,
     Value<int>? backfillDays,
@@ -7056,6 +7162,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
       morningSummary: morningSummary ?? this.morningSummary,
       moveReminders: moveReminders ?? this.moveReminders,
       lowBatteryAlert: lowBatteryAlert ?? this.lowBatteryAlert,
+      connectionPaused: connectionPaused ?? this.connectionPaused,
       keepConnectedInBackground:
           keepConnectedInBackground ?? this.keepConnectedInBackground,
       cycleInsights: cycleInsights ?? this.cycleInsights,
@@ -7118,6 +7225,9 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
     if (lowBatteryAlert.present) {
       map['low_battery_alert'] = Variable<bool>(lowBatteryAlert.value);
     }
+    if (connectionPaused.present) {
+      map['connection_paused'] = Variable<bool>(connectionPaused.value);
+    }
     if (keepConnectedInBackground.present) {
       map['keep_connected_in_background'] = Variable<bool>(
         keepConnectedInBackground.value,
@@ -7177,6 +7287,7 @@ class PreferencesCompanion extends UpdateCompanion<PreferenceRow> {
           ..write('morningSummary: $morningSummary, ')
           ..write('moveReminders: $moveReminders, ')
           ..write('lowBatteryAlert: $lowBatteryAlert, ')
+          ..write('connectionPaused: $connectionPaused, ')
           ..write('keepConnectedInBackground: $keepConnectedInBackground, ')
           ..write('cycleInsights: $cycleInsights, ')
           ..write('backfillDays: $backfillDays, ')
@@ -7251,6 +7362,7 @@ typedef $$DevicesTableCreateCompanionBuilder =
       Value<String?> firmwareRevision,
       Value<String?> hardwareRevision,
       Value<int?> battery,
+      Value<DateTime?> batteryReadAt,
       Value<String?> finish,
       Value<bool> charging,
       Value<bool> isActive,
@@ -7265,6 +7377,7 @@ typedef $$DevicesTableUpdateCompanionBuilder =
       Value<String?> firmwareRevision,
       Value<String?> hardwareRevision,
       Value<int?> battery,
+      Value<DateTime?> batteryReadAt,
       Value<String?> finish,
       Value<bool> charging,
       Value<bool> isActive,
@@ -7312,6 +7425,11 @@ class $$DevicesTableFilterComposer
 
   ColumnFilters<int> get battery => $composableBuilder(
     column: $table.battery,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get batteryReadAt => $composableBuilder(
+    column: $table.batteryReadAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7375,6 +7493,11 @@ class $$DevicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get batteryReadAt => $composableBuilder(
+    column: $table.batteryReadAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get finish => $composableBuilder(
     column: $table.finish,
     builder: (column) => ColumnOrderings(column),
@@ -7427,6 +7550,11 @@ class $$DevicesTableAnnotationComposer
   GeneratedColumn<int> get battery =>
       $composableBuilder(column: $table.battery, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get batteryReadAt => $composableBuilder(
+    column: $table.batteryReadAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get finish =>
       $composableBuilder(column: $table.finish, builder: (column) => column);
 
@@ -7472,6 +7600,7 @@ class $$DevicesTableTableManager
                 Value<String?> firmwareRevision = const Value.absent(),
                 Value<String?> hardwareRevision = const Value.absent(),
                 Value<int?> battery = const Value.absent(),
+                Value<DateTime?> batteryReadAt = const Value.absent(),
                 Value<String?> finish = const Value.absent(),
                 Value<bool> charging = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
@@ -7484,6 +7613,7 @@ class $$DevicesTableTableManager
                 firmwareRevision: firmwareRevision,
                 hardwareRevision: hardwareRevision,
                 battery: battery,
+                batteryReadAt: batteryReadAt,
                 finish: finish,
                 charging: charging,
                 isActive: isActive,
@@ -7498,6 +7628,7 @@ class $$DevicesTableTableManager
                 Value<String?> firmwareRevision = const Value.absent(),
                 Value<String?> hardwareRevision = const Value.absent(),
                 Value<int?> battery = const Value.absent(),
+                Value<DateTime?> batteryReadAt = const Value.absent(),
                 Value<String?> finish = const Value.absent(),
                 Value<bool> charging = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
@@ -7510,6 +7641,7 @@ class $$DevicesTableTableManager
                 firmwareRevision: firmwareRevision,
                 hardwareRevision: hardwareRevision,
                 battery: battery,
+                batteryReadAt: batteryReadAt,
                 finish: finish,
                 charging: charging,
                 isActive: isActive,
@@ -10360,6 +10492,7 @@ typedef $$PreferencesTableCreateCompanionBuilder =
       Value<bool> morningSummary,
       Value<bool> moveReminders,
       Value<bool> lowBatteryAlert,
+      Value<bool> connectionPaused,
       Value<bool> keepConnectedInBackground,
       Value<bool> cycleInsights,
       Value<int> backfillDays,
@@ -10388,6 +10521,7 @@ typedef $$PreferencesTableUpdateCompanionBuilder =
       Value<bool> morningSummary,
       Value<bool> moveReminders,
       Value<bool> lowBatteryAlert,
+      Value<bool> connectionPaused,
       Value<bool> keepConnectedInBackground,
       Value<bool> cycleInsights,
       Value<int> backfillDays,
@@ -10481,6 +10615,11 @@ class $$PreferencesTableFilterComposer
 
   ColumnFilters<bool> get lowBatteryAlert => $composableBuilder(
     column: $table.lowBatteryAlert,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get connectionPaused => $composableBuilder(
+    column: $table.connectionPaused,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10619,6 +10758,11 @@ class $$PreferencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get connectionPaused => $composableBuilder(
+    column: $table.connectionPaused,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get keepConnectedInBackground => $composableBuilder(
     column: $table.keepConnectedInBackground,
     builder: (column) => ColumnOrderings(column),
@@ -10742,6 +10886,11 @@ class $$PreferencesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get connectionPaused => $composableBuilder(
+    column: $table.connectionPaused,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get keepConnectedInBackground => $composableBuilder(
     column: $table.keepConnectedInBackground,
     builder: (column) => column,
@@ -10837,6 +10986,7 @@ class $$PreferencesTableTableManager
                 Value<bool> morningSummary = const Value.absent(),
                 Value<bool> moveReminders = const Value.absent(),
                 Value<bool> lowBatteryAlert = const Value.absent(),
+                Value<bool> connectionPaused = const Value.absent(),
                 Value<bool> keepConnectedInBackground = const Value.absent(),
                 Value<bool> cycleInsights = const Value.absent(),
                 Value<int> backfillDays = const Value.absent(),
@@ -10863,6 +11013,7 @@ class $$PreferencesTableTableManager
                 morningSummary: morningSummary,
                 moveReminders: moveReminders,
                 lowBatteryAlert: lowBatteryAlert,
+                connectionPaused: connectionPaused,
                 keepConnectedInBackground: keepConnectedInBackground,
                 cycleInsights: cycleInsights,
                 backfillDays: backfillDays,
@@ -10891,6 +11042,7 @@ class $$PreferencesTableTableManager
                 Value<bool> morningSummary = const Value.absent(),
                 Value<bool> moveReminders = const Value.absent(),
                 Value<bool> lowBatteryAlert = const Value.absent(),
+                Value<bool> connectionPaused = const Value.absent(),
                 Value<bool> keepConnectedInBackground = const Value.absent(),
                 Value<bool> cycleInsights = const Value.absent(),
                 Value<int> backfillDays = const Value.absent(),
@@ -10917,6 +11069,7 @@ class $$PreferencesTableTableManager
                 morningSummary: morningSummary,
                 moveReminders: moveReminders,
                 lowBatteryAlert: lowBatteryAlert,
+                connectionPaused: connectionPaused,
                 keepConnectedInBackground: keepConnectedInBackground,
                 cycleInsights: cycleInsights,
                 backfillDays: backfillDays,

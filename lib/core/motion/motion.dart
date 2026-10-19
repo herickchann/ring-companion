@@ -42,17 +42,9 @@ class Motion {
   ///
   /// `stiffness` and `damping` are tuned against a unit mass: both are
   /// critically damped or very slightly under, so nothing visibly wobbles.
-  static const gentle = SpringDescription(
-    mass: 1,
-    stiffness: 190,
-    damping: 26,
-  );
+  static const gentle = SpringDescription(mass: 1, stiffness: 190, damping: 26);
 
-  static const snappy = SpringDescription(
-    mass: 1,
-    stiffness: 420,
-    damping: 34,
-  );
+  static const snappy = SpringDescription(mass: 1, stiffness: 420, damping: 34);
 
   /// Drives [controller] to 1.0 on a spring, or jumps there when the platform
   /// asks for reduced motion.

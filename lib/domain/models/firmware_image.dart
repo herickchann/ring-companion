@@ -77,8 +77,6 @@ class FirmwareImage {
     if (ring == null) return FirmwareVerdict.unknownRing;
     final file = model;
     if (file == null) return FirmwareVerdict.unnamed;
-    return file == ring
-        ? FirmwareVerdict.matches
-        : FirmwareVerdict.wrongModel;
+    return file == ring ? FirmwareVerdict.matches : FirmwareVerdict.wrongModel;
   }
 }

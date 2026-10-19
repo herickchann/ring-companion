@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/colmi/colmi_frames.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/colmi_frames.dart';
 import 'package:flutter/foundation.dart';
 
 /// Where an upload has got to.
@@ -37,10 +37,10 @@ class OtaProgress {
   });
 
   const OtaProgress.idle()
-      : phase = OtaPhase.idle,
-        sentBlocks = 0,
-        totalBlocks = 0,
-        error = null;
+    : phase = OtaPhase.idle,
+      sentBlocks = 0,
+      totalBlocks = 0,
+      error = null;
 
   final OtaPhase phase;
   final int sentBlocks;
@@ -58,15 +58,15 @@ class OtaProgress {
       totalBlocks == 0 ? 0 : (sentBlocks / totalBlocks).clamp(0.0, 1.0);
 
   String get label => switch (phase) {
-        OtaPhase.idle => 'Ready',
-        OtaPhase.opening => 'Opening the ring for an update…',
-        OtaPhase.declaring => 'Offering the firmware…',
-        OtaPhase.sending => 'Writing firmware · $sentBlocks of $totalBlocks',
-        OtaPhase.verifying => 'Checking what the ring received…',
-        OtaPhase.restarting => 'Installing and restarting…',
-        OtaPhase.done => 'Installed. The ring is restarting.',
-        OtaPhase.failed => error ?? 'The update failed.',
-      };
+    OtaPhase.idle => 'Ready',
+    OtaPhase.opening => 'Opening the ring for an update…',
+    OtaPhase.declaring => 'Offering the firmware…',
+    OtaPhase.sending => 'Writing firmware · $sentBlocks of $totalBlocks',
+    OtaPhase.verifying => 'Checking what the ring received…',
+    OtaPhase.restarting => 'Installing and restarting…',
+    OtaPhase.done => 'Installed. The ring is restarting.',
+    OtaPhase.failed => error ?? 'The update failed.',
+  };
 }
 
 /// Writes a firmware image to the ring over the big-data service.
@@ -149,7 +149,7 @@ class ColmiOtaEngine {
 
     final blocks =
         (image.length + ColmiLimits.otaBlockBytes - 1) ~/
-            ColmiLimits.otaBlockBytes;
+        ColmiLimits.otaBlockBytes;
 
     try {
       _emit(OtaProgress(phase: OtaPhase.opening, totalBlocks: blocks));
@@ -202,8 +202,9 @@ class ColmiOtaEngine {
         ),
       );
     } on Exception catch (error) {
-      final message =
-          error is RingException ? error.message : 'The update failed.';
+      final message = error is RingException
+          ? error.message
+          : 'The update failed.';
       _emit(
         OtaProgress(
           phase: OtaPhase.failed,
@@ -253,18 +254,18 @@ class ColmiOtaEngine {
   }
 
   String _silence(int step) => switch (step) {
-        ColmiOtaStep.begin =>
-          'The ring did not answer. It may not accept firmware from this app.',
-        ColmiOtaStep.declare =>
-          'The ring refused the firmware file. Nothing was written to it.',
-        ColmiOtaStep.block =>
-          'The ring stopped accepting firmware part-way through. Keep it '
-              'still and close to this device, then try again.',
-        ColmiOtaStep.complete =>
-          "The ring did not accept what it received, so it hasn't installed "
-              'it. Try again.',
-        _ => 'The ring stopped answering.',
-      };
+    ColmiOtaStep.begin =>
+      'The ring did not answer. It may not accept firmware from this app.',
+    ColmiOtaStep.declare =>
+      'The ring refused the firmware file. Nothing was written to it.',
+    ColmiOtaStep.block =>
+      'The ring stopped accepting firmware part-way through. Keep it '
+          'still and close to this device, then try again.',
+    ColmiOtaStep.complete =>
+      "The ring did not accept what it received, so it hasn't installed "
+          'it. Try again.',
+    _ => 'The ring stopped answering.',
+  };
 
   /// Block [index], numbered from one in the payload the ring expects.
   static Uint8List _block(Uint8List image, int index) {
@@ -276,7 +277,11 @@ class ColmiOtaEngine {
     final number = index + 1;
     payload[0] = number & 0xff;
     payload[1] = (number >> 8) & 0xff;
-    payload.setRange(2, payload.length, Uint8List.sublistView(image, start, end));
+    payload.setRange(
+      2,
+      payload.length,
+      Uint8List.sublistView(image, start, end),
+    );
     return payload;
   }
 

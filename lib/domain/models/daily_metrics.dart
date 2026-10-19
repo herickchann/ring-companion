@@ -1,5 +1,5 @@
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
 
 /// Everything known about one calendar day, rolled up once and then reused by
 /// the baseline engine, the score engine and the trends screen.
@@ -87,40 +87,46 @@ class DailyMetrics {
 
   bool get hasSleep => sleep != null && sleep!.asleepMinutes > 0;
   bool get hasAnyData =>
-      hasSleep || steps > 0 || heartRateSamples.isNotEmpty;
+      hasSleep ||
+      activityIntervals.isNotEmpty ||
+      heartRateSamples.isNotEmpty ||
+      hrvSamples.isNotEmpty ||
+      spO2Samples.isNotEmpty ||
+      stressSamples.isNotEmpty ||
+      temperatureSamples.isNotEmpty;
 
   /// Value lookup by baseline metric key.
   double? metric(String key) => switch (key) {
-        BaselineMetric.restingHeartRate => restingHeartRate,
-        BaselineMetric.hrv => averageHrv,
-        BaselineMetric.skinTemperature => skinTemperature,
-        BaselineMetric.temperatureRange => temperatureRange,
-        BaselineMetric.heartRateDip => heartRateDip,
-        BaselineMetric.spO2 => averageSpO2,
-        BaselineMetric.spO2Dips => spO2Dips?.toDouble(),
-        BaselineMetric.stress => averageStress,
-        BaselineMetric.sleepDuration =>
-          hasSleep ? sleep!.asleepMinutes.toDouble() : null,
-        BaselineMetric.sleepEfficiency =>
-          hasSleep ? sleep!.efficiency * 100 : null,
-        BaselineMetric.remShare =>
-          hasSleep ? sleep!.stageShare(SleepStage.rem) * 100 : null,
-        BaselineMetric.deepShare =>
-          hasSleep ? sleep!.stageShare(SleepStage.deep) * 100 : null,
-        BaselineMetric.bedtimeMinutes => _bedtimeMinutes,
-        BaselineMetric.steps => steps.toDouble(),
-        BaselineMetric.calories => calories.toDouble(),
-        BaselineMetric.activeMinutes => activeMinutes.toDouble(),
-        _ => null,
-      };
+    BaselineMetric.restingHeartRate => restingHeartRate,
+    BaselineMetric.hrv => averageHrv,
+    BaselineMetric.skinTemperature => skinTemperature,
+    BaselineMetric.temperatureRange => temperatureRange,
+    BaselineMetric.heartRateDip => heartRateDip,
+    BaselineMetric.spO2 => averageSpO2,
+    BaselineMetric.spO2Dips => spO2Dips?.toDouble(),
+    BaselineMetric.stress => averageStress,
+    BaselineMetric.sleepDuration =>
+      hasSleep ? sleep!.asleepMinutes.toDouble() : null,
+    BaselineMetric.sleepEfficiency => hasSleep ? sleep!.efficiency * 100 : null,
+    BaselineMetric.remShare =>
+      hasSleep ? sleep!.stageShare(SleepStage.rem) * 100 : null,
+    BaselineMetric.deepShare =>
+      hasSleep ? sleep!.stageShare(SleepStage.deep) * 100 : null,
+    BaselineMetric.bedtimeMinutes => _bedtimeMinutes,
+    BaselineMetric.steps => activityIntervals.isEmpty ? null : steps.toDouble(),
+    BaselineMetric.calories =>
+      activityIntervals.isEmpty ? null : calories.toDouble(),
+    BaselineMetric.activeMinutes =>
+      activityIntervals.isEmpty ? null : activeMinutes.toDouble(),
+    _ => null,
+  };
 
   /// Bedtime expressed as minutes from 18:00, so times either side of midnight
   /// stay on a continuous scale and averaging them means something.
   double? get _bedtimeMinutes {
     final session = sleep;
     if (session == null) return null;
-    final minutesFromMidnight =
-        session.start.hour * 60 + session.start.minute;
+    final minutesFromMidnight = session.start.hour * 60 + session.start.minute;
     final shifted = minutesFromMidnight - 18 * 60;
     return shifted < -12 * 60 ? shifted + 24 * 60 : shifted.toDouble();
   }
@@ -172,42 +178,42 @@ class BaselineMetric {
   /// standard deviation and a 2 ms HRV dip reads as a four-sigma event. These
   /// are the smallest day-to-day differences worth reacting to at all.
   static double minimumSpreadOf(String key) => switch (key) {
-        restingHeartRate => 1.5,
-        hrv => 3,
-        skinTemperature => 0.08,
-        temperatureRange => 0.1,
-        heartRateDip => 2,
-        spO2 => 0.5,
-        spO2Dips => 1,
-        stress => 2,
-        sleepDuration => 15,
-        sleepEfficiency => 2,
-        remShare => 2,
-        deepShare => 2,
-        bedtimeMinutes => 15,
-        steps => 500,
-        calories => 100,
-        activeMinutes => 5,
-        _ => 1,
-      };
+    restingHeartRate => 1.5,
+    hrv => 3,
+    skinTemperature => 0.08,
+    temperatureRange => 0.1,
+    heartRateDip => 2,
+    spO2 => 0.5,
+    spO2Dips => 1,
+    stress => 2,
+    sleepDuration => 15,
+    sleepEfficiency => 2,
+    remShare => 2,
+    deepShare => 2,
+    bedtimeMinutes => 15,
+    steps => 500,
+    calories => 100,
+    activeMinutes => 5,
+    _ => 1,
+  };
 
   static String labelOf(String key) => switch (key) {
-        restingHeartRate => 'Resting heart rate',
-        hrv => 'HRV',
-        skinTemperature => 'Skin temperature',
-        temperatureRange => 'Night temperature swing',
-        heartRateDip => 'Heart rate dip',
-        spO2 => 'Blood oxygen',
-        spO2Dips => 'Oxygen dips',
-        stress => 'Stress',
-        sleepDuration => 'Sleep duration',
-        sleepEfficiency => 'Sleep efficiency',
-        remShare => 'REM share',
-        deepShare => 'Deep share',
-        bedtimeMinutes => 'Bedtime',
-        steps => 'Steps',
-        calories => 'Calories',
-        activeMinutes => 'Active minutes',
-        _ => key,
-      };
+    restingHeartRate => 'Resting heart rate',
+    hrv => 'HRV',
+    skinTemperature => 'Skin temperature',
+    temperatureRange => 'Night temperature swing',
+    heartRateDip => 'Heart rate dip',
+    spO2 => 'Blood oxygen',
+    spO2Dips => 'Oxygen dips',
+    stress => 'Stress',
+    sleepDuration => 'Sleep duration',
+    sleepEfficiency => 'Sleep efficiency',
+    remShare => 'REM share',
+    deepShare => 'Deep share',
+    bedtimeMinutes => 'Bedtime',
+    steps => 'Steps',
+    calories => 'Calories',
+    activeMinutes => 'Active minutes',
+    _ => key,
+  };
 }

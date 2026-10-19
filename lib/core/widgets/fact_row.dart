@@ -1,7 +1,7 @@
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/metric_tile.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/metric_tile.dart';
+import 'package:ring_companion/core/widgets/section.dart';
 import 'package:flutter/material.dart';
 
 /// The few facts that sit under a page's chart, ruled above and below.

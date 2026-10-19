@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/data/repositories/metrics_repository.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/data/repositories/metrics_repository.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:health/health.dart';
@@ -57,7 +57,7 @@ class HealthMirrorResult {
 /// has no third-party write API of its own but does sync from Health Connect.
 class HealthSyncService {
   HealthSyncService(this._database, {Health? health})
-      : _health = health ?? Health();
+    : _health = health ?? Health();
 
   final AppDatabase _database;
   final Health _health;
@@ -87,8 +87,7 @@ class HealthSyncService {
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
 
-  static bool get _isAndroid =>
-      defaultTargetPlatform == TargetPlatform.android;
+  static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
   /// What the store is called where the user can see it.
   static String get storeName => _isAndroid ? 'Health Connect' : 'Apple Health';
@@ -96,30 +95,27 @@ class HealthSyncService {
   /// Distance, HRV and sleep are modelled differently by the two stores, so
   /// the type list is not the same on both.
   List<HealthDataType> _targetTypes({required bool skinTemperature}) => [
-        HealthDataType.STEPS,
-        HealthDataType.ACTIVE_ENERGY_BURNED,
-        if (_isAndroid)
-          HealthDataType.DISTANCE_DELTA
-        else
-          HealthDataType.DISTANCE_WALKING_RUNNING,
-        HealthDataType.HEART_RATE,
-        HealthDataType.RESTING_HEART_RATE,
-        if (_isAndroid)
-          HealthDataType.HEART_RATE_VARIABILITY_RMSSD
-        else
-          HealthDataType.HEART_RATE_VARIABILITY_SDNN,
-        HealthDataType.BLOOD_OXYGEN,
-        if (_isAndroid && skinTemperature) HealthDataType.SKIN_TEMPERATURE,
-        if (_isAndroid)
-          HealthDataType.SLEEP_SESSION
-        else ...[
-          HealthDataType.SLEEP_DEEP,
-          HealthDataType.SLEEP_LIGHT,
-          HealthDataType.SLEEP_REM,
-          HealthDataType.SLEEP_AWAKE,
-        ],
-        HealthDataType.WORKOUT,
-      ];
+    HealthDataType.STEPS,
+    HealthDataType.ACTIVE_ENERGY_BURNED,
+    if (_isAndroid)
+      HealthDataType.DISTANCE_DELTA
+    else
+      HealthDataType.DISTANCE_WALKING_RUNNING,
+    HealthDataType.HEART_RATE,
+    HealthDataType.RESTING_HEART_RATE,
+    // The ring HRV value is not verified RMSSD or SDNN; keep it local.
+    HealthDataType.BLOOD_OXYGEN,
+    if (_isAndroid && skinTemperature) HealthDataType.SKIN_TEMPERATURE,
+    if (_isAndroid)
+      HealthDataType.SLEEP_SESSION
+    else ...[
+      HealthDataType.SLEEP_DEEP,
+      HealthDataType.SLEEP_LIGHT,
+      HealthDataType.SLEEP_REM,
+      HealthDataType.SLEEP_AWAKE,
+    ],
+    HealthDataType.WORKOUT,
+  ];
 
   Future<void> _ensureConfigured() async {
     if (_configured) return;
@@ -179,9 +175,7 @@ class HealthSyncService {
 
   /// `hasPermissions` answers for a whole list at once, so asking per type is
   /// the only way to learn *which* of them were granted.
-  Future<Set<HealthDataType>> _grantedTypes(
-    List<HealthDataType> types,
-  ) async {
+  Future<Set<HealthDataType>> _grantedTypes(List<HealthDataType> types) async {
     final granted = <HealthDataType>{};
     for (final type in types) {
       try {
@@ -216,7 +210,9 @@ class HealthSyncService {
     if (!prefs.healthSyncEnabled) return const HealthMirrorResult();
 
     final since = _lastSuccessAt;
-    if (!force && since != null && DateTime.now().difference(since) < _throttle) {
+    if (!force &&
+        since != null &&
+        DateTime.now().difference(since) < _throttle) {
       return const HealthMirrorResult();
     }
 
@@ -290,7 +286,6 @@ class HealthSyncService {
   }) async {
     final intervals = await _database.activityBetween(from, to);
     final heartRate = await _database.heartRateBetween(from, to);
-    final hrv = await _database.hrvBetween(from, to);
     final spO2 = await _database.spO2Between(from, to);
     final temperature = await _database.temperatureBetween(from, to);
     final sessions = await _database.sleepSessionsBetween(from, to);
@@ -300,7 +295,6 @@ class HealthSyncService {
       ..._activityRecords(intervals),
       ..._heartRateRecords(heartRate),
       ..._restingHeartRateRecords(sessions, heartRate),
-      ..._hrvRecords(hrv),
       ..._spO2Records(spO2),
       ..._temperatureRecords(temperature),
       ..._sleepRecords(sessions),
@@ -385,8 +379,7 @@ class HealthSyncService {
       final at = interval.timestamp;
       final hour = DateTime(at.year, at.month, at.day, at.hour);
       steps[hour] = (steps[hour] ?? 0) + interval.steps;
-      kilocalories[hour] =
-          (kilocalories[hour] ?? 0) + interval.kilocalories;
+      kilocalories[hour] = (kilocalories[hour] ?? 0) + interval.kilocalories;
       metres[hour] = (metres[hour] ?? 0) + interval.distanceMeters;
     }
 
@@ -421,12 +414,7 @@ class HealthSyncService {
       }
       if ((metres[hour] ?? 0) > 0) {
         records.add(
-          _MirrorRecord(
-            distanceType,
-            metres[hour]!.toDouble(),
-            hour,
-            end,
-          ),
+          _MirrorRecord(distanceType, metres[hour]!.toDouble(), hour, end),
         );
       }
     }
@@ -479,23 +467,6 @@ class HealthSyncService {
       );
     }
     return records;
-  }
-
-  List<_MirrorRecord> _hrvRecords(List<HrvSample> samples) {
-    final type = _isAndroid
-        ? HealthDataType.HEART_RATE_VARIABILITY_RMSSD
-        : HealthDataType.HEART_RATE_VARIABILITY_SDNN;
-    return samples
-        .where((sample) => sample.milliseconds > 0)
-        .map(
-          (sample) => _MirrorRecord(
-            type,
-            sample.milliseconds.toDouble(),
-            sample.timestamp,
-            sample.timestamp,
-          ),
-        )
-        .toList();
   }
 
   /// The ring reports an hourly min/max pair but both stores model oxygen
@@ -627,7 +598,8 @@ class HealthSyncService {
       final trusted =
           workout.confirmed || workout.origin == WorkoutOrigin.recorded;
       if (!trusted && workout.origin == WorkoutOrigin.heartRate) continue;
-      final kind = trusted ||
+      final kind =
+          trusted ||
               workout.kind == WorkoutKind.walk ||
               workout.kind == WorkoutKind.brisk ||
               workout.kind == WorkoutKind.run
@@ -638,8 +610,7 @@ class HealthSyncService {
         WorkoutKind.run => HealthWorkoutActivityType.RUNNING,
         // Health Connect has no brisk-walk type of its own.
         WorkoutKind.walk ||
-        WorkoutKind.brisk =>
-          HealthWorkoutActivityType.WALKING,
+        WorkoutKind.brisk => HealthWorkoutActivityType.WALKING,
         WorkoutKind.cycle => HealthWorkoutActivityType.BIKING,
         WorkoutKind.badminton => HealthWorkoutActivityType.BADMINTON,
         WorkoutKind.tennis => HealthWorkoutActivityType.TENNIS,
@@ -648,8 +619,8 @@ class HealthSyncService {
           HealthWorkoutActivityType.HIGH_INTENSITY_INTERVAL_TRAINING,
         // Soccer, basketball and the rest look the same to a ring, and
         // Health wants one of them by name.
-        WorkoutKind.teamSport || WorkoutKind.other =>
-          HealthWorkoutActivityType.OTHER,
+        WorkoutKind.teamSport ||
+        WorkoutKind.other => HealthWorkoutActivityType.OTHER,
       };
 
       final ok = await _writeOne(
@@ -709,21 +680,19 @@ class HealthSyncService {
       sample.bpm <= ColmiLimits.maxPlausibleBpm;
 
   static String _labelOf(HealthDataType type) => switch (type) {
-        HealthDataType.STEPS => 'Steps',
-        HealthDataType.ACTIVE_ENERGY_BURNED => 'Calories',
-        HealthDataType.DISTANCE_DELTA ||
-        HealthDataType.DISTANCE_WALKING_RUNNING =>
-          'Distance',
-        HealthDataType.HEART_RATE => 'Heart rate',
-        HealthDataType.RESTING_HEART_RATE => 'Resting heart rate',
-        HealthDataType.HEART_RATE_VARIABILITY_RMSSD ||
-        HealthDataType.HEART_RATE_VARIABILITY_SDNN =>
-          'HRV',
-        HealthDataType.BLOOD_OXYGEN => 'Blood oxygen',
-        HealthDataType.SKIN_TEMPERATURE => 'Skin temperature',
-        HealthDataType.WORKOUT => 'Workouts',
-        _ => 'Sleep',
-      };
+    HealthDataType.STEPS => 'Steps',
+    HealthDataType.ACTIVE_ENERGY_BURNED => 'Calories',
+    HealthDataType.DISTANCE_DELTA ||
+    HealthDataType.DISTANCE_WALKING_RUNNING => 'Distance',
+    HealthDataType.HEART_RATE => 'Heart rate',
+    HealthDataType.RESTING_HEART_RATE => 'Resting heart rate',
+    HealthDataType.HEART_RATE_VARIABILITY_RMSSD ||
+    HealthDataType.HEART_RATE_VARIABILITY_SDNN => 'HRV',
+    HealthDataType.BLOOD_OXYGEN => 'Blood oxygen',
+    HealthDataType.SKIN_TEMPERATURE => 'Skin temperature',
+    HealthDataType.WORKOUT => 'Workouts',
+    _ => 'Sleep',
+  };
 
   String _describe(Object error) {
     if (error is StateError) return error.message;

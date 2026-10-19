@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 
 /// Signal quality gates and the resting-heart-rate estimator.
 ///
@@ -171,8 +171,10 @@ class HeartRateQuality {
 
   static double _percentile(Iterable<double> values, double fraction) {
     final sorted = values.toList()..sort();
-    final index =
-        ((sorted.length - 1) * fraction).round().clamp(0, sorted.length - 1);
+    final index = ((sorted.length - 1) * fraction).round().clamp(
+      0,
+      sorted.length - 1,
+    );
     return sorted[index];
   }
 }

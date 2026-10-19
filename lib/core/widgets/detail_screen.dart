@@ -1,8 +1,8 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/data/local/app_database.dart';
 import 'package:flutter/material.dart';
 
 /// The shell for the pages that open from a Today card.

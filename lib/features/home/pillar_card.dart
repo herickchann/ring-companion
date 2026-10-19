@@ -1,6 +1,6 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/ring_glyph.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/ring_glyph.dart';
 import 'package:flutter/material.dart';
 
 /// One of the ring's three jobs on Today: a name, one figure, one line on

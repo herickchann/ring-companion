@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 
 /// Parsed side effects from an unsolicited `0x73` device notification.
 class RingDeviceNotification {
@@ -34,6 +34,7 @@ class LivePacketParsers {
   /// level as the charging flag. Every unsolicited battery report therefore
   /// pinned the ring at 12%.
   LiveReading? batteryNotification(Uint8List packet) {
+    if (packet.length < 4) return null;
     final level = packet[2] & 0xff;
     if (level > 100) return null;
     return LiveReading(
@@ -45,6 +46,7 @@ class LivePacketParsers {
 
   /// `0x03` — battery level and charging flag, as a direct reply.
   LiveReading? battery(Uint8List packet) {
+    if (packet.length < 3) return null;
     final level = packet[1] & 0xff;
     if (level > 100) return null;
     return LiveReading(
@@ -58,6 +60,7 @@ class LivePacketParsers {
   /// non-zero means the ring could not get a reading, which is common when the
   /// ring is loose, and must not be recorded as data.
   LiveReading? manualMeasurement(Uint8List packet) {
+    if (packet.length < 7) return null;
     final reading = packet[1];
     final errorCode = packet[2];
     if (errorCode != 0) return null;
@@ -100,6 +103,7 @@ class LivePacketParsers {
   /// `0x1E` — continuous heart-rate stream (Gadgetbridge / QRing path). BPM is
   /// in byte 1. Bytes 1–3 are start/continue/stop echoes and must be ignored.
   LiveReading? realtimeHeartRate(Uint8List packet) {
+    if (packet.length < 2) return null;
     final bpm = packet[1] & 0xff;
     if (bpm <= 3) return null;
     if (!_isPlausibleBpm(bpm)) return null;
@@ -108,6 +112,7 @@ class LivePacketParsers {
 
   /// `0x73` — unsolicited device notifications (NotifyType in byte 1).
   RingDeviceNotification? deviceNotification(Uint8List packet) {
+    if (packet.length < 2) return null;
     final subtype = packet[1] & 0xff;
     switch (subtype) {
       // "New heart-rate data is available", and nothing more. The packet
@@ -147,10 +152,11 @@ class LivePacketParsers {
   /// depending on which packet delivered it. Both now use
   /// [ringEnergyUnitsPerKcal].
   LiveReading? liveActivity(Uint8List packet) {
+    if (packet.length < 11) return null;
     final steps = (packet[2] << 16) | (packet[3] << 8) | packet[4];
     final calories =
         ((packet[5] << 16) | (packet[6] << 8) | packet[7]) ~/
-            ringEnergyUnitsPerKcal;
+        ringEnergyUnitsPerKcal;
     final distance = (packet[8] << 16) | (packet[9] << 8) | packet[10];
     return LiveReading(
       timestamp: DateTime.now(),
@@ -163,6 +169,7 @@ class LivePacketParsers {
   /// `0xA1` — raw accelerometer. Three 12-bit signed axes packed across six
   /// bytes, scaled to ±4 G.
   AccelerometerSample? accelerometer(Uint8List packet) {
+    if (packet.length < 8) return null;
     if (packet[1] != 0x04) return null;
 
     int axis(int low, int high) {
@@ -183,6 +190,7 @@ class LivePacketParsers {
   /// `0x16` — periodic heart-rate interval. Echoes of our own writes carry
   /// `PREF_WRITE` in byte 1 and hold no state.
   RingSensorSettings? heartRateInterval(Uint8List packet) {
+    if (packet.length < 4) return null;
     if (packet[1] == ColmiPrefOp.write) return null;
     final enabled = packet[2] == 0x01;
     return RingSensorSettings(
@@ -202,12 +210,14 @@ class LivePacketParsers {
   /// Temperature preferences carry an extra selector byte, so the flag sits
   /// one position further along than the other auto-* responses.
   RingSensorSettings? temperatureSetting(Uint8List packet) {
+    if (packet.length < 4) return null;
     if (packet[1] != 0x03) return null;
     return RingSensorSettings(temperatureEnabled: packet[3] == 0x01);
   }
 
   /// `0x21` — goal read-back. Steps are a little-endian 24-bit value.
   RingSensorSettings? goals(Uint8List packet) {
+    if (packet.length < 5) return null;
     final steps = packet[2] | (packet[3] << 8) | (packet[4] << 16);
     if (steps <= 0) return null;
     return RingSensorSettings(stepGoal: math.min(steps, 100000));

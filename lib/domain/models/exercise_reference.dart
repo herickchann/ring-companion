@@ -1,4 +1,4 @@
-import 'package:colmi_portal/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
 
 /// A band of plausible values, with a soft edge.
 ///
@@ -85,7 +85,8 @@ class ExerciseReferences {
     met: ValueRange(3.8, 5.8),
     cadence: ValueRange(100, 135),
     spread: ValueRange(0, 0.12),
-    compendium: '17190 3.8 · 17200 brisk 4.8 · 17220 very brisk 5.5 · '
+    compendium:
+        '17190 3.8 · 17200 brisk 4.8 · 17220 very brisk 5.5 · '
         '17361 treadmill 4.0–4.4 mph 5.8',
   );
 
@@ -94,7 +95,8 @@ class ExerciseReferences {
     met: ValueRange(6.5, 14.8),
     cadence: ValueRange(130, 200),
     spread: ValueRange(0, 0.14),
-    compendium: '12028 4–4.2 mph 6.5 · 12030 5 mph 8.5 · 12050 6 mph 9.3 · '
+    compendium:
+        '12028 4–4.2 mph 6.5 · 12030 5 mph 8.5 · 12050 6 mph 9.3 · '
         '12070 7 mph 11.0 · 12120 10 mph 14.8',
   );
 
@@ -103,7 +105,8 @@ class ExerciseReferences {
     met: ValueRange(3.5, 10),
     cadence: ValueRange(0, 40),
     spread: ValueRange(0, 0.16),
-    compendium: '01018 leisure 3.5 · 01010 4.0 · 01020 6.8 · 01030 8.0 · '
+    compendium:
+        '01018 leisure 3.5 · 01010 4.0 · 01020 6.8 · 01030 8.0 · '
         '01040 10.0',
   );
 
@@ -112,7 +115,8 @@ class ExerciseReferences {
     met: ValueRange(5.5, 9),
     cadence: ValueRange(25, 95),
     spread: ValueRange(0.06, 0.22),
-    compendium: '15030 social 5.5 · 15020 competitive 7.0 · '
+    compendium:
+        '15030 social 5.5 · 15020 competitive 7.0 · '
         '15025 match play 9.0',
   );
 
@@ -121,7 +125,8 @@ class ExerciseReferences {
     met: ValueRange(4.5, 8),
     cadence: ValueRange(20, 85),
     spread: ValueRange(0.06, 0.22),
-    compendium: '15685 doubles 4.5 · 15680 doubles 6.0 · 15675 6.8 · '
+    compendium:
+        '15685 doubles 4.5 · 15680 doubles 6.0 · 15675 6.8 · '
         '15690 singles 8.0',
   );
 
@@ -130,7 +135,8 @@ class ExerciseReferences {
     met: ValueRange(6, 9.5),
     cadence: ValueRange(40, 120),
     spread: ValueRange(0.08, 0.25),
-    compendium: '15050 basketball 6.0 · 15610 soccer casual 7.0 · '
+    compendium:
+        '15050 basketball 6.0 · 15610 soccer casual 7.0 · '
         '15040 basketball game 8.0 · 15605 soccer competitive 9.5',
   );
 
@@ -145,7 +151,8 @@ class ExerciseReferences {
     met: ValueRange(3.5, 7.5),
     cadence: ValueRange(0, 35),
     spread: ValueRange(0.06, 0.25),
-    compendium: '02054 8–15 reps 3.5 · 02052 squats, deadlift 5.0 · '
+    compendium:
+        '02054 8–15 reps 3.5 · 02052 squats, deadlift 5.0 · '
         '02050 vigorous 6.0',
   );
 
@@ -154,7 +161,8 @@ class ExerciseReferences {
     met: ValueRange(5, 11),
     cadence: ValueRange(10, 110),
     spread: ValueRange(0.1, 0.3),
-    compendium: '02035 circuit 5.0 · 02210 HIIT 7.0 · 02040 7.5 · '
+    compendium:
+        '02035 circuit 5.0 · 02210 HIIT 7.0 · 02040 7.5 · '
         '02214 vigorous 11.0',
   );
 

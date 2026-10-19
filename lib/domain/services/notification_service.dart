@@ -5,12 +5,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 /// silent by default outside the user's waking window.
 class NotificationService {
   NotificationService([FlutterLocalNotificationsPlugin? plugin])
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
 
-  static const _channelId = 'colmi_portal';
+  static const _channelId = 'ring_companion';
   static const _channelName = 'Ring reminders';
 
   static const _bedtimeId = 100;
@@ -46,13 +46,24 @@ class NotificationService {
   Future<bool> requestPermission() async {
     await initialize();
     try {
-      final ios = _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       if (ios != null) {
         return await ios.requestPermissions(alert: true, sound: true) ?? false;
       }
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final macos = _plugin
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >();
+      if (macos != null) {
+        return await macos.requestPermissions(alert: true, sound: true) ?? false;
+      }
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android != null) {
         return await android.requestNotificationsPermission() ?? false;
       }
@@ -63,15 +74,15 @@ class NotificationService {
   }
 
   NotificationDetails get _details => const NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          _channelName,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-        ),
-        iOS: DarwinNotificationDetails(),
-        macOS: DarwinNotificationDetails(),
-      );
+    android: AndroidNotificationDetails(
+      _channelId,
+      _channelName,
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    ),
+    iOS: DarwinNotificationDetails(),
+    macOS: DarwinNotificationDetails(),
+  );
 
   Future<void> show(int id, String title, String body) async {
     await initialize();
@@ -84,28 +95,27 @@ class NotificationService {
   }
 
   Future<void> bedtimeReminder(int minutesUntilBedtime) => show(
-        _bedtimeId,
-        'Wind down',
-        'Your usual bedtime is in $minutesUntilBedtime minutes.',
-      );
+    _bedtimeId,
+    'Wind down',
+    'Your usual bedtime is in $minutesUntilBedtime minutes.',
+  );
 
   Future<void> morningSummary({
     required int readiness,
     required String detail,
-  }) =>
-      show(_morningId, 'Readiness $readiness', detail);
+  }) => show(_morningId, 'Readiness $readiness', detail);
 
   Future<void> moveReminder(int stepsRemaining) => show(
-        _moveId,
-        'Time to move',
-        "You've been still for an hour. $stepsRemaining steps to your goal.",
-      );
+    _moveId,
+    'Time to move',
+    "You've been still for an hour. $stepsRemaining steps to your goal.",
+  );
 
   Future<void> lowBattery(int level) => show(
-        _batteryId,
-        'Ring battery at $level%',
-        'Charge it tonight so tomorrow morning still has data.',
-      );
+    _batteryId,
+    'Ring battery at $level%',
+    'Charge it tonight so tomorrow morning still has data.',
+  );
 
   Future<void> cancelAll() async {
     if (!_ready) return;

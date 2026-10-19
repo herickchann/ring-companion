@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,8 +48,7 @@ class _DayBarChartState extends State<DayBarChart>
 
   /// Minutes each bar covers: an hour for an hourly log, otherwise the
   /// quarter-hour the protocol indexes by.
-  int get _slotMinutes =>
-      widget.intervals.bucketSpan.inMinutes >= 45 ? 60 : 15;
+  int get _slotMinutes => widget.intervals.bucketSpan.inMinutes >= 45 ? 60 : 15;
 
   int get _slotCount => Duration.minutesPerDay ~/ _slotMinutes;
 
@@ -60,9 +59,10 @@ class _DayBarChartState extends State<DayBarChart>
   }
 
   void _select(Offset position, double width) {
-    final index = ((position.dx / width) * _slotCount)
-        .floor()
-        .clamp(0, _slotCount - 1);
+    final index = ((position.dx / width) * _slotCount).floor().clamp(
+      0,
+      _slotCount - 1,
+    );
     if (index != _selected) {
       HapticFeedback.selectionClick();
       setState(() => _selected = index);
@@ -75,8 +75,7 @@ class _DayBarChartState extends State<DayBarChart>
     final colors = context.colors;
 
     final slotMinutes = _slotMinutes;
-    int slotOf(DateTime time) =>
-        (time.hour * 60 + time.minute) ~/ slotMinutes;
+    int slotOf(DateTime time) => (time.hour * 60 + time.minute) ~/ slotMinutes;
 
     // Fill every slot so the axis is a real day, not just the busy parts.
     final buckets = List<int>.filled(_slotCount, 0);
@@ -88,10 +87,9 @@ class _DayBarChartState extends State<DayBarChart>
     }
     final peak = buckets.isEmpty ? 0 : buckets.reduce(math.max);
     final now = DateTime.now();
-    final elapsed =
-        widget.date != null && DateUtils.isSameDay(widget.date, now)
-            ? slotOf(now)
-            : buckets.length;
+    final elapsed = widget.date != null && DateUtils.isSameDay(widget.date, now)
+        ? slotOf(now)
+        : buckets.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,7 +101,7 @@ class _DayBarChartState extends State<DayBarChart>
                   peak == 0
                       ? 'No movement recorded yet'
                       : 'Busiest ${slotMinutes == 60 ? 'hour' : '15 min'}: '
-                          '${Format.count(peak)} steps',
+                            '${Format.count(peak)} steps',
                   style: theme.textTheme.bodySmall,
                 )
               : Text(
@@ -121,11 +119,11 @@ class _DayBarChartState extends State<DayBarChart>
             final width = constraints.maxWidth;
             return GestureDetector(
               onTapDown: (d) => _select(d.localPosition, width),
-              onHorizontalDragUpdate: (d) =>
-                  _select(d.localPosition, width),
+              onHorizontalDragUpdate: (d) => _select(d.localPosition, width),
               onHorizontalDragEnd: (_) => setState(() => _selected = null),
               child: Semantics(
-                label: 'Activity through the day. '
+                label:
+                    'Activity through the day. '
                     '${Format.count(buckets.fold(0, (a, b) => a + b))} steps.',
                 child: AnimatedBuilder(
                   animation: _grow,
@@ -243,10 +241,7 @@ class _DayBarPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      painter.paint(
-        canvas,
-        Offset((hour / 24) * size.width, chartHeight + 5),
-      );
+      painter.paint(canvas, Offset((hour / 24) * size.width, chartHeight + 5));
     }
   }
 

@@ -1,21 +1,21 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/fact_row.dart';
-import 'package:colmi_portal/core/widgets/hero_figure.dart';
-import 'package:colmi_portal/core/widgets/hypnogram.dart';
-import 'package:colmi_portal/core/widgets/more_details.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/series_chart.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/day_brief.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/hypnogram.dart';
+import 'package:ring_companion/core/widgets/more_details.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/series_chart.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/day_brief.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -162,11 +162,11 @@ class _StageBreakdown extends ConsumerWidget {
     final baselines = ref.watch(baselinesProvider(session.night)).value ?? {};
 
     Color colorFor(SleepStage stage) => switch (stage) {
-          SleepStage.deep => colors.deep,
-          SleepStage.light => colors.light,
-          SleepStage.rem => colors.rem,
-          SleepStage.awake => colors.awake,
-        };
+      SleepStage.deep => colors.deep,
+      SleepStage.light => colors.light,
+      SleepStage.rem => colors.rem,
+      SleepStage.awake => colors.awake,
+    };
 
     String? baselineNote(SleepStage stage) {
       final key = switch (stage) {
@@ -227,8 +227,9 @@ class _StageBreakdown extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           baselineNote(_order[i])!,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontSize: 11.5),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                          ),
                         ),
                       ],
                     ],
@@ -236,8 +237,9 @@ class _StageBreakdown extends ConsumerWidget {
                 ),
                 Text(
                   Format.duration(session.minutesIn(_order[i])),
-                  style: AppTheme.numeral(theme.textTheme.bodyLarge)
-                      ?.copyWith(fontWeight: FontWeight.w500),
+                  style: AppTheme.numeral(
+                    theme.textTheme.bodyLarge,
+                  )?.copyWith(fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(width: 12),
                 SizedBox(
@@ -333,7 +335,8 @@ class _BedtimeRegularity extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.schedule,
         title: 'Not enough nights yet',
-        message: 'Once a few nights are recorded, your bedtime pattern '
+        message:
+            'Once a few nights are recorded, your bedtime pattern '
             'shows up here.',
       );
     }

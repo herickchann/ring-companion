@@ -1,16 +1,16 @@
 import 'dart:async';
-import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/widgets/measurement_dial.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/series_chart.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/widgets/measurement_dial.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/series_chart.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,19 +43,17 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
   final List<int> _spO2Readings = [];
   int? _spO2Result;
 
-  late final AnimationController _session = AnimationController(
-    vsync: this,
-    duration: _window,
-  )..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _finish();
-    });
+  late final AnimationController _session =
+      AnimationController(vsync: this, duration: _window)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed) _finish();
+        });
 
-  late final AnimationController _spO2Session = AnimationController(
-    vsync: this,
-    duration: _window,
-  )..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _finishSpO2();
-    });
+  late final AnimationController _spO2Session =
+      AnimationController(vsync: this, duration: _window)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed) _finishSpO2();
+        });
 
   Future<void> _startSpO2() async {
     await ref.read(ringRepositoryProvider).startSpO2Measurement();
@@ -91,8 +89,9 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
       await repository.startLiveHeartRate();
     } on RingException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
       return;
     }
     if (!mounted) return;
@@ -255,14 +254,14 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                         _result != null
                             ? 'Measurement complete'
                             : measuring
-                                ? '$percent%'
-                                : 'Ready to measure',
+                            ? '$percent%'
+                            : 'Ready to measure',
                         style: AppTheme.numeral(theme.textTheme.titleMedium)
                             ?.copyWith(
-                          color: measuring || _result != null
-                              ? colors.ink
-                              : colors.inkMuted,
-                        ),
+                              color: measuring || _result != null
+                                  ? colors.ink
+                                  : colors.inkMuted,
+                            ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -279,8 +278,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                             measuring
                                 ? 'Cancel'
                                 : _result != null
-                                    ? 'Measure again'
-                                    : 'Start measuring',
+                                ? 'Measure again'
+                                : 'Start measuring',
                           ),
                         ),
                       ),
@@ -302,15 +301,17 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
               const Gap.section(),
               const SectionHeader(
                 'Blood oxygen',
-                subtitle: 'A spot check. The overnight readings that arrive '
+                subtitle:
+                    'A spot check. The overnight readings that arrive '
                     'during sync are the more reliable ones.',
               ),
               AnimatedBuilder(
                 animation: _spO2Session,
                 builder: (context, _) {
                   final measuring = status.liveSpO2Active;
-                  final progress =
-                      _spO2Result != null ? 1.0 : _spO2Session.value;
+                  final progress = _spO2Result != null
+                      ? 1.0
+                      : _spO2Session.value;
                   final shown = _spO2Result ?? status.live?.spO2;
 
                   return Row(
@@ -336,8 +337,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                               _spO2Result != null
                                   ? 'Complete'
                                   : measuring
-                                      ? '${(progress * 100).round()}%'
-                                      : 'Ready',
+                                  ? '${(progress * 100).round()}%'
+                                  : 'Ready',
                               style: AppTheme.numeral(
                                 theme.textTheme.titleMedium,
                               ),
@@ -346,7 +347,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                             Text(
                               measuring
                                   ? 'Keep your hand still and below your '
-                                      'heart.'
+                                        'heart.'
                                   : 'Takes 30 seconds.',
                               style: theme.textTheme.bodySmall,
                             ),
@@ -357,8 +358,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                                 measuring
                                     ? 'Cancel'
                                     : _spO2Result != null
-                                        ? 'Again'
-                                        : 'Measure',
+                                    ? 'Again'
+                                    : 'Measure',
                               ),
                             ),
                           ],
@@ -443,9 +444,7 @@ class _MotionSection extends ConsumerWidget {
                         const SizedBox(height: 3),
                         Text(
                           '${axis.$2.toStringAsFixed(2)} g',
-                          style: AppTheme.numeral(
-                            theme.textTheme.titleMedium,
-                          ),
+                          style: AppTheme.numeral(theme.textTheme.titleMedium),
                         ),
                       ],
                     ),

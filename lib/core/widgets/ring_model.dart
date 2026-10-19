@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/domain/models/ring_finish.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/domain/models/ring_finish.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:flutter/material.dart';
 
 /// What the ring is doing, as the graphic understands it.
@@ -319,11 +319,7 @@ class _RingModelPainter extends CustomPainter {
     final bore = Path.combine(PathOperation.difference, innerTop, innerBase);
     // What you see through the ring: open at both ends of the band, so it is
     // where the two inner ellipses agree.
-    final aperture = Path.combine(
-      PathOperation.intersect,
-      innerTop,
-      innerBase,
-    );
+    final aperture = Path.combine(PathOperation.intersect, innerTop, innerBase);
 
     // Everything the ring covers, filled dark before any surface goes on
     // top: where two surfaces meet, an antialiasing seam then shows metal
@@ -392,17 +388,16 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawPath(
       aperture,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                shadow.withValues(alpha: 0.18),
-                shadow.withValues(alpha: 0),
-                shadow.withValues(alpha: 0.12),
-              ],
-              stops: const [0, 0.62, 1],
-            ).createShader(bounds),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            shadow.withValues(alpha: 0.18),
+            shadow.withValues(alpha: 0),
+            shadow.withValues(alpha: 0.12),
+          ],
+          stops: const [0, 0.62, 1],
+        ).createShader(bounds),
     );
   }
 
@@ -429,32 +424,30 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawPath(
       bore,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                metal.dark,
-                metal.shade,
-                Color.lerp(metal.shade, shadow, 0.5)!,
-              ],
-              stops: const [0, 0.52, 1],
-            ).createShader(rect),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            metal.dark,
+            metal.shade,
+            Color.lerp(metal.shade, shadow, 0.5)!,
+          ],
+          stops: const [0, 0.52, 1],
+        ).createShader(rect),
     );
 
     // What little light gets in there comes over the left rim.
     canvas.drawPath(
       bore,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                metal.lite.withValues(alpha: 0.10),
-                metal.lite.withValues(alpha: 0),
-              ],
-            ).createShader(rect),
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            metal.lite.withValues(alpha: 0.10),
+            metal.lite.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
     );
   }
 
@@ -493,16 +486,15 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawRRect(
       puck,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                metal.lite.withValues(alpha: 0.22),
-                metal.lite.withValues(alpha: 0),
-              ],
-              stops: const [0, 0.55],
-            ).createShader(rect),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            metal.lite.withValues(alpha: 0.22),
+            metal.lite.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.55],
+        ).createShader(rect),
     );
 
     final syncing = state == RingModelState.syncing;
@@ -519,8 +511,7 @@ class _RingModelPainter extends CustomPainter {
     // are still reaching for the ring there is nothing to report yet, and a
     // lit sensor would be claiming otherwise.
     final linked =
-        state == RingModelState.connected ||
-        state == RingModelState.syncing;
+        state == RingModelState.connected || state == RingModelState.syncing;
     if (!linked) {
       canvas.restore();
       return;
@@ -596,9 +587,10 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawPath(
       annulus,
       Paint()
-        ..shader = SweepGradient(colors: colors, stops: stops).createShader(
-          Rect.fromCircle(center: Offset.zero, radius: ro),
-        ),
+        ..shader = SweepGradient(
+          colors: colors,
+          stops: stops,
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: ro)),
     );
     canvas.restore();
   }
@@ -643,13 +635,12 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawPath(
       wall,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: colors,
-              stops: stops,
-            ).createShader(span),
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: colors,
+          stops: stops,
+        ).createShader(span),
     );
 
     // What the wall reflects, top to bottom: sky over the upper roll, the
@@ -664,19 +655,18 @@ class _RingModelPainter extends CustomPainter {
     canvas.drawPath(
       wall,
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                metal.spec.withValues(alpha: 0.13),
-                shadow.withValues(alpha: 0),
-                shadow.withValues(alpha: 0.22),
-                shadow.withValues(alpha: 0.06),
-                shadow.withValues(alpha: 0.46),
-              ],
-              stops: const [0, 0.14, 0.46, 0.82, 1],
-            ).createShader(profile),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            metal.spec.withValues(alpha: 0.13),
+            shadow.withValues(alpha: 0),
+            shadow.withValues(alpha: 0.22),
+            shadow.withValues(alpha: 0.06),
+            shadow.withValues(alpha: 0.46),
+          ],
+          stops: const [0, 0.14, 0.46, 0.82, 1],
+        ).createShader(profile),
     );
 
     // The same light that glints on the rim, sheening across the wall as it
@@ -695,13 +685,12 @@ class _RingModelPainter extends CustomPainter {
         p,
         r,
         Paint()
-          ..shader =
-              RadialGradient(
-                colors: [
-                  metal.spec.withValues(alpha: 0.26 * nearness * _glint),
-                  metal.spec.withValues(alpha: 0),
-                ],
-              ).createShader(Rect.fromCircle(center: p, radius: r)),
+          ..shader = RadialGradient(
+            colors: [
+              metal.spec.withValues(alpha: 0.26 * nearness * _glint),
+              metal.spec.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: p, radius: r)),
       );
       canvas.restore();
     }

@@ -1,4 +1,4 @@
-package com.anotherbyte.colmi_portal
+package com.anotherbyte.ring_companion
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -73,7 +73,7 @@ class RingLinkService : Service() {
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ring)
-            .setContentTitle("Colmi Portal")
+            .setContentTitle("Ring Rhythm")
             .setContentText("Keeping your ring connected")
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)

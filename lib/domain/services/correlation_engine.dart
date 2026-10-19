@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
 
 class MetricPair {
   const MetricPair({
@@ -19,14 +19,14 @@ class MetricPair {
   final int sampleCount;
   final List<({double x, double y})> points;
 
-  bool get isMeaningful => sampleCount >= 8 && coefficient.abs() >= 0.35;
+  bool get isMeaningful => sampleCount >= 14 && coefficient.abs() >= 0.35;
 
   String get strength => switch (coefficient.abs()) {
-        >= 0.7 => 'strong',
-        >= 0.5 => 'clear',
-        >= 0.35 => 'mild',
-        _ => 'no meaningful',
-      };
+    >= 0.7 => 'strong',
+    >= 0.5 => 'clear',
+    >= 0.35 => 'mild',
+    _ => 'no meaningful',
+  };
 
   String get direction => coefficient >= 0 ? 'higher' : 'lower';
 }
@@ -40,6 +40,7 @@ class TagImpact {
     required this.withTagMean,
     required this.withoutTagMean,
     required this.taggedDays,
+    required this.untaggedDays,
   });
 
   final String tag;
@@ -47,11 +48,12 @@ class TagImpact {
   final double withTagMean;
   final double withoutTagMean;
   final int taggedDays;
+  final int untaggedDays;
 
   double get delta => withTagMean - withoutTagMean;
 
   /// Below three tagged days there isn't enough to say anything.
-  bool get isMeaningful => taggedDays >= 3;
+  bool get isMeaningful => taggedDays >= 5 && untaggedDays >= 5;
 
   double get percentChange =>
       withoutTagMean == 0 ? 0 : (delta / withoutTagMean) * 100;
@@ -70,13 +72,16 @@ class CorrelationEngine {
     String yMetric, {
     int lagDays = 0,
   }) {
-    final sorted = [...history]..sort((a, b) => a.date.compareTo(b.date));
+    if (lagDays < 0) throw ArgumentError.value(lagDays, 'lagDays');
+    DateTime dayKey(DateTime d) => DateTime(d.year, d.month, d.day);
+    final byDay = {for (final day in history) dayKey(day.date): day};
+    final sorted = byDay.keys.toList()..sort();
     final points = <({double x, double y})>[];
-
-    for (var i = lagDays; i < sorted.length; i++) {
-      final x = sorted[i - lagDays].metric(xMetric);
-      final y = sorted[i].metric(yMetric);
-      if (x == null || y == null) continue;
+    for (final date in sorted) {
+      final previous = DateTime(date.year, date.month, date.day - lagDays);
+      final x = byDay[previous]?.metric(xMetric);
+      final y = byDay[date]?.metric(yMetric);
+      if (x == null || y == null || !x.isFinite || !y.isFinite) continue;
       points.add((x: x, y: y));
     }
 
@@ -121,7 +126,7 @@ class CorrelationEngine {
 
     for (final day in history) {
       final value = day.metric(metric);
-      if (value == null) continue;
+      if (value == null || !value.isFinite) continue;
       final key = DateTime(day.date.year, day.date.month, day.date.day);
       if (taggedDays.contains(key)) {
         withTag.add(value);
@@ -136,9 +141,9 @@ class CorrelationEngine {
       tag: tag,
       metric: metric,
       withTagMean: withTag.reduce((a, b) => a + b) / withTag.length,
-      withoutTagMean:
-          withoutTag.reduce((a, b) => a + b) / withoutTag.length,
+      withoutTagMean: withoutTag.reduce((a, b) => a + b) / withoutTag.length,
       taggedDays: withTag.length,
+      untaggedDays: withoutTag.length,
     );
   }
 }

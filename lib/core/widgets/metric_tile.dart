@@ -1,7 +1,7 @@
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/sparkline.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/sparkline.dart';
 import 'package:flutter/material.dart';
 
 /// A single number with its unit and one line of context.
@@ -68,10 +68,9 @@ class MetricTile extends StatelessWidget {
                 hasValue ? value! : '—',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTheme.numeral(theme.textTheme.headlineSmall)
-                    ?.copyWith(
-                  color: hasValue ? colors.ink : colors.inkFaint,
-                ),
+                style: AppTheme.numeral(
+                  theme.textTheme.headlineSmall,
+                )?.copyWith(color: hasValue ? colors.ink : colors.inkFaint),
               ),
             ),
             if (unit != null && hasValue) ...[
@@ -80,10 +79,13 @@ class MetricTile extends StatelessWidget {
             ],
           ],
         ),
-        if (spark != null &&
-            spark!.whereType<double>().length >= 2) ...[
+        if (spark != null && spark!.whereType<double>().length >= 2) ...[
           const SizedBox(height: 10),
-          Sparkline(values: spark!, color: accent ?? colors.inkMuted, height: 26),
+          Sparkline(
+            values: spark!,
+            color: accent ?? colors.inkMuted,
+            height: 26,
+          ),
         ],
         if (goal != null) ...[
           const SizedBox(height: 10),
@@ -93,8 +95,9 @@ class MetricTile extends StatelessWidget {
           const SizedBox(height: 7),
           Text(
             delta!,
-            style: AppTheme.numeral(theme.textTheme.bodySmall)
-                ?.copyWith(fontSize: 11.5),
+            style: AppTheme.numeral(
+              theme.textTheme.bodySmall,
+            )?.copyWith(fontSize: 11.5),
           ),
         ],
         if (detail != null) ...[
@@ -147,31 +150,21 @@ class StatGrid extends StatelessWidget {
 
     final rows = <List<Widget>>[];
     for (var i = 0; i < children.length; i += columns) {
-      rows.add(
-        children.sublist(
-          i,
-          (i + columns).clamp(0, children.length),
-        ),
-      );
+      rows.add(children.sublist(i, (i + columns).clamp(0, children.length)));
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var r = 0; r < rows.length; r++) ...[
-          if (r > 0)
-            Divider(height: 1, thickness: 1, color: colors.line),
+          if (r > 0) Divider(height: 1, thickness: 1, color: colors.line),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var c = 0; c < columns; c++) ...[
                   if (c > 0)
-                    VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: colors.line,
-                    ),
+                    VerticalDivider(width: 1, thickness: 1, color: colors.line),
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(

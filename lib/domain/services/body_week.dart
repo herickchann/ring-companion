@@ -1,9 +1,9 @@
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/services/baseline_engine.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
-import 'package:colmi_portal/domain/services/strain_watch.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/baseline_engine.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/services/strain_watch.dart';
 import 'package:intl/intl.dart';
 
 /// Which way the week's temperature has been going.
@@ -162,21 +162,19 @@ class BodyWeekAnalysis {
       return baseline != null && baseline.isUsable ? baseline.typical : null;
     }
 
-    List<double> valuesOf(Iterable<DailyMetrics> days, String metric) =>
-        [for (final day in days) ?day.metric(metric)];
+    List<double> valuesOf(Iterable<DailyMetrics> days, String metric) => [
+      for (final day in days) ?day.metric(metric),
+    ];
 
-    double? weekly(
-      String metric,
-      double? Function(Iterable<double>) summary,
-    ) {
+    double? weekly(String metric, double? Function(Iterable<double>) summary) {
       final values = valuesOf(week, metric);
       return values.length < _minimumNights ? null : summary(values);
     }
 
     WeekComparison compare(String metric) => WeekComparison(
-          thisWeek: weekly(metric, RobustStats.median),
-          usual: usualOf(metric),
-        );
+      thisWeek: weekly(metric, RobustStats.median),
+      usual: usualOf(metric),
+    );
 
     // Temperature, night by night, against one fixed usual so the chart has
     // a single zero line.
@@ -188,10 +186,10 @@ class BodyWeekAnalysis {
             : day.skinTemperature! - usualTemperature,
     ];
     final present = changes.whereType<double>().toList();
-    final recent =
-        changes.skip(_nights - 3).whereType<double>().toList();
-    final weekChange =
-        present.length < _minimumNights ? null : RobustStats.median(present);
+    final recent = changes.skip(_nights - 3).whereType<double>().toList();
+    final weekChange = present.length < _minimumNights
+        ? null
+        : RobustStats.median(present);
     final recentChange = recent.length < 2 ? null : RobustStats.median(recent);
     final trend = _temperatureTrend(weekChange, recentChange);
 
@@ -234,8 +232,10 @@ class BodyWeekAnalysis {
       thisWeek: weekly(BaselineMetric.sleepDuration, RobustStats.mean),
       usual: usualOf(BaselineMetric.sleepDuration),
     );
-    final bedtimeSpread =
-        weekly(BaselineMetric.bedtimeMinutes, RobustStats.standardDeviation);
+    final bedtimeSpread = weekly(
+      BaselineMetric.bedtimeMinutes,
+      RobustStats.standardDeviation,
+    );
 
     final restingHeartRate = compare(BaselineMetric.restingHeartRate);
     final hrv = compare(BaselineMetric.hrv);
@@ -327,34 +327,35 @@ class BodyWeekAnalysis {
     return switch (trend) {
       TemperatureTrend.unknown => null,
       TemperatureTrend.steady => const ReviewLine(
-          'Temperature held steady all week.',
-          ReviewTone.good,
-        ),
+        'Temperature held steady all week.',
+        ReviewTone.good,
+      ),
       TemperatureTrend.rising => ReviewLine(
-          'Temperature has climbed over the last few nights, to about '
-          '${_temperature(recentChange!)} above your usual.',
-          ReviewTone.attention,
-        ),
-      TemperatureTrend.raised => raisedTemperature
-          ? ReviewLine(
-              'Temperature ran about ${_temperature(weekChange!)} warmer '
-              'than usual, which fits the raised phase of your cycle.',
-              ReviewTone.neutral,
-            )
-          : ReviewLine(
-              'Temperature ran about ${_temperature(weekChange!)} warmer '
-              'than usual for most of the week.',
-              ReviewTone.attention,
-            ),
+        'Temperature has climbed over the last few nights, to about '
+        '${_temperature(recentChange!)} above your usual.',
+        ReviewTone.attention,
+      ),
+      TemperatureTrend.raised =>
+        raisedTemperature
+            ? ReviewLine(
+                'Temperature ran about ${_temperature(weekChange!)} warmer '
+                'than usual, which fits the raised phase of your cycle.',
+                ReviewTone.neutral,
+              )
+            : ReviewLine(
+                'Temperature ran about ${_temperature(weekChange!)} warmer '
+                'than usual for most of the week.',
+                ReviewTone.attention,
+              ),
       TemperatureTrend.settling => const ReviewLine(
-          'Temperature ran warm earlier in the week and has settled back.',
-          ReviewTone.good,
-        ),
+        'Temperature ran warm earlier in the week and has settled back.',
+        ReviewTone.good,
+      ),
       TemperatureTrend.lower => ReviewLine(
-          'Temperature ran about ${_temperature(weekChange!)} cooler than '
-          'usual — a colder room does this.',
-          ReviewTone.neutral,
-        ),
+        'Temperature ran about ${_temperature(weekChange!)} cooler than '
+        'usual — a colder room does this.',
+        ReviewTone.neutral,
+      ),
     };
   }
 

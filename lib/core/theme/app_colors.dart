@@ -69,7 +69,7 @@ class AppColors extends ThemeExtension<AppColors> {
     lineStrong: Color(0xFF33333B),
     ink: Color(0xFFF0EFEC),
     inkMuted: Color(0xFFA09E99),
-    inkFaint: Color(0xFF6C6A66),
+    inkFaint: Color(0xFF96938E),
     deep: Color(0xFF4FC6A4),
     rem: Color(0xFF8B7FE0),
     light: Color(0xFF5E93D6),
@@ -85,7 +85,7 @@ class AppColors extends ThemeExtension<AppColors> {
     lineStrong: Color(0xFFD3CFC4),
     ink: Color(0xFF171614),
     inkMuted: Color(0xFF55524C),
-    inkFaint: Color(0xFF85817A),
+    inkFaint: Color(0xFF716D65),
     // Darkened for contrast on paper rather than reused from the dark set.
     deep: Color(0xFF0E8F76),
     rem: Color(0xFF5F4FCC),

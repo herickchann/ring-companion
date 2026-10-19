@@ -1,8 +1,8 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
 /// Everything a page knows beyond its headline, folded away until asked for.

@@ -1,14 +1,16 @@
-import 'package:colmi_portal/app.dart';
-import 'package:colmi_portal/data/colmi/debug_trace.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/domain/services/reminder_scheduler.dart';
+import 'package:ring_companion/app.dart';
+import 'package:ring_companion/data/colmi/debug_trace.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/domain/services/reminder_scheduler.dart';
 import 'dart:async';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FlutterBluePlus.setOptions(restoreState: true);
   await DebugTrace.init();
 
   final container = ProviderContainer();
@@ -17,6 +19,7 @@ Future<void> main() async {
   // Today has real state to render rather than a flash of empty.
   final repository = container.read(ringRepositoryProvider);
   await repository.initialize();
+  await container.read(onboardingCompleteProvider.future);
   await container.read(notificationServiceProvider).initialize();
 
   ReminderScheduler(
@@ -28,7 +31,7 @@ Future<void> main() async {
   runApp(
     UncontrolledProviderScope(
       container: container,
-      child: const ColmiPortalApp(),
+      child: const RingCompanionApp(),
     ),
   );
 }

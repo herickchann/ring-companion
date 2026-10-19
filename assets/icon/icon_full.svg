@@ -1,27 +1,12 @@
-<svg width="680" height="680" viewBox="0 0 680 680" xmlns="http://www.w3.org/2000/svg">
+<svg width="1024" height="1024" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+<rect width="512" height="512" fill="#101B1C"/>
 <defs>
-<linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-<stop offset="0%" stop-color="#5EEAD4"/>
-<stop offset="100%" stop-color="#2563EB"/>
-</linearGradient>
-<linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-<stop offset="0%" stop-color="#0F172A"/>
-<stop offset="100%" stop-color="#020617"/>
-</linearGradient>
-<clipPath id="iconClip">
-<rect x="40" y="40" width="600" height="600" rx="132"/>
-</clipPath>
+  <linearGradient id="mint" x1="120" y1="115" x2="390" y2="405" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#B6F4DC"/>
+    <stop offset="0.52" stop-color="#5DD7BA"/>
+    <stop offset="1" stop-color="#278F91"/>
+  </linearGradient>
 </defs>
-
-<rect x="40" y="40" width="600" height="600" rx="132" fill="url(#bgGrad)"/>
-
-<g clip-path="url(#iconClip)">
-<circle cx="340" cy="340" r="260" fill="#5EEAD4" opacity="0.06"/>
-<circle cx="340" cy="340" r="170" fill="#2563EB" opacity="0.08"/>
-
-<path d="M340,190 A150,150 0 1,1 339.9,190 Z M340,255 A85,85 0 1,0 340.1,255 Z" fill-rule="evenodd" fill="url(#ringGrad)"/>
-
-<path d="M110 340 L250 340 L280 260 L320 430 L360 300 L385 340 L570 340"
-fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
-</g>
+<circle cx="256" cy="256" r="130" fill="none" stroke="url(#mint)" stroke-width="42" stroke-linecap="round" stroke-dasharray="715 102" transform="rotate(-67 256 256)"/>
+<circle cx="256" cy="126" r="17" fill="#F3D99A"/>
 </svg>

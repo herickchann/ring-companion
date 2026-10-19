@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/services/heart_rate_quality.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/services/heart_rate_quality.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
 
 /// Rolls raw samples up into one [DailyMetrics] per day.
 ///
@@ -52,8 +52,7 @@ class MetricsRepository {
 
     // Without a recorded session, fall back to the conventional overnight
     // window so a night of heart-rate data is not simply discarded.
-    final nightStart = session?.start ??
-        day.subtract(const Duration(hours: 2));
+    final nightStart = session?.start ?? day.subtract(const Duration(hours: 2));
     final nightEnd = session?.end ?? day.add(const Duration(hours: 8));
 
     // Cleaned once, here, so the chart, the day average and anything mirrored
@@ -62,12 +61,16 @@ class MetricsRepository {
     final dayHeartRate = HeartRateQuality.clean(
       await _database.heartRateBetween(day, nextDay),
     );
-    final nightHeartRate =
-        await _database.heartRateBetween(nightStart, nightEnd);
+    final nightHeartRate = await _database.heartRateBetween(
+      nightStart,
+      nightEnd,
+    );
     final nightHrv = await _database.hrvBetween(nightStart, nightEnd);
     final nightSpO2 = await _database.spO2Between(nightStart, nightEnd);
-    final nightTemperature =
-        await _database.temperatureBetween(nightStart, nightEnd);
+    final nightTemperature = await _database.temperatureBetween(
+      nightStart,
+      nightEnd,
+    );
     final dayStress = await _database.stressBetween(day, nextDay);
     final intervals = await _database.activityBetween(day, nextDay);
 
@@ -87,8 +90,7 @@ class MetricsRepository {
     final calories = intervals
         .fold<double>(0, (sum, i) => sum + i.kilocalories)
         .round();
-    final distance =
-        intervals.fold<int>(0, (sum, i) => sum + i.distanceMeters);
+    final distance = intervals.fold<int>(0, (sum, i) => sum + i.distanceMeters);
 
     return DailyMetrics(
       date: day,
@@ -130,9 +132,7 @@ class MetricsRepository {
     final anchor = startOfDay(endingAt ?? DateTime.now());
     final result = <DailyMetrics>[];
     for (var offset = 0; offset < days; offset++) {
-      result.add(
-        await metricsFor(anchor.subtract(Duration(days: offset))),
-      );
+      result.add(await metricsFor(anchor.subtract(Duration(days: offset))));
     }
     return result;
   }
@@ -159,7 +159,8 @@ class MetricsRepository {
     required List<HeartRateSample> awake,
     required List<HeartRateSample> asleep,
   }) {
-    List<double> logged(List<HeartRateSample> samples) => HeartRateQuality.clean(
+    List<double> logged(List<HeartRateSample> samples) =>
+        HeartRateQuality.clean(
           samples.where((s) => s.source == HeartRateSource.log),
         ).map((s) => s.bpm.toDouble()).toList();
 
@@ -230,8 +231,9 @@ class MetricsRepository {
     // Bounded by the last hour actually recorded rather than by the clock —
     // hours that have not happened yet are not inactive, and a day synced
     // mid-afternoon must not be judged on its evening.
-    final lastRecordedHour =
-        intervals.map((i) => i.timestamp.hour).reduce(math.max);
+    final lastRecordedHour = intervals
+        .map((i) => i.timestamp.hour)
+        .reduce(math.max);
     final end = math.min(lastRecordedHour + 1, _wakingEndHour);
 
     var inactive = 0;

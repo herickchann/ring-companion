@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:colmi_portal/core/providers/app_providers.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,7 +15,8 @@ class AppLifecycleCoordinator extends ConsumerStatefulWidget {
       _AppLifecycleCoordinatorState();
 }
 
-class _AppLifecycleCoordinatorState extends ConsumerState<AppLifecycleCoordinator>
+class _AppLifecycleCoordinatorState
+    extends ConsumerState<AppLifecycleCoordinator>
     with WidgetsBindingObserver {
   @override
   void initState() {

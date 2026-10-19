@@ -1,16 +1,16 @@
 import 'dart:async';
 
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/setting_row.dart';
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/data/colmi/colmi_ota_engine.dart';
-import 'package:colmi_portal/domain/models/firmware_image.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/domain/models/battery_report.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/data/colmi/colmi_ota_engine.dart';
+import 'package:ring_companion/domain/models/firmware_image.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/domain/models/battery_report.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,11 +48,11 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
     super.initState();
     final repository = ref.read(ringRepositoryProvider);
     _progress = repository.firmwareUpdates.current;
-    _progressSubscription = repository.firmwareUpdates.progress.listen(
-      (progress) {
-        if (mounted) setState(() => _progress = progress);
-      },
-    );
+    _progressSubscription = repository.firmwareUpdates.progress.listen((
+      progress,
+    ) {
+      if (mounted) setState(() => _progress = progress);
+    });
   }
 
   @override
@@ -90,14 +90,15 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
   Future<void> _probe() async {
     setState(() => _busy = true);
     try {
-      final supported =
-          await ref.read(ringRepositoryProvider).probeFirmwareSupport();
+      final supported = await ref
+          .read(ringRepositoryProvider)
+          .probeFirmwareSupport();
       _say(
         supported
             ? 'The ring accepted the first step of an update, so it does '
-                'speak this protocol. Nothing was written to it.'
+                  'speak this protocol. Nothing was written to it.'
             : 'The ring did not answer. It may not accept firmware from '
-                'this app.',
+                  'this app.',
         bad: !supported,
       );
     } on RingException catch (error) {
@@ -145,6 +146,34 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
     final colors = context.colors;
     final theme = Theme.of(context);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
+    if (!const bool.fromEnvironment('ENABLE_EXPERIMENTAL_OTA')) {
+      return AppScreen(
+        title: 'Firmware',
+        slivers: [
+          ScreenContent(
+            children: [
+              SettingGroup(
+                title: 'Your ring',
+                children: [
+                  SettingRow(
+                    title: 'Installed firmware',
+                    value: status.firmwareRevision ?? 'Connect to read',
+                  ),
+                  SettingRow(
+                    title: 'Hardware',
+                    value: status.hardwareRevision ?? 'Connect to read',
+                  ),
+                ],
+              ),
+              const Gap.section(),
+              const Text(
+                'Firmware updates are managed through the manufacturer’s app. This version of Ring Rhythm does not install firmware files.',
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     final image = _image;
     final verdict = image?.verdictFor(status.hardwareRevision);
     final running = _progress.isRunning;
@@ -156,7 +185,8 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
           children: [
             SettingGroup(
               title: 'On the ring',
-              footer: 'The hardware revision is what says which firmware '
+              footer:
+                  'The hardware revision is what says which firmware '
                   'files belong to this ring. Vendor builds are published '
                   'under a folder named for it, and their filenames start '
                   'with the same model.',
@@ -176,7 +206,8 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
               accent: colors.alert,
               icon: Icons.warning_amber_rounded,
               emphasis: true,
-              message: 'The ring checks only that what arrives matches the '
+              message:
+                  'The ring checks only that what arrives matches the '
                   'length and checksums it was told to expect — both '
                   'computed from the file you choose. It cannot tell whether '
                   'the firmware is meant for it, and installing one that is '
@@ -196,15 +227,17 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
             const Gap.section(),
             const SectionHeader(
               'Check first',
-              subtitle: 'Sends the opening step of an update and listens for '
+              subtitle:
+                  'Sends the opening step of an update and listens for '
                   'the answer. No firmware is offered and nothing is '
                   'written.',
             ),
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton.tonal(
-                onPressed:
-                    status.isConnected && !_busy && !running ? _probe : null,
+                onPressed: status.isConnected && !_busy && !running
+                    ? _probe
+                    : null,
                 child: const Text('Check the ring accepts updates'),
               ),
             ),
@@ -214,7 +247,9 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton(
                 onPressed: _busy || running ? null : _pickFile,
-                child: Text(image == null ? 'Choose a file…' : 'Choose another'),
+                child: Text(
+                  image == null ? 'Choose a file…' : 'Choose another',
+                ),
               ),
             ),
             if (image != null) ...[
@@ -234,21 +269,24 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
               const Gap(10),
               Text(
                 _progress.label,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.inkMuted),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.inkMuted,
+                ),
               ),
               const Gap(6),
               Text(
                 'Keep the ring still and close to this device. Do not close '
                 'the app.',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.inkFaint),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.inkFaint,
+                ),
               ),
             ] else
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton(
-                  onPressed: image != null &&
+                  onPressed:
+                      image != null &&
                           !verdict!.isRefusal &&
                           status.isConnected &&
                           !_busy
@@ -261,8 +299,9 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
               const Gap(12),
               Text(
                 'Your ring is not connected.',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.inkFaint),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.inkFaint,
+                ),
               ),
             ],
             if (_outcome != null) ...[
@@ -294,29 +333,29 @@ class _FileSummary extends StatelessWidget {
 
     final (message, accent) = switch (verdict) {
       FirmwareVerdict.matches => (
-          'Built for this ring, going by its name.',
-          colors.deep,
-        ),
+        'Built for this ring, going by its name.',
+        colors.deep,
+      ),
       FirmwareVerdict.wrongModel => (
-          'This file names a different model than your ring reports. '
-              'Installing it would brick the ring, so it will not be sent.',
-          colors.alert,
-        ),
+        'This file names a different model than your ring reports. '
+            'Installing it would brick the ring, so it will not be sent.',
+        colors.alert,
+      ),
       FirmwareVerdict.unknownRing => (
-          'Your ring has not reported a hardware revision, so there is '
-              'nothing to check this file against. Connect the ring, or be '
-              'certain yourself.',
-          colors.awake,
-        ),
+        'Your ring has not reported a hardware revision, so there is '
+            'nothing to check this file against. Connect the ring, or be '
+            'certain yourself.',
+        colors.awake,
+      ),
       FirmwareVerdict.unnamed => (
-          'This filename does not say which model it is for. Only continue '
-              'if you know where it came from.',
-          colors.awake,
-        ),
+        'This filename does not say which model it is for. Only continue '
+            'if you know where it came from.',
+        colors.awake,
+      ),
       FirmwareVerdict.implausibleSize => (
-          'At $kilobytes KB this is not a ring firmware image.',
-          colors.alert,
-        ),
+        'At $kilobytes KB this is not a ring firmware image.',
+        colors.alert,
+      ),
       FirmwareVerdict.empty => ('That file is empty.', colors.alert),
     };
 
@@ -356,8 +395,7 @@ class _ConfirmDialog extends StatelessWidget {
     // has actually started moving, which is the only thing the gauge says
     // that is worth anything: a level reading 100 an hour before the ring
     // dies would have passed the old check.
-    final lowPower =
-        !status.charging && battery.trend == BatteryTrend.falling;
+    final lowPower = !status.charging && battery.trend == BatteryTrend.falling;
 
     return AlertDialog(
       title: const Text('Install this firmware?'),

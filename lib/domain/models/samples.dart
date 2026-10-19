@@ -10,14 +10,14 @@ enum MetricStream {
   sleep;
 
   String get label => switch (this) {
-        MetricStream.heartRate => 'Heart rate',
-        MetricStream.spO2 => 'Blood oxygen',
-        MetricStream.hrv => 'HRV',
-        MetricStream.stress => 'Stress',
-        MetricStream.temperature => 'Temperature',
-        MetricStream.activity => 'Activity',
-        MetricStream.sleep => 'Sleep',
-      };
+    MetricStream.heartRate => 'Heart rate',
+    MetricStream.spO2 => 'Blood oxygen',
+    MetricStream.hrv => 'HRV',
+    MetricStream.stress => 'Stress',
+    MetricStream.temperature => 'Temperature',
+    MetricStream.activity => 'Activity',
+    MetricStream.sleep => 'Sleep',
+  };
 }
 
 /// Where a heart-rate reading came from. Log samples are the ring's own

@@ -1,19 +1,19 @@
 import 'dart:async';
 
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/fact_row.dart';
-import 'package:colmi_portal/core/widgets/hero_figure.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/domain/models/active_workout.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/features/activity/workout_sheet.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/domain/models/active_workout.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/features/activity/workout_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,7 +100,9 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
 
   void _fail(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _discard() async {
@@ -165,11 +167,11 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       Notice(
         message: status.isConnected
             ? 'Keep the app open and the ring within reach, and your heart '
-                'rate and motion are recorded as it happens. That draws on '
-                'the ring battery.'
+                  'rate and motion are recorded as it happens. That draws on '
+                  'the ring battery.'
             : 'The ring is not connected, so this will be recorded by its '
-                'start and end and filled in from the ring’s own log at the '
-                'next sync.',
+                  'start and end and filled in from the ring’s own log at the '
+                  'next sync.',
         accent: status.isConnected ? colors.awake : colors.alert,
         icon: status.isConnected
             ? Icons.bluetooth_connected
@@ -192,8 +194,9 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     final colors = context.colors;
     final profile = ref.watch(heartRateProfileProvider).value;
     final bpm = active.heartRate;
-    final intensity =
-        bpm == null || profile == null ? null : profile.intensityOf(bpm);
+    final intensity = bpm == null || profile == null
+        ? null
+        : profile.intensityOf(bpm);
 
     return [
       Text(
@@ -233,14 +236,12 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       Notice(
         message: active.capturingLive
             ? 'Recording heart rate and motion from the ring. Keep this app '
-                'open — once the phone sleeps, the stream stops.'
+                  'open — once the phone sleeps, the stream stops.'
             : 'Not streaming from the ring. The session is still recorded by '
-                'its start and end, and filled in from the ring’s own log at '
-                'the next sync.',
+                  'its start and end, and filled in from the ring’s own log at '
+                  'the next sync.',
         accent: active.capturingLive ? colors.awake : colors.inkMuted,
-        icon: active.capturingLive
-            ? Icons.sensors
-            : Icons.sensors_off_outlined,
+        icon: active.capturingLive ? Icons.sensors : Icons.sensors_off_outlined,
       ),
       const Gap(26),
       Text(
@@ -250,8 +251,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       const SizedBox(height: 10),
       _KindPicker(
         selected: active.kind,
-        onChanged: (kind) =>
-            ref.read(workoutRepositoryProvider).setKind(kind),
+        onChanged: (kind) => ref.read(workoutRepositoryProvider).setKind(kind),
       ),
       const Gap(26),
       SizedBox(

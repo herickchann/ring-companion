@@ -4,10 +4,10 @@ enum ScoreKind {
   activity;
 
   String get label => switch (this) {
-        ScoreKind.readiness => 'Readiness',
-        ScoreKind.sleep => 'Sleep',
-        ScoreKind.activity => 'Activity',
-      };
+    ScoreKind.readiness => 'Readiness',
+    ScoreKind.sleep => 'Sleep',
+    ScoreKind.activity => 'Activity',
+  };
 }
 
 /// One weighted input to a score, retained so any number can be explained
@@ -91,11 +91,11 @@ class DailyScore {
   }
 
   String get label => switch (value) {
-        >= 85 => 'Optimal',
-        >= 70 => 'Good',
-        >= 60 => 'Fair',
-        _ => 'Pay attention',
-      };
+    >= 85 => 'Optimal',
+    >= 70 => 'Good',
+    >= 60 => 'Fair',
+    _ => 'Pay attention',
+  };
 }
 
 /// The typical value and spread for one metric, the reference every
@@ -110,9 +110,9 @@ class MetricBaseline {
 
   /// An empty baseline, for a metric with no history at all.
   const MetricBaseline.none(this.metric)
-      : typical = 0,
-        standardDeviation = 0,
-        sampleCount = 0;
+    : typical = 0,
+      standardDeviation = 0,
+      sampleCount = 0;
 
   final String metric;
 

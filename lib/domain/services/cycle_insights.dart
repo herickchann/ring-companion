@@ -1,5 +1,5 @@
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 
 enum CyclePhaseGuess { follicular, luteal, unknown }
 
@@ -49,10 +49,9 @@ class CycleInsights {
     required List<DailyMetrics> history,
     required MetricBaseline temperatureBaseline,
   }) {
-    final withTemperature = history
-        .where((day) => day.skinTemperature != null)
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final withTemperature =
+        history.where((day) => day.skinTemperature != null).toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
 
     if (withTemperature.length < requiredDays ||
         !temperatureBaseline.isUsable) {
@@ -103,8 +102,9 @@ class CycleInsights {
         (i - 1).clamp(0, signals.length - 1),
         (i + 2).clamp(0, signals.length),
       );
-      final lutealCount =
-          window.where((s) => s.phase == CyclePhaseGuess.luteal).length;
+      final lutealCount = window
+          .where((s) => s.phase == CyclePhaseGuess.luteal)
+          .length;
       result.add(
         CycleSignal(
           date: signals[i].date,

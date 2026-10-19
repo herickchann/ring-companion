@@ -1,10 +1,10 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/ring_model.dart';
-import 'package:colmi_portal/domain/models/ring_finish.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/ring_model.dart';
+import 'package:ring_companion/domain/models/ring_finish.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

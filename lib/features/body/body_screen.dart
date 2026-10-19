@@ -1,18 +1,18 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/fact_row.dart';
-import 'package:colmi_portal/core/widgets/hero_figure.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/sparkline.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/day_tag.dart';
-import 'package:colmi_portal/domain/services/body_week.dart';
-import 'package:colmi_portal/domain/services/illness_signature.dart';
-import 'package:colmi_portal/domain/services/strain_watch.dart';
-import 'package:colmi_portal/features/tags/tag_sheet.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/sparkline.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/day_tag.dart';
+import 'package:ring_companion/domain/services/body_week.dart';
+import 'package:ring_companion/domain/services/illness_signature.dart';
+import 'package:ring_companion/domain/services/strain_watch.dart';
+import 'package:ring_companion/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -64,7 +64,8 @@ class BodyScreen extends ConsumerWidget {
         const Gap.section(),
         const SectionHeader(
           'Temperature this week',
-          subtitle: 'Each night against your usual. Finger temperature means '
+          subtitle:
+              'Each night against your usual. Finger temperature means '
               'something as a change, never as a value.',
         ),
         if (week != null) _TemperatureWeek(week: week),
@@ -77,13 +78,15 @@ class BodyScreen extends ConsumerWidget {
         const Gap.section(),
         const SectionHeader(
           'Your pattern',
-          subtitle: 'What your signals did around the days you marked as '
+          subtitle:
+              'What your signals did around the days you marked as '
               'feeling unwell.',
         ),
         if (signature != null) _Pattern(signature: signature),
         const Gap.section(),
         Notice(
-          message: 'This compares your nights with your own usual. It is not '
+          message:
+              'This compares your nights with your own usual. It is not '
               'a medical assessment, and how you feel always outranks what a '
               'ring reads.',
           accent: colors.inkFaint,
@@ -102,8 +105,9 @@ class _UnwellToggle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = startOfDay(DateTime.now());
     final rows = ref.watch(tagsProvider(today)).value ?? const <DayTagRow>[];
-    final existing =
-        rows.where((row) => row.kind == DayTagKind.unwell.id).firstOrNull;
+    final existing = rows
+        .where((row) => row.kind == DayTagKind.unwell.id)
+        .firstOrNull;
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -184,7 +188,8 @@ class _NightGrid extends StatelessWidget {
           row(
             signal.title,
             [for (final night in nights) _Dot(state: stateOf(night, signal))],
-            semantics: '${signal.title}: off your usual on '
+            semantics:
+                '${signal.title}: off your usual on '
                 '${nights.where((n) => stateOf(n, signal) == _DotState.off).length} '
                 'of ${nights.length} nights.',
           ),
@@ -219,7 +224,8 @@ class _NightGrid extends StatelessWidget {
                 ],
               ),
           ],
-          semantics: '${report.strainedNights} of ${nights.length} nights '
+          semantics:
+              '${report.strainedNights} of ${nights.length} nights '
               'strained.',
         ),
         const SizedBox(height: 10),
@@ -249,32 +255,23 @@ class _Dot extends StatelessWidget {
     const size = 12.0;
 
     return switch (state) {
-      _DotState.missing => Container(
-          width: 8,
-          height: 2,
-          color: colors.line,
-        ),
+      _DotState.missing => Container(width: 8, height: 2, color: colors.line),
       _DotState.off => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: colors.alert,
-            shape: BoxShape.circle,
-          ),
-        ),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: colors.alert, shape: BoxShape.circle),
+      ),
       _DotState.within || _DotState.setAside => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: state == _DotState.within
-                  ? colors.inkMuted
-                  : colors.line,
-              width: 1.5,
-            ),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: state == _DotState.within ? colors.inkMuted : colors.line,
+            width: 1.5,
           ),
         ),
+      ),
     };
   }
 }
@@ -293,7 +290,8 @@ class _TemperatureWeek extends StatelessWidget {
       return const EmptyState(
         icon: Icons.thermostat_outlined,
         title: 'Not enough temperature this week',
-        message: 'This needs at least four nights of overnight temperature '
+        message:
+            'This needs at least four nights of overnight temperature '
             'and a few weeks before them to compare against.',
       );
     }
@@ -443,7 +441,8 @@ class _Pattern extends StatelessWidget {
         title: signature.episodes == 0
             ? 'Nothing to learn from yet'
             : 'One illness marked so far',
-        message: 'Mark a day “Feeling unwell” whenever you are ill. After two '
+        message:
+            'Mark a day “Feeling unwell” whenever you are ill. After two '
             'separate times, this shows which of your signals moved first, '
             'and the watch above starts listening for it.',
       );
@@ -487,8 +486,8 @@ class _Pattern extends StatelessWidget {
   /// Lead zero is the night that ended on the first day marked: the night
   /// before feeling unwell.
   static String _when(int leadNights) => switch (leadNights) {
-        < 0 => 'only after you felt unwell',
-        0 => 'the night before you felt unwell',
-        _ => '${leadNights + 1} nights before you felt unwell',
-      };
+    < 0 => 'only after you felt unwell',
+    0 => 'the night before you felt unwell',
+    _ => '${leadNights + 1} nights before you felt unwell',
+  };
 }

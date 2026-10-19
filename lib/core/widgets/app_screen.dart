@@ -1,5 +1,5 @@
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The one page shell.
@@ -33,8 +33,7 @@ class AppScreen extends StatelessWidget {
     final colors = context.colors;
 
     final scroll = CustomScrollView(
-      physics:
-          onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
+      physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverAppBar(
           pinned: true,

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The dial a timed measurement runs inside.
@@ -55,9 +55,7 @@ class _MeasurementDialState extends State<MeasurementDial>
   Duration get _beatPeriod {
     final bpm = widget.pulseBpm;
     if (bpm == null || bpm <= 0) return const Duration(milliseconds: 1500);
-    return Duration(
-      milliseconds: (60000 / bpm).round().clamp(320, 2000),
-    );
+    return Duration(milliseconds: (60000 / bpm).round().clamp(320, 2000));
   }
 
   @override
@@ -97,9 +95,7 @@ class _MeasurementDialState extends State<MeasurementDial>
         builder: (context, child) {
           // A heartbeat is a sharp contraction and a slow relax, not a sine
           // wave — cubing the falling edge is what makes it read as a thump.
-          final beat = reduced
-              ? 0.0
-              : math.pow(1 - _pulse.value, 3).toDouble();
+          final beat = reduced ? 0.0 : math.pow(1 - _pulse.value, 3).toDouble();
           return CustomPaint(
             painter: _DialPainter(
               progress: widget.progress.clamp(0.0, 1.0),
@@ -117,17 +113,20 @@ class _MeasurementDialState extends State<MeasurementDial>
             children: [
               Text(
                 widget.value ?? '—',
-                style: AppTheme.numeral(
-                  // A small dial cannot carry the display step without the
-                  // numerals colliding with their own track.
-                  widget.size < 165
-                      ? theme.textTheme.headlineMedium
-                      : theme.textTheme.displayMedium,
-                )?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                  color: widget.value == null ? colors.inkFaint : colors.ink,
-                ),
+                style:
+                    AppTheme.numeral(
+                      // A small dial cannot carry the display step without the
+                      // numerals colliding with their own track.
+                      widget.size < 165
+                          ? theme.textTheme.headlineMedium
+                          : theme.textTheme.displayMedium,
+                    )?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                      color: widget.value == null
+                          ? colors.inkFaint
+                          : colors.ink,
+                    ),
               ),
               if (widget.unit != null) ...[
                 const SizedBox(height: 4),

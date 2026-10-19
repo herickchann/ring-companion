@@ -1,14 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/colmi/parsers/parse_result.dart';
-import 'package:colmi_portal/domain/models/ring_alarm.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/domain/models/ring_alarm.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
 
 DateTime _midnightDaysAgo(int daysAgo, DateTime now) {
-  final day = now.subtract(Duration(days: daysAgo));
-  return DateTime(day.year, day.month, day.day);
+  return DateTime(now.year, now.month, now.day - daysAgo);
 }
 
 /// Decodes `BIG_DATA_TYPE_SLEEP` (`0xBC` / `0x27`).
@@ -19,6 +18,9 @@ DateTime _midnightDaysAgo(int daysAgo, DateTime now) {
 /// began before midnight, so it belongs to the previous evening.
 class SleepParser {
   StreamParseResult<SleepSession> parse(Uint8List frame, {DateTime? now}) {
+    if (frame.length < ColmiLimits.v2HeaderLength) {
+      return const StreamParseResult.noData();
+    }
     final clock = now ?? DateTime.now();
     final declaredLength = frame[2] | (frame[3] << 8);
     if (declaredLength < 2 || frame.length <= 7) {
@@ -42,9 +44,11 @@ class SleepParser {
       final midnight = _midnightDaysAgo(daysAgo, clock);
       // A start later than the end means the night began before midnight.
       final start = midnight.add(
-        Duration(minutes: startMinutes > endMinutes
-            ? startMinutes - 1440
-            : startMinutes),
+        Duration(
+          minutes: startMinutes > endMinutes
+              ? startMinutes - 1440
+              : startMinutes,
+        ),
       );
       final end = midnight.add(Duration(minutes: endMinutes));
 
@@ -65,9 +69,7 @@ class SleepParser {
       }
 
       if (segments.isNotEmpty) {
-        sessions.add(
-          SleepSession(start: start, end: end, segments: segments),
-        );
+        sessions.add(SleepSession(start: start, end: end, segments: segments));
       }
     }
 
@@ -83,6 +85,9 @@ class SleepParser {
 /// bounds are kept — the spread is the interesting part overnight.
 class SpO2HistoryParser {
   StreamParseResult<SpO2Sample> parse(Uint8List frame, {DateTime? now}) {
+    if (frame.length < ColmiLimits.v2HeaderLength) {
+      return const StreamParseResult.noData();
+    }
     final clock = now ?? DateTime.now();
     final length = frame[2] | (frame[3] << 8);
     if (length <= 0) return const StreamParseResult.noData();
@@ -129,10 +134,10 @@ class SpO2HistoryParser {
 class TemperatureParser {
   static const _minimumFrameLength = 50;
 
-  StreamParseResult<TemperatureSample> parse(
-    Uint8List frame, {
-    DateTime? now,
-  }) {
+  StreamParseResult<TemperatureSample> parse(Uint8List frame, {DateTime? now}) {
+    if (frame.length < ColmiLimits.v2HeaderLength) {
+      return const StreamParseResult.noData();
+    }
     final clock = now ?? DateTime.now();
     final length = frame[2] | (frame[3] << 8);
     if (length < _minimumFrameLength) {
@@ -183,6 +188,9 @@ class TemperatureParser {
 /// Decodes `BIG_DATA_TYPE_ALARM` (`0xBC` / `0x2C`).
 class AlarmParser {
   StreamParseResult<RingAlarm> parse(Uint8List frame) {
+    if (frame.length < ColmiLimits.v2HeaderLength + 2) {
+      return const StreamParseResult.noData();
+    }
     final length = frame[2] | (frame[3] << 8);
     var index = ColmiLimits.v2HeaderLength;
     if (length < 2 || index >= frame.length) {

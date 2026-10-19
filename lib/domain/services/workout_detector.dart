@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 
 /// A session on record: found in the history, or recorded by the wearer.
 class DetectedWorkout {
@@ -137,7 +137,10 @@ class WorkoutDetector {
   double _floorFor(Duration span) {
     final scaled = minimumStepsPerQuarterHour * span.inMinutes / _quarterHour;
     if (span.inMinutes <= _quarterHour) return scaled;
-    return math.max(scaled, (minimumActiveMinutes * _moderateCadence).toDouble());
+    return math.max(
+      scaled,
+      (minimumActiveMinutes * _moderateCadence).toDouble(),
+    );
   }
 
   List<DetectedWorkout> detect(
@@ -193,8 +196,9 @@ class WorkoutDetector {
     var start = run.first.timestamp;
     var end = run.last.timestamp.add(span);
     final steps = run.fold<int>(0, (sum, i) => sum + i.steps);
-    final calories =
-        run.fold<double>(0, (sum, i) => sum + i.kilocalories).round();
+    final calories = run
+        .fold<double>(0, (sum, i) => sum + i.kilocalories)
+        .round();
 
     if (profile != null && span.inMinutes > _quarterHour) {
       final trimmed = _trimToEffort(start, end, span, heartRate, profile);
@@ -205,16 +209,13 @@ class WorkoutDetector {
     }
 
     final duringWorkout = heartRate
-        .where(
-          (s) =>
-              !s.timestamp.isBefore(start) && s.timestamp.isBefore(end),
-        )
+        .where((s) => !s.timestamp.isBefore(start) && s.timestamp.isBefore(end))
         .map((s) => s.bpm)
         .toList();
     final averageHeartRate = duringWorkout.isEmpty
         ? null
         : (duringWorkout.reduce((a, b) => a + b) / duringWorkout.length)
-            .round();
+              .round();
 
     final minutes = end.difference(start).inMinutes;
     final cadence = minutes <= 0 ? 0.0 : steps / minutes;
@@ -259,7 +260,10 @@ class WorkoutDetector {
 
     final gaps = <double>[
       for (var i = 1; i < window.length; i++)
-        window[i].timestamp.difference(window[i - 1].timestamp).inSeconds.toDouble(),
+        window[i].timestamp
+            .difference(window[i - 1].timestamp)
+            .inSeconds
+            .toDouble(),
     ];
     final typical = Duration(seconds: RobustStats.median(gaps)!.round());
     if (typical <= Duration.zero) return null;
@@ -275,7 +279,8 @@ class WorkoutDetector {
     var seedTo = -1;
     var runFrom = -1;
     for (var i = 0; i <= window.length; i++) {
-      final inBout = i < window.length &&
+      final inBout =
+          i < window.length &&
           !window[i].timestamp.isBefore(from) &&
           window[i].timestamp.isBefore(to) &&
           intensity[i] >= _seedIntensity &&

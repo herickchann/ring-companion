@@ -1,34 +1,36 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/entrance.dart';
-import 'package:colmi_portal/core/widgets/hero_figure.dart';
-import 'package:colmi_portal/core/widgets/metric_tile.dart';
-import 'package:colmi_portal/core/widgets/ring_glyph.dart';
-import 'package:colmi_portal/core/widgets/series_chart.dart';
-import 'package:colmi_portal/core/widgets/sparkline.dart';
-import 'package:colmi_portal/core/widgets/sync_sonar.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/battery_report.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/day_brief.dart';
-import 'package:colmi_portal/domain/services/strain_watch.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/features/activity/workout_sheet.dart';
-import 'package:colmi_portal/features/body/body_screen.dart';
-import 'package:colmi_portal/features/home/pillar_card.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/entrance.dart';
+import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/metric_tile.dart';
+import 'package:ring_companion/core/widgets/ring_glyph.dart';
+import 'package:ring_companion/core/widgets/series_chart.dart';
+import 'package:ring_companion/core/widgets/sparkline.dart';
+import 'package:ring_companion/core/widgets/sync_sonar.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/battery_report.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/day_brief.dart';
+import 'package:ring_companion/domain/services/strain_watch.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/features/activity/workout_sheet.dart';
+import 'package:ring_companion/features/body/body_screen.dart';
+import 'package:ring_companion/features/home/pillar_card.dart';
 import 'package:flutter/material.dart';
+import 'readiness_card.dart';
+import 'connection_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -57,11 +59,14 @@ class TodayScreen extends ConsumerWidget {
     final scoreList = ref.watch(scoresProvider(today)).value ?? const [];
     final scores = {for (final score in scoreList) score.kind: score};
     final strain = ref.watch(strainReportProvider).value;
-    final pendingWorkouts = ref.watch(pendingWorkoutsProvider).value ?? const [];
+    final pendingWorkouts =
+        ref.watch(pendingWorkoutsProvider).value ?? const [];
 
     final session = metrics?.sleep;
     final resting = metrics?.restingHeartRate?.round();
-    final steps = metrics?.steps;
+    final steps = metrics?.activityIntervals.isNotEmpty == true
+        ? metrics?.steps
+        : null;
 
     return AppScreen(
       title: _greeting(now),
@@ -73,8 +78,7 @@ class TodayScreen extends ConsumerWidget {
           icon: _RingPip(
             status: status,
             battery:
-                ref.watch(batteryReportProvider).value ??
-                const BatteryReport(),
+                ref.watch(batteryReportProvider).value ?? const BatteryReport(),
           ),
         ),
       ],
@@ -83,13 +87,25 @@ class TodayScreen extends ConsumerWidget {
           children: [
             Text(Format.longDate(today), style: theme.textTheme.bodySmall),
             const Gap(16),
+            ConnectionCard(status: status, onSync: () => repository.syncNow()),
+            if (status.isPaired) const Gap(20),
 
             // Sync takes the summary's place while it runs. A sentence about
             // numbers that are about to change invites reading them.
             if (status.sync.isRunning)
               Center(child: SyncSonar(progress: status.sync))
             else
-              _Summary(scores: scores, status: status),
+              status.isPaired
+                  ? ReadinessCard(
+                      score:
+                          scores[ScoreKind.readiness] ??
+                          DailyScore.unavailable(
+                            kind: ScoreKind.readiness,
+                            date: today,
+                            availability: ScoreAvailability.noData,
+                          ),
+                    )
+                  : _Summary(scores: scores, status: status),
 
             // Only when there is something to say. A standing "all clear"
             // would be one more line to read past every morning.
@@ -490,27 +506,24 @@ class _RingPipState extends State<_RingPip>
       // it reads 100 until it collapses, so a threshold on the level itself
       // would never get to speak.
       _ when status.isConnected => (
-          switch (battery.trend) {
-            BatteryTrend.falling => '${battery.level}%',
-            _ => '',
-          },
-          switch (battery.trend) {
-            BatteryTrend.falling when battery.needsAttention => colors.alert,
-            BatteryTrend.falling => colors.awake,
-            _ => colors.inkMuted,
-          },
-          switch (battery.trend) {
-            BatteryTrend.falling =>
-              'Ring connected, battery at ${battery.level} percent '
-                  'and falling.',
-            _ => 'Ring connected.',
-          },
-        ),
+        battery.level == null ? '—' : '${battery.level}%',
+        switch (battery.trend) {
+          BatteryTrend.falling when battery.needsAttention => colors.alert,
+          BatteryTrend.falling => colors.awake,
+          _ => colors.inkMuted,
+        },
+        switch (battery.trend) {
+          BatteryTrend.falling =>
+            'Ring connected, battery at ${battery.level} percent '
+                'and falling.',
+          _ => 'Ring connected.',
+        },
+      ),
       _ when _searching => (
-          'Connecting',
-          colors.inkMuted,
-          'Connecting to your ring.',
-        ),
+        'Connecting',
+        colors.inkMuted,
+        'Connecting to your ring.',
+      ),
       _ => ('Offline', colors.inkFaint, 'Ring offline.'),
     };
 
@@ -522,9 +535,10 @@ class _RingPipState extends State<_RingPip>
     // still, so motion itself means "working on it".
     final glyph = FadeTransition(
       opacity: _breath.drive(
-        Tween<double>(begin: 0.3, end: 1).chain(
-          CurveTween(curve: Curves.easeInOut),
-        ),
+        Tween<double>(
+          begin: 0.3,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
       ),
       child: IconTheme(
         data: IconThemeData(color: color, size: 16),

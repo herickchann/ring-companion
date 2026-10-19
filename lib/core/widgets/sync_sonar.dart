@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/data/colmi/colmi_sync_engine.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
 import 'package:flutter/material.dart';
 
 /// Sync progress as a pulse rather than a spinner.
@@ -11,11 +11,7 @@ import 'package:flutter/material.dart';
 /// visible as a specific sensor going quiet rather than an indeterminate bar
 /// that says nothing.
 class SyncSonar extends StatefulWidget {
-  const SyncSonar({
-    super.key,
-    required this.progress,
-    this.size = 96,
-  });
+  const SyncSonar({super.key, required this.progress, this.size = 96});
 
   final SyncProgress progress;
   final double size;
@@ -179,9 +175,7 @@ class _SonarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SonarPainter old) =>
-      old.phase != phase ||
-      old.fraction != fraction ||
-      old.active != active;
+      old.phase != phase || old.fraction != fraction || old.active != active;
 }
 
 /// Per-stage sync status, so "couldn't read sleep" is legible.
@@ -199,36 +193,28 @@ class SyncStageList extends StatelessWidget {
       children: SyncStage.values.map((stage) {
         final status = progress.statusOf(stage);
         final (icon, color, note) = switch (status) {
-          SyncStageStatus.done => (
-              Icons.check_circle,
-              colors.deep,
-              'Read',
-            ),
+          SyncStageStatus.done => (Icons.check_circle, colors.deep, 'Read'),
           SyncStageStatus.empty => (
-              Icons.remove_circle_outline,
-              colors.inkFaint,
-              'Nothing recorded',
-            ),
+            Icons.remove_circle_outline,
+            colors.inkFaint,
+            'Nothing recorded',
+          ),
           SyncStageStatus.skipped => (
-              Icons.timer_off_outlined,
-              colors.awake,
-              'Sensor did not answer',
-            ),
+            Icons.timer_off_outlined,
+            colors.awake,
+            'Sensor did not answer',
+          ),
           SyncStageStatus.failed => (
-              Icons.error_outline,
-              colors.alert,
-              'Failed',
-            ),
-          SyncStageStatus.running => (
-              Icons.sync,
-              colors.light,
-              'Reading…',
-            ),
+            Icons.error_outline,
+            colors.alert,
+            'Failed',
+          ),
+          SyncStageStatus.running => (Icons.sync, colors.light, 'Reading…'),
           SyncStageStatus.pending => (
-              Icons.circle_outlined,
-              colors.inkFaint,
-              'Waiting',
-            ),
+            Icons.circle_outlined,
+            colors.inkFaint,
+            'Waiting',
+          ),
         };
 
         return Padding(

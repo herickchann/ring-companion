@@ -12,11 +12,11 @@ enum RingFinish {
   roseGold;
 
   String get label => switch (this) {
-        RingFinish.silver => 'Silver',
-        RingFinish.black => 'Black',
-        RingFinish.gold => 'Gold',
-        RingFinish.roseGold => 'Rose gold',
-      };
+    RingFinish.silver => 'Silver',
+    RingFinish.black => 'Black',
+    RingFinish.gold => 'Gold',
+    RingFinish.roseGold => 'Rose gold',
+  };
 
   /// Persisted by name rather than by index, so adding a finish later cannot
   /// silently repaint every ring already stored.

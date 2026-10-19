@@ -1,7 +1,7 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,11 +48,11 @@ class _HypnogramState extends State<Hypnogram>
   }
 
   Color _stageColor(AppColors colors, SleepStage stage) => switch (stage) {
-        SleepStage.deep => colors.deep,
-        SleepStage.light => colors.light,
-        SleepStage.rem => colors.rem,
-        SleepStage.awake => colors.awake,
-      };
+    SleepStage.deep => colors.deep,
+    SleepStage.light => colors.light,
+    SleepStage.rem => colors.rem,
+    SleepStage.awake => colors.awake,
+  };
 
   void _updateScrub(Offset localPosition, double width) {
     final fraction = (localPosition.dx / width).clamp(0.0, 1.0);
@@ -155,12 +155,13 @@ class _HypnogramState extends State<Hypnogram>
               onHorizontalDragUpdate: widget.interactive
                   ? (details) => _updateScrub(details.localPosition, width)
                   : null,
-              onHorizontalDragEnd:
-                  widget.interactive ? (_) => _endScrub() : null,
-              onHorizontalDragCancel:
-                  widget.interactive ? _endScrub : null,
+              onHorizontalDragEnd: widget.interactive
+                  ? (_) => _endScrub()
+                  : null,
+              onHorizontalDragCancel: widget.interactive ? _endScrub : null,
               child: Semantics(
-                label: 'Sleep stages from ${Format.time(session.start)} to '
+                label:
+                    'Sleep stages from ${Format.time(session.start)} to '
                     '${Format.time(session.end)}. '
                     '${Format.duration(session.asleepMinutes)} asleep.',
                 child: AnimatedBuilder(
@@ -286,9 +287,7 @@ class _HypnogramPainter extends CustomPainter {
     canvas.save();
     // The wipe: clip to a growing window rather than fading each band, so the
     // night reads as replaying in order.
-    canvas.clipRect(
-      Rect.fromLTWH(0, 0, size.width * reveal, size.height),
-    );
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * reveal, size.height));
 
     var elapsed = 0;
     for (final segment in session.segments) {
@@ -346,15 +345,12 @@ class _HypnogramPainter extends CustomPainter {
       )..layout();
 
       // Keep the first and last labels inside the canvas.
-      final dx = (x - painter.width / 2)
-          .clamp(0.0, size.width - painter.width);
+      final dx = (x - painter.width / 2).clamp(0.0, size.width - painter.width);
       painter.paint(canvas, Offset(dx, chartHeight + 6));
     }
   }
 
   @override
   bool shouldRepaint(covariant _HypnogramPainter old) =>
-      old.reveal != reveal ||
-      old.scrub != scrub ||
-      old.session != session;
+      old.reveal != reveal || old.scrub != scrub || old.session != session;
 }

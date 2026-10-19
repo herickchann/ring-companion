@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/exercise_reference.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/domain/models/exercise_reference.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 
 /// A session the wearer has said what it was.
 class LabelledWorkout {
@@ -64,20 +64,20 @@ class WorkoutGuess {
   /// agree or disagree with, instead of a label that appeared.
   String get reason => kind == WorkoutKind.other
       ? 'It does not clearly match any one activity yet. Tell it what this '
-          'was and it will know the next time.'
+            'was and it will know the next time.'
       : _reason;
 
   String get _reason => switch (basis) {
-        GuessBasis.preset =>
-          'Steps and heart rate fit what ${kind.label.toLowerCase()} usually '
-              'looks like. Tell it what this was and it will learn yours.',
-        GuessBasis.blended =>
-          'Fits ${kind.label.toLowerCase()} — it resembles '
-              '${examples == 1 ? 'the one session' : '$examples of your sessions'} '
-              "you've labelled, and the usual pattern.",
-        GuessBasis.personal =>
-          'Matches $examples of your ${kind.label.toLowerCase()} sessions.',
-      };
+    GuessBasis.preset =>
+      'Steps and heart rate fit what ${kind.label.toLowerCase()} usually '
+          'looks like. Tell it what this was and it will learn yours.',
+    GuessBasis.blended =>
+      'Fits ${kind.label.toLowerCase()} — it resembles '
+          '${examples == 1 ? 'the one session' : '$examples of your sessions'} '
+          "you've labelled, and the usual pattern.",
+    GuessBasis.personal =>
+      'Matches $examples of your ${kind.label.toLowerCase()} sessions.',
+  };
 }
 
 /// How well the classifier is doing on the wearer's own record.
@@ -90,10 +90,10 @@ class LearningReport {
   });
 
   const LearningReport.empty()
-      : labelled = 0,
-        kinds = const {},
-        accuracy = null,
-        presetAccuracy = null;
+    : labelled = 0,
+      kinds = const {},
+      accuracy = null,
+      presetAccuracy = null;
 
   final int labelled;
 
@@ -231,9 +231,12 @@ class WorkoutClassifier {
 
       weights[kind] = weight;
       supporting[kind] = similarities.length;
-      scores[kind] =
-          math.pow(fit * math.pow(habit[kind]! / busiest, _habitDamping), _sharpness)
-              .toDouble();
+      scores[kind] = math
+          .pow(
+            fit * math.pow(habit[kind]! / busiest, _habitDamping),
+            _sharpness,
+          )
+          .toDouble();
     }
 
     final sum = scores.values.fold<double>(0, (a, b) => a + b);
@@ -253,8 +256,8 @@ class WorkoutClassifier {
       basis: bestWeight < 0.2
           ? GuessBasis.preset
           : bestWeight < 0.6
-              ? GuessBasis.blended
-              : GuessBasis.personal,
+          ? GuessBasis.blended
+          : GuessBasis.personal,
       examples: supporting[best]!,
     );
   }
@@ -358,7 +361,10 @@ class WorkoutClassifier {
       final left = a[entry.key];
       final right = b[entry.key];
       if (left == null || right == null) continue;
-      final difference = math.min(entry.value.distance(left, right).abs(), _farthest);
+      final difference = math.min(
+        entry.value.distance(left, right).abs(),
+        _farthest,
+      );
       sum += entry.value.weight * math.pow(difference, 4);
       weights += entry.value.weight;
       shared++;

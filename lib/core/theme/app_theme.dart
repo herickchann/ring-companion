@@ -1,4 +1,4 @@
-import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 /// Two complete themes rather than one inverted.
@@ -159,11 +159,13 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
-      dividerTheme: DividerThemeData(color: colors.line, space: 1, thickness: 1),
+      dividerTheme: DividerThemeData(
+        color: colors.line,
+        space: 1,
+        thickness: 1,
+      ),
       navigationBarTheme: NavigationBarThemeData(
         // The bar sits on the page rather than on a slab of its own colour.
         // A filled tray at the bottom of every screen is a band of furniture
@@ -200,6 +202,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
+            fontFamily: family,
             fontWeight: FontWeight.w600,
             fontSize: 15,
             letterSpacing: -0.1,
@@ -215,6 +218,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
+            fontFamily: family,
             fontWeight: FontWeight.w600,
             fontSize: 15,
             letterSpacing: -0.1,
@@ -250,9 +254,7 @@ class AppTheme {
         backgroundColor: colors.surfaceRaised,
         contentTextStyle: TextStyle(color: colors.ink),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: colors.deep,
@@ -262,6 +264,7 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: colors.deep,
           textStyle: const TextStyle(
+            fontFamily: family,
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
@@ -311,9 +314,7 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titleTextStyle: text.titleLarge?.copyWith(
           fontSize: 19,
           fontWeight: FontWeight.w600,

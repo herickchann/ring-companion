@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -94,8 +94,7 @@ class _SeriesChartState extends State<SeriesChart>
       );
     }
 
-    final selected =
-        _selected == null ? null : widget.points[_selected!];
+    final selected = _selected == null ? null : widget.points[_selected!];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,11 +103,11 @@ class _SeriesChartState extends State<SeriesChart>
           height: 20,
           child: selected == null
               ? (widget.referenceLabel == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      widget.referenceLabel!,
-                      style: theme.textTheme.bodySmall,
-                    ))
+                    ? const SizedBox.shrink()
+                    : Text(
+                        widget.referenceLabel!,
+                        style: theme.textTheme.bodySmall,
+                      ))
               : Text(
                   '${Format.time(selected.time)} · '
                   '${selected.value.toStringAsFixed(widget.decimals)}'
@@ -192,8 +191,7 @@ class _SeriesPainter extends CustomPainter {
 
     double yFor(double value) =>
         size.height - ((value - minimum) / span) * size.height;
-    double xFor(int index) =>
-        (index / (points.length - 1)) * size.width;
+    double xFor(int index) => (index / (points.length - 1)) * size.width;
 
     if (referenceLine != null) {
       _dashed(canvas, size, yFor(referenceLine!));
@@ -240,10 +238,7 @@ class _SeriesPainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              color.withValues(alpha: 0.20),
-              color.withValues(alpha: 0),
-            ],
+            colors: [color.withValues(alpha: 0.20), color.withValues(alpha: 0)],
           ).createShader(Offset.zero & size),
       );
     }
@@ -296,11 +291,7 @@ class _SeriesPainter extends CustomPainter {
 /// Stacked proportions of one night's sleep, with the personal baseline
 /// ghosted behind each segment.
 class StageBar extends StatelessWidget {
-  const StageBar({
-    super.key,
-    required this.segments,
-    this.height = 12,
-  });
+  const StageBar({super.key, required this.segments, this.height = 12});
 
   final List<({Color color, int minutes})> segments;
   final double height;

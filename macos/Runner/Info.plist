@@ -29,6 +29,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Colmi Portal uses Bluetooth to connect to your Colmi smart ring and sync health metrics.</string>
+	<string>Ring Rhythm uses Bluetooth to connect to your Colmi smart ring and sync health metrics.</string>
 </dict>
 </plist>

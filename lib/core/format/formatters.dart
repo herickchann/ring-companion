@@ -39,8 +39,7 @@ class Format {
     return '${(meters / 1000).toStringAsFixed(2)} km';
   }
 
-  static String percent(double fraction) =>
-      '${(fraction * 100).round()}%';
+  static String percent(double fraction) => '${(fraction * 100).round()}%';
 
   static String signedTemperature(double delta) {
     final sign = delta >= 0 ? '+' : '−';

@@ -11,18 +11,18 @@ class StreamParseResult<T> {
   });
 
   const StreamParseResult.progress(this.samples)
-      : isComplete = false,
-        isEmpty = false;
+    : isComplete = false,
+      isEmpty = false;
 
   const StreamParseResult.complete(this.samples)
-      : isComplete = true,
-        isEmpty = false;
+    : isComplete = true,
+      isEmpty = false;
 
   /// The ring answered "I have nothing" — success, not failure.
   const StreamParseResult.noData()
-      : samples = const [],
-        isComplete = true,
-        isEmpty = true;
+    : samples = const [],
+      isComplete = true,
+      isEmpty = true;
 
   final List<T> samples;
   final bool isComplete;

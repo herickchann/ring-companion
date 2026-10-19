@@ -1,10 +1,11 @@
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/data/colmi/colmi_sync_engine.dart';
-import 'package:colmi_portal/domain/models/ring_finish.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
+import 'package:ring_companion/domain/models/ring_finish.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 
 class RingStatus {
   const RingStatus({
+    this.dataRevision = 0,
     this.connection = RingConnectionState.disconnected,
     this.deviceName,
     this.deviceId,
@@ -27,6 +28,8 @@ class RingStatus {
     this.liveHeartRateMessage,
   });
 
+  /// Advances only after local metrics and derived scores have settled.
+  final int dataRevision;
   final RingConnectionState connection;
   final String? deviceName;
   final String? deviceId;
@@ -84,6 +87,7 @@ class RingStatus {
       connection == RingConnectionState.connecting;
 
   RingStatus copyWith({
+    int? dataRevision,
     RingConnectionState? connection,
     String? deviceName,
     String? deviceId,
@@ -108,6 +112,7 @@ class RingStatus {
     bool clearLiveHeartRateMessage = false,
   }) {
     return RingStatus(
+      dataRevision: dataRevision ?? this.dataRevision,
       connection: connection ?? this.connection,
       deviceName: deviceName ?? this.deviceName,
       deviceId: deviceId ?? this.deviceId,

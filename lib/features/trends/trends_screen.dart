@@ -1,21 +1,21 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/sparkline.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/domain/models/day_tag.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/body_week.dart';
-import 'package:colmi_portal/domain/services/correlation_engine.dart';
-import 'package:colmi_portal/domain/services/cycle_insights.dart';
-import 'package:colmi_portal/features/tags/tag_sheet.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/sparkline.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/domain/models/day_tag.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/body_week.dart';
+import 'package:ring_companion/domain/services/correlation_engine.dart';
+import 'package:ring_companion/domain/services/cycle_insights.dart';
+import 'package:ring_companion/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,10 +45,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     ),
     (
       title: 'Sleep',
-      metrics: [
-        BaselineMetric.sleepDuration,
-        BaselineMetric.sleepEfficiency,
-      ],
+      metrics: [BaselineMetric.sleepDuration, BaselineMetric.sleepEfficiency],
     ),
     (
       title: 'Body',
@@ -81,7 +78,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
             SectionHeader(
               'Your week',
               rule: false,
-              subtitle: 'The last seven nights against the four weeks before '
+              subtitle:
+                  'The last seven nights against the four weeks before '
                   'them.',
               onTap: () => context.push(AppRoutes.body),
             ),
@@ -91,7 +89,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
             // Today, where it was the one block asking for something on a
             // page otherwise telling you things.
             const SectionHeader(
-              'Marks',
+              'Your daily journal',
               subtitle: 'What happened today, so these trends can weigh it.',
             ),
             DayTagBar(date: startOfDay(DateTime.now())),
@@ -117,44 +115,44 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               ),
             ),
             const Gap(34),
-            if (history.length < 3)
+            if (!history.any((day) => day.hasAnyData))
               const EmptyState(
                 icon: Icons.show_chart,
                 title: 'Not enough history yet',
-                message: 'Trends need a few days of synced data. Wear the '
+                message:
+                    'Trends need a few days of synced data. Wear the '
                     'ring and sync each morning.',
               )
             else ...[
               for (var g = 0; g < _groups.length; g++)
-                if (_groups[g]
-                    .metrics
-                    .any((m) => _hasEnough(m, history))) ...[
+                if (_groups[g].metrics.any((m) => _hasEnough(m, history))) ...[
                   SectionHeader(_groups[g].title, rule: g > 0),
-                  for (final metric in _groups[g]
-                      .metrics
-                      .where((m) => _hasEnough(m, history)))
+                  for (final metric in _groups[g].metrics.where(
+                    (m) => _hasEnough(m, history),
+                  ))
                     _MetricRow(
                       metric: metric,
                       history: history,
                       color: _colorFor(colors, metric),
-                      first: metric ==
+                      first:
+                          metric ==
                           _groups[g].metrics.firstWhere(
-                                (m) => _hasEnough(m, history),
-                              ),
+                            (m) => _hasEnough(m, history),
+                          ),
                     ),
                   const Gap.section(),
                 ],
               const SectionHeader(
-                'What affects what',
-                subtitle: 'Relationships found in your own record, never a '
-                    'population average.',
+                'Patterns in your data',
+                subtitle:
+                    'Exploratory associations, not proof of cause. At least 14 paired days are needed; other factors may explain a pattern.',
               ),
               _Correlations(history: history),
               const Gap.section(),
               const SectionHeader(
-                'Tag impact',
-                subtitle: 'Days you marked, measured against the days you '
-                    'did not.',
+                'Journal comparisons',
+                subtitle:
+                    'At least five days in each group. Unmarked days may still include the same habit.',
               ),
               _TagImpact(history: history),
               if (prefs?.cycleInsights ?? false) ...[
@@ -170,19 +168,16 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   }
 
   Color _colorFor(AppColors colors, String metric) => switch (metric) {
-        BaselineMetric.restingHeartRate ||
-        BaselineMetric.heartRateDip =>
-          colors.alert,
-        BaselineMetric.hrv => colors.readiness,
-        BaselineMetric.skinTemperature ||
-        BaselineMetric.temperatureRange =>
-          colors.awake,
-        BaselineMetric.sleepDuration ||
-        BaselineMetric.sleepEfficiency =>
-          colors.sleep,
-        BaselineMetric.steps => colors.activity,
-        _ => colors.light,
-      };
+    BaselineMetric.restingHeartRate ||
+    BaselineMetric.heartRateDip => colors.alert,
+    BaselineMetric.hrv => colors.readiness,
+    BaselineMetric.skinTemperature ||
+    BaselineMetric.temperatureRange => colors.awake,
+    BaselineMetric.sleepDuration ||
+    BaselineMetric.sleepEfficiency => colors.sleep,
+    BaselineMetric.steps => colors.activity,
+    _ => colors.light,
+  };
 }
 
 /// One metric as a row rather than a card.
@@ -265,8 +260,7 @@ class _MetricRow extends StatelessWidget {
       BaselineMetric.sleepEfficiency => '${value.round()}%',
       BaselineMetric.spO2 => '${value.round()}%',
       BaselineMetric.skinTemperature ||
-      BaselineMetric.temperatureRange =>
-        '${value.toStringAsFixed(2)} °C',
+      BaselineMetric.temperatureRange => '${value.toStringAsFixed(2)} °C',
       BaselineMetric.heartRateDip => '${value.round()}%',
       BaselineMetric.spO2Dips => '${value.round()} h',
       BaselineMetric.hrv => '${value.round()} ms',
@@ -293,7 +287,8 @@ class _WeekReview extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.calendar_view_week_outlined,
         title: 'Nothing to review yet',
-        message: 'A weekly review needs about a week of nights, and a few '
+        message:
+            'A weekly review needs about a week of nights, and a few '
             'weeks before them to compare against.',
       );
     }
@@ -346,27 +341,28 @@ class _Correlations extends ConsumerWidget {
     (
       x: BaselineMetric.bedtimeMinutes,
       y: BaselineMetric.hrv,
-      lag: 1,
-      phrasing: 'A later bedtime tends to leave your next-day HRV',
+      lag: 0,
+      phrasing: 'On nights with a later bedtime, your HRV tends to be',
     ),
     (
       x: BaselineMetric.activeMinutes,
       y: BaselineMetric.restingHeartRate,
       lag: 1,
-      phrasing: 'More activity tends to leave your next-day resting heart '
-          'rate',
+      phrasing:
+          'After more active days, your next-day resting heart rate tends to be',
     ),
     (
       x: BaselineMetric.sleepDuration,
       y: BaselineMetric.steps,
       lag: 0,
-      phrasing: 'More sleep tends to leave your same-day step count',
+      phrasing: 'On days after more sleep, your step count tends to be',
     ),
     (
       x: BaselineMetric.stress,
       y: BaselineMetric.sleepEfficiency,
-      lag: 0,
-      phrasing: 'Higher daytime stress tends to leave your sleep efficiency',
+      lag: 1,
+      phrasing:
+          'After days with higher ring-reported stress, sleep efficiency tends to be',
     ),
   ];
 
@@ -394,7 +390,8 @@ class _Correlations extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.insights_outlined,
         title: 'No clear patterns yet',
-        message: 'Relationships between your metrics need a few weeks of '
+        message:
+            'Relationships between your metrics need a few weeks of '
             'data before they mean anything.',
       );
     }
@@ -415,7 +412,8 @@ class _Correlations extends ConsumerWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   TextSpan(
-                    text: '. A ${results[i].pair.strength} relationship '
+                    text:
+                        '. A ${results[i].pair.strength} relationship '
                         'across ${results[i].pair.sampleCount} days.',
                   ),
                 ],
@@ -452,7 +450,8 @@ class _TagImpact extends ConsumerWidget {
           return const EmptyState(
             icon: Icons.sell_outlined,
             title: 'No tags to compare yet',
-            message: 'Mark a day on the Today screen — late caffeine, '
+            message:
+                'Mark a day on the Today screen — late caffeine, '
                 'alcohol, a hard session — and its effect shows up here '
                 'after a few repeats.',
           );
@@ -491,10 +490,10 @@ class _TagImpact extends ConsumerWidget {
                           Text(
                             _afterWorkout(impacts[i].tag) != null
                                 ? '${BaselineMetric.labelOf(impacts[i].metric)} '
-                                    'that night, across '
-                                    '${impacts[i].taggedDays} sessions'
+                                      'that night, across '
+                                      '${impacts[i].taggedDays} sessions'
                                 : '${BaselineMetric.labelOf(impacts[i].metric)} '
-                                    'across ${impacts[i].taggedDays} tagged days',
+                                      'across ${impacts[i].taggedDays} tagged days',
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
@@ -504,16 +503,17 @@ class _TagImpact extends ConsumerWidget {
                       Format.signed(impacts[i].delta.round()),
                       style: AppTheme.numeral(theme.textTheme.titleMedium)
                           ?.copyWith(
-                        // Better is higher for most of what a tag moves, but
-                        // a higher resting heart rate is the cost of a hard
-                        // day, not a gain.
-                        color: (impacts[i].metric ==
-                                    BaselineMetric.restingHeartRate
-                                ? impacts[i].delta <= 0
-                                : impacts[i].delta >= 0)
-                            ? colors.deep
-                            : colors.alert,
-                      ),
+                            // Better is higher for most of what a tag moves, but
+                            // a higher resting heart rate is the cost of a hard
+                            // day, not a gain.
+                            color:
+                                (impacts[i].metric ==
+                                        BaselineMetric.restingHeartRate
+                                    ? impacts[i].delta <= 0
+                                    : impacts[i].delta >= 0)
+                                ? colors.deep
+                                : colors.alert,
+                          ),
                     ),
                   ],
                 ),
@@ -537,7 +537,9 @@ class _TagImpact extends ConsumerWidget {
 
     final byKind = <String, Set<DateTime>>{};
     for (final row in rows) {
-      byKind.putIfAbsent(row.kind, () => <DateTime>{}).add(
+      byKind
+          .putIfAbsent(row.kind, () => <DateTime>{})
+          .add(
             DateTime(
               row.timestamp.year,
               row.timestamp.month,
@@ -569,7 +571,9 @@ class _TagImpact extends ConsumerWidget {
     final byWorkout = <WorkoutKind, Set<DateTime>>{};
     for (final session in sessions) {
       if (!session.confirmed) continue;
-      byWorkout.putIfAbsent(session.kind, () => <DateTime>{}).add(
+      byWorkout
+          .putIfAbsent(session.kind, () => <DateTime>{})
+          .add(
             DateTime(
               session.start.year,
               session.start.month,
@@ -610,7 +614,8 @@ class _CycleCard extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.calendar_month_outlined,
         title: 'Not enough temperature history',
-        message: 'This needs about three weeks of overnight temperature '
+        message:
+            'This needs about three weeks of overnight temperature '
             'readings before a pattern is visible.',
       );
     }
@@ -632,8 +637,9 @@ class _CycleCard extends ConsumerWidget {
         ),
         const SizedBox(height: 18),
         Sparkline(
-          values:
-              summary.signals.map((signal) => signal.temperatureDelta).toList(),
+          values: summary.signals
+              .map((signal) => signal.temperatureDelta)
+              .toList(),
           color: colors.awake,
           height: 56,
           baseline: 0,

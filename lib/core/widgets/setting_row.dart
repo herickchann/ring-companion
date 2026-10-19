@@ -1,7 +1,7 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/section.dart';
 import 'package:flutter/material.dart';
 
 /// Related settings under one heading, separated by hairlines.
@@ -138,9 +138,9 @@ class SettingRow extends StatelessWidget {
               const SizedBox(width: 12),
               Text(
                 value!,
-                style: AppTheme.numeral(theme.textTheme.bodyMedium)?.copyWith(
-                  color: colors.inkMuted,
-                ),
+                style: AppTheme.numeral(
+                  theme.textTheme.bodyMedium,
+                )?.copyWith(color: colors.inkMuted),
               ),
             ],
             if (trailing != null) ...[

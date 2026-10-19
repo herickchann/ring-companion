@@ -1,4 +1,4 @@
-package com.anotherbyte.colmi_portal
+package com.anotherbyte.ring_companion
 
 import android.content.Intent
 import android.util.Log
@@ -43,6 +43,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     private companion object {
         const val TAG = "MainActivity"
-        const val CHANNEL = "com.anotherbyte.colmi_portal/background_link"
+        const val CHANNEL = "com.anotherbyte.ring_companion/background_link"
     }
 }

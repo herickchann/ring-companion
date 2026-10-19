@@ -1,11 +1,11 @@
 import 'dart:math' as math;
-import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/animated_counter.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/animated_counter.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
 /// The headline score dial.
@@ -46,6 +46,7 @@ class _ScoreRingState extends State<ScoreRing>
     vsync: this,
     duration: Motion.scoreDraw,
   );
+
   /// The controller drives the sweep directly: the spring supplies the
   /// easing, and layering a curve on top of it would ease an already-eased
   /// motion into mush.
@@ -114,9 +115,10 @@ class _ScoreRingState extends State<ScoreRing>
 
     final progress = switch (score.availability) {
       ScoreAvailability.ready => score.value / 100,
-      ScoreAvailability.buildingBaseline => score.nightsRequired == 0
-          ? 0.0
-          : score.nightsRecorded / score.nightsRequired,
+      ScoreAvailability.buildingBaseline =>
+        score.nightsRequired == 0
+            ? 0.0
+            : score.nightsRecorded / score.nightsRequired,
       ScoreAvailability.noData => 0.0,
     };
 
@@ -139,8 +141,8 @@ class _ScoreRingState extends State<ScoreRing>
                   trackColor: colors.line,
                   strokeWidth: widget.strokeWidth,
                   bloom: reduced ? 0 : _bloom.value,
-                  segments: score.availability ==
-                          ScoreAvailability.buildingBaseline
+                  segments:
+                      score.availability == ScoreAvailability.buildingBaseline
                       ? score.nightsRequired
                       : 0,
                 ),
@@ -159,65 +161,60 @@ class _ScoreRingState extends State<ScoreRing>
 
     return switch (score.availability) {
       ScoreAvailability.ready => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedCounter(
+            value: score.value,
+            style: AppTheme.numeral(
+              widget.compact
+                  ? theme.textTheme.headlineMedium
+                  : theme.textTheme.displaySmall,
+            )?.copyWith(fontWeight: FontWeight.w700, height: 1),
+          ),
+          if (!widget.compact) ...[
+            const SizedBox(height: 2),
+            Text(
+              score.label,
+              style: theme.textTheme.labelSmall?.copyWith(color: widget.color),
+            ),
+          ],
+        ],
+      ),
+      ScoreAvailability.buildingBaseline => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedCounter(
-              value: score.value,
+            Text(
+              '${score.nightsRecorded}',
               style: AppTheme.numeral(
-                widget.compact
-                    ? theme.textTheme.headlineMedium
-                    : theme.textTheme.displaySmall,
+                theme.textTheme.headlineMedium,
               )?.copyWith(fontWeight: FontWeight.w700, height: 1),
             ),
-            if (!widget.compact) ...[
-              const SizedBox(height: 2),
-              Text(
-                score.label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: widget.color,
-                ),
-              ),
-            ],
+            Text(
+              'of ${score.nightsRequired} nights',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+            ),
           ],
         ),
-      ScoreAvailability.buildingBaseline => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${score.nightsRecorded}',
-                style: AppTheme.numeral(
-                  theme.textTheme.headlineMedium,
-                )?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                ),
-              ),
-              Text(
-                'of ${score.nightsRequired} nights',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-              ),
-            ],
-          ),
-        ),
+      ),
       ScoreAvailability.noData => Icon(
-          Icons.remove,
-          color: colors.inkFaint,
-          size: widget.compact ? 20 : 28,
-        ),
+        Icons.remove,
+        color: colors.inkFaint,
+        size: widget.compact ? 20 : 28,
+      ),
     };
   }
 
   String _semanticsLabel(DailyScore score) => switch (score.availability) {
-        ScoreAvailability.ready =>
-          '${score.kind.label} score ${score.value}, ${score.label}',
-        ScoreAvailability.buildingBaseline =>
-          '${score.kind.label} baseline building, '
-              '${score.nightsRecorded} of ${score.nightsRequired} nights',
-        ScoreAvailability.noData => '${score.kind.label}, no data yet',
-      };
+    ScoreAvailability.ready =>
+      '${score.kind.label} score ${score.value}, ${score.label}',
+    ScoreAvailability.buildingBaseline =>
+      '${score.kind.label} baseline building, '
+          '${score.nightsRecorded} of ${score.nightsRequired} nights',
+    ScoreAvailability.noData => '${score.kind.label}, no data yet',
+  };
 }
 
 class _ScoreRingPainter extends CustomPainter {

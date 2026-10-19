@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/colmi/parsers/parse_result.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 
 /// Decodes the activity log (`0x43`).
 ///
@@ -99,7 +99,8 @@ class HeartRateLogParser {
     var minutesBefore = 0;
     if (packetNumber > 1) {
       minutesBefore = _firstPacketValues * _intervalMinutes;
-      minutesBefore += (packetNumber - 2) *
+      minutesBefore +=
+          (packetNumber - 2) *
           ColmiLimits.laterLogPacketValues *
           _intervalMinutes;
     }
@@ -157,7 +158,7 @@ class HeartRateLogParser {
     // one. Packet 0 is the header and carries no values.
     final capacity = totalPackets > 1
         ? _firstPacketValues +
-            (totalPackets - 2) * ColmiLimits.laterLogPacketValues
+              (totalPackets - 2) * ColmiLimits.laterLogPacketValues
         : 0;
     if (capacity <= 0) return rangeByte;
 
@@ -165,7 +166,8 @@ class HeartRateLogParser {
     // packet would have held — otherwise the ring sized the response for a
     // different interval than the one it named.
     final needed = ColmiLimits.minutesPerDay ~/ rangeByte;
-    final fits = needed <= capacity &&
+    final fits =
+        needed <= capacity &&
         needed > capacity - ColmiLimits.laterLogPacketValues;
     return fits ? rangeByte : ColmiLimits.heartRateIntervalMinutes;
   }
@@ -190,9 +192,11 @@ class HalfHourLogParser {
     final startIndex = packetNumber == 1 ? 3 : 2;
     var minutesBefore = 0;
     if (packetNumber > 1) {
-      minutesBefore = ColmiLimits.firstLogPacketValues *
+      minutesBefore =
+          ColmiLimits.firstLogPacketValues *
           ColmiLimits.halfHourIntervalMinutes;
-      minutesBefore += (packetNumber - 2) *
+      minutesBefore +=
+          (packetNumber - 2) *
           ColmiLimits.laterLogPacketValues *
           ColmiLimits.halfHourIntervalMinutes;
     }
@@ -202,7 +206,8 @@ class HalfHourLogParser {
     for (var i = startIndex; i < packet.length - 1; i++) {
       final value = packet[i] & 0xff;
       if (value == 0) continue;
-      final minuteOfDay = minutesBefore +
+      final minuteOfDay =
+          minutesBefore +
           (i - startIndex) * ColmiLimits.halfHourIntervalMinutes;
       if (minuteOfDay >= 1440) break;
       samples.add((

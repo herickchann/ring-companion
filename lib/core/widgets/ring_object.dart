@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/animated_counter.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/animated_counter.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
 /// One object reporting the three things you open the app to find out.
@@ -40,8 +40,7 @@ class RingObject extends StatefulWidget {
   State<RingObject> createState() => _RingObjectState();
 }
 
-class _RingObjectState extends State<RingObject>
-    with TickerProviderStateMixin {
+class _RingObjectState extends State<RingObject> with TickerProviderStateMixin {
   late final AnimationController _draw = AnimationController(
     vsync: this,
     duration: Motion.scoreDraw,
@@ -112,9 +111,10 @@ class _RingObjectState extends State<RingObject>
 
     final readiness = switch (score.availability) {
       ScoreAvailability.ready => score.value / 100,
-      ScoreAvailability.buildingBaseline => score.nightsRequired == 0
-          ? 0.0
-          : score.nightsRecorded / score.nightsRequired,
+      ScoreAvailability.buildingBaseline =>
+        score.nightsRequired == 0
+            ? 0.0
+            : score.nightsRecorded / score.nightsRequired,
       ScoreAvailability.noData => 0.0,
     };
 
@@ -152,8 +152,8 @@ class _RingObjectState extends State<RingObject>
                   bloom: reduced ? 0 : _bloom.value,
                   segments:
                       score.availability == ScoreAvailability.buildingBaseline
-                          ? score.nightsRequired
-                          : 0,
+                      ? score.nightsRequired
+                      : 0,
                 ),
                 child: child,
               );
@@ -168,63 +168,62 @@ class _RingObjectState extends State<RingObject>
   Widget _centre(ThemeData theme, AppColors colors, DailyScore score) {
     return switch (score.availability) {
       ScoreAvailability.ready => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedCounter(
-              value: score.value,
-              style: AppTheme.numeral(theme.textTheme.displayLarge)?.copyWith(
-                fontWeight: FontWeight.w700,
-                height: 1,
-                fontSize: widget.size * 0.245,
-              ),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedCounter(
+            value: score.value,
+            style: AppTheme.numeral(theme.textTheme.displayLarge)?.copyWith(
+              fontWeight: FontWeight.w700,
+              height: 1,
+              fontSize: widget.size * 0.245,
             ),
-            const SizedBox(height: 6),
-            Text(
-              score.label.toUpperCase(),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.readiness,
-                letterSpacing: 2.4,
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            score.label.toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.readiness,
+              letterSpacing: 2.4,
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
       ScoreAvailability.buildingBaseline => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${score.nightsRecorded}',
-              style: AppTheme.numeral(theme.textTheme.displayMedium)?.copyWith(
-                fontWeight: FontWeight.w700,
-                height: 1,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'of ${score.nightsRequired} nights',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${score.nightsRecorded}',
+            style: AppTheme.numeral(
+              theme.textTheme.displayMedium,
+            )?.copyWith(fontWeight: FontWeight.w700, height: 1),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'of ${score.nightsRequired} nights',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
       ScoreAvailability.noData => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.remove, size: 30, color: colors.inkFaint),
-            const SizedBox(height: 6),
-            Text('No data yet', style: theme.textTheme.bodySmall),
-          ],
-        ),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.remove, size: 30, color: colors.inkFaint),
+          const SizedBox(height: 6),
+          Text('No data yet', style: theme.textTheme.bodySmall),
+        ],
+      ),
     };
   }
 
   String _semantics(DailyScore score) => switch (score.availability) {
-        ScoreAvailability.ready =>
-          'Readiness ${score.value}, ${score.label}. '
-              'Battery ${widget.battery ?? "unknown"} percent.',
-        ScoreAvailability.buildingBaseline =>
-          'Readiness building, ${score.nightsRecorded} of '
-              '${score.nightsRequired} nights.',
-        ScoreAvailability.noData => 'Readiness unavailable.',
-      };
+    ScoreAvailability.ready =>
+      'Readiness ${score.value}, ${score.label}. '
+          'Battery ${widget.battery ?? "unknown"} percent.',
+    ScoreAvailability.buildingBaseline =>
+      'Readiness building, ${score.nightsRecorded} of '
+          '${score.nightsRequired} nights.',
+    ScoreAvailability.noData => 'Readiness unavailable.',
+  };
 }
 
 class _RingObjectPainter extends CustomPainter {

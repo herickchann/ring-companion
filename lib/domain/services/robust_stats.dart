@@ -53,7 +53,7 @@ class RobustStats {
     final average = mean(list)!;
     final variance =
         list.map((v) => (v - average) * (v - average)).reduce((a, b) => a + b) /
-            (list.length - 1);
+        (list.length - 1);
     return math.sqrt(variance);
   }
 }

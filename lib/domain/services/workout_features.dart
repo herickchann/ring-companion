@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/motion_features.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/motion_features.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
 
 /// The names a session's measurements are stored and compared under.
 ///
@@ -63,7 +63,9 @@ class WorkoutFeatures {
   /// or a value that is not a number reads as "no feature" rather than failing
   /// the load of every session.
   factory WorkoutFeatures.fromJson(String? json) {
-    if (json == null || json.trim().isEmpty) return const WorkoutFeatures.empty();
+    if (json == null || json.trim().isEmpty) {
+      return const WorkoutFeatures.empty();
+    }
     try {
       final decoded = jsonDecode(json);
       if (decoded is! Map<String, dynamic>) {
@@ -83,13 +85,12 @@ class WorkoutFeatures {
 
   /// The motion measurements as feature entries, for [merged].
   static Map<String, double> fromMotion(MotionFeatures motion) => {
-        Feature.motionEnergy: motion.energy,
-        Feature.motionBurstiness: motion.burstiness,
-        if (motion.frequencyHz != null)
-          Feature.motionFrequency: motion.frequencyHz!,
-        if (motion.regularity != null)
-          Feature.motionRegularity: motion.regularity!,
-      };
+    Feature.motionEnergy: motion.energy,
+    Feature.motionBurstiness: motion.burstiness,
+    if (motion.frequencyHz != null)
+      Feature.motionFrequency: motion.frequencyHz!,
+    if (motion.regularity != null) Feature.motionRegularity: motion.regularity!,
+  };
 }
 
 /// Measures a session from the record.
@@ -223,7 +224,8 @@ class ActivityWindow {
 
     // The day's own idle pace: the median row, which on any day is one where
     // little happened.
-    final idle = RobustStats.median([
+    final idle =
+        RobustStats.median([
           for (final interval in intervals) interval.steps / bucketMinutes,
         ]) ??
         0;
@@ -232,7 +234,9 @@ class ActivityWindow {
     var kilocalories = 0.0;
     final rates = <double>[];
     for (final interval in intervals) {
-      final from = interval.timestamp.isAfter(start) ? interval.timestamp : start;
+      final from = interval.timestamp.isAfter(start)
+          ? interval.timestamp
+          : start;
       final bucketEnd = interval.timestamp.add(bucket);
       final to = bucketEnd.isBefore(end) ? bucketEnd : end;
       final overlap = to.difference(from);
@@ -240,13 +244,20 @@ class ActivityWindow {
 
       final share = overlap.inSeconds / bucket.inSeconds;
       final outside = idle * bucketMinutes * (1 - share);
-      final inside = math.max(0, math.min(interval.steps.toDouble(), interval.steps - outside));
+      final inside = math.max(
+        0,
+        math.min(interval.steps.toDouble(), interval.steps - outside),
+      );
       steps += inside;
       if (interval.steps > 0) {
         kilocalories += interval.kilocalories * (inside / interval.steps);
       }
       if (share >= _minimumShare) rates.add(inside / (overlap.inSeconds / 60));
     }
-    return ActivityWindow(steps: steps, kilocalories: kilocalories, rates: rates);
+    return ActivityWindow(
+      steps: steps,
+      kilocalories: kilocalories,
+      rates: rates,
+    );
   }
 }

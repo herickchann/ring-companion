@@ -1,5 +1,5 @@
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// A number that counts to its value instead of appearing at it.
@@ -37,10 +37,8 @@ class AnimatedCounter extends StatelessWidget {
           tween: Tween(begin: 0, end: value.toDouble()),
           duration: Motion.scaled(context, duration),
           curve: curve,
-          builder: (context, animated, _) => Text(
-            '${animated.round()}$suffix',
-            style: effective,
-          ),
+          builder: (context, animated, _) =>
+              Text('${animated.round()}$suffix', style: effective),
         ),
       ),
     );

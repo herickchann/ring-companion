@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
 
 /// Which GATT service a frame travels on.
 enum ColmiTransport { v1, v2 }
@@ -202,53 +202,38 @@ class ColmiV2Reassembler {
   /// frame is what keeps the second one from being silently dropped.
   List<ColmiFrame> add(List<int> chunk) {
     if (chunk.isEmpty) return const [];
-
+    _buffer.addAll(chunk);
     final frames = <ColmiFrame>[];
-    var pending = chunk;
-
-    while (pending.isNotEmpty) {
-      if (_buffer.isEmpty) {
-        // Expect a header. Drop anything that isn't one.
-        if (pending.length < ColmiLimits.v2HeaderLength ||
-            pending[0] != ColmiCommand.bigDataV2) {
+    while (_buffer.isNotEmpty) {
+      if (_buffer.first != ColmiCommand.bigDataV2) {
+        final next = _buffer.indexOf(ColmiCommand.bigDataV2);
+        if (next < 0) {
+          reset();
           break;
         }
-        _type = pending[1];
-        _expected = pending[2] | (pending[3] << 8);
+        _buffer.removeRange(0, next);
       }
-
-      _buffer.addAll(pending);
-      pending = const [];
-
+      if (_buffer.length < ColmiLimits.v2HeaderLength) break;
+      _type = _buffer[1];
+      _expected = _buffer[2] | (_buffer[3] << 8);
       final total = ColmiLimits.v2HeaderLength + _expected;
-      if (_expected < 0 || _buffer.length < total) break;
-
+      if (_buffer.length < total) break;
       final raw = Uint8List.fromList(_buffer.sublist(0, total));
       final payload = Uint8List.sublistView(raw, ColmiLimits.v2HeaderLength);
       final declaredCrc = raw[4] | (raw[5] << 8);
-      final type = _type;
-
-      // Anything past this frame belongs to the next one.
-      final leftover = _buffer.sublist(total);
-      reset();
-
-      // An empty payload is a legitimate "no data" answer and carries no CRC.
-      if (payload.isEmpty ||
-          ColmiV2Codec.crc16Modbus(payload) == declaredCrc) {
+      if (payload.isEmpty || ColmiV2Codec.crc16Modbus(payload) == declaredCrc) {
         frames.add(
           ColmiFrame(
             transport: ColmiTransport.v2,
             command: ColmiCommand.bigDataV2,
-            bigDataType: type,
+            bigDataType: _type,
             payload: payload,
             raw: raw,
           ),
         );
       }
-
-      pending = leftover;
+      _buffer.removeRange(0, total);
     }
-
     return frames;
   }
 }

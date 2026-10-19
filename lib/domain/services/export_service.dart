@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -40,7 +41,7 @@ class ExportService {
     );
 
     if (format == ExportFormat.json) {
-      final file = File('${directory.path}/colmi-portal-$stamp.json');
+      final file = File('${directory.path}/ring-companion-$stamp.json');
       await file.writeAsString(_toJson(history, battery, workouts));
       return [file];
     }
@@ -49,13 +50,15 @@ class ExportService {
     // reported charge. Sharing a sheet would mean padding one of them with
     // empty columns the whole way down, so they go out as two files.
     final files = <File>[
-      await File('${directory.path}/colmi-portal-$stamp.csv')
-          .writeAsString(_toCsv(history)),
+      await File(
+        '${directory.path}/ring-companion-$stamp.csv',
+      ).writeAsString(_toCsv(history)),
     ];
     if (battery.isNotEmpty) {
       files.add(
-        await File('${directory.path}/colmi-portal-battery-$stamp.csv')
-            .writeAsString(_batteryCsv(battery)),
+        await File(
+          '${directory.path}/ring-companion-battery-$stamp.csv',
+        ).writeAsString(_batteryCsv(battery)),
       );
     }
     // One row per session, with the measurements it was recognised by. This is
@@ -63,8 +66,9 @@ class ExportService {
     // exactly what any other classifier would need to be trained on.
     if (workouts.isNotEmpty) {
       files.add(
-        await File('${directory.path}/colmi-portal-workouts-$stamp.csv')
-            .writeAsString(_workoutsCsv(workouts)),
+        await File(
+          '${directory.path}/ring-companion-workouts-$stamp.csv',
+        ).writeAsString(_workoutsCsv(workouts)),
       );
     }
     return files;
@@ -73,12 +77,14 @@ class ExportService {
   Future<void> shareDailyMetrics(
     List<DailyMetrics> history, {
     ExportFormat format = ExportFormat.csv,
+    Rect? sharePositionOrigin,
   }) async {
     final files = await exportDailyMetrics(history, format: format);
     await SharePlus.instance.share(
       ShareParams(
         files: [for (final file in files) XFile(file.path)],
-        subject: 'Colmi Portal export',
+        subject: 'Ring Rhythm export',
+        sharePositionOrigin: sharePositionOrigin,
       ),
     );
   }
@@ -135,10 +141,10 @@ class ExportService {
           _num(day.averageSpO2),
           day.lowestSpO2?.toString() ?? '',
           _num(day.skinTemperature, decimals: 2),
-          '${day.steps}',
-          '${day.calories}',
-          '${day.distanceMeters}',
-          '${day.activeMinutes}',
+          day.activityIntervals.isEmpty ? '' : '${day.steps}',
+          day.activityIntervals.isEmpty ? '' : '${day.calories}',
+          day.activityIntervals.isEmpty ? '' : '${day.distanceMeters}',
+          day.activityIntervals.isEmpty ? '' : '${day.activeMinutes}',
           sleep == null ? '' : '${sleep.asleepMinutes}',
           sleep == null ? '' : '${sleep.minutesIn(SleepStage.deep)}',
           sleep == null ? '' : '${sleep.minutesIn(SleepStage.light)}',
@@ -215,7 +221,7 @@ class ExportService {
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'exportedAt': DateTime.now().toIso8601String(),
-      'source': 'Colmi Portal',
+      'source': 'Ring Rhythm',
       'batteryReadings': [
         for (final reading in battery)
           {
@@ -252,10 +258,14 @@ class ExportService {
           'spO2Average': day.averageSpO2,
           'spO2Lowest': day.lowestSpO2,
           'skinTemperatureC': day.skinTemperature,
-          'steps': day.steps,
-          'calories': day.calories,
-          'distanceMeters': day.distanceMeters,
-          'activeMinutes': day.activeMinutes,
+          'steps': day.activityIntervals.isEmpty ? null : day.steps,
+          'calories': day.activityIntervals.isEmpty ? null : day.calories,
+          'distanceMeters': day.activityIntervals.isEmpty
+              ? null
+              : day.distanceMeters,
+          'activeMinutes': day.activityIntervals.isEmpty
+              ? null
+              : day.activeMinutes,
           if (sleep != null)
             'sleep': {
               'start': sleep.start.toIso8601String(),

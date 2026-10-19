@@ -1,4 +1,4 @@
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
 
 enum SleepStage {
   deep,
@@ -7,27 +7,27 @@ enum SleepStage {
   awake;
 
   static SleepStage? fromProtocol(int code) => switch (code) {
-        ColmiSleepStageCode.light => SleepStage.light,
-        ColmiSleepStageCode.deep => SleepStage.deep,
-        ColmiSleepStageCode.rem => SleepStage.rem,
-        ColmiSleepStageCode.awake => SleepStage.awake,
-        _ => null,
-      };
+    ColmiSleepStageCode.light => SleepStage.light,
+    ColmiSleepStageCode.deep => SleepStage.deep,
+    ColmiSleepStageCode.rem => SleepStage.rem,
+    ColmiSleepStageCode.awake => SleepStage.awake,
+    _ => null,
+  };
 
   String get label => switch (this) {
-        SleepStage.deep => 'Deep',
-        SleepStage.light => 'Light',
-        SleepStage.rem => 'REM',
-        SleepStage.awake => 'Awake',
-      };
+    SleepStage.deep => 'Deep',
+    SleepStage.light => 'Light',
+    SleepStage.rem => 'REM',
+    SleepStage.awake => 'Awake',
+  };
 
   /// Row order in a hypnogram, awake at the top down to deep at the bottom.
   int get depthIndex => switch (this) {
-        SleepStage.awake => 0,
-        SleepStage.rem => 1,
-        SleepStage.light => 2,
-        SleepStage.deep => 3,
-      };
+    SleepStage.awake => 0,
+    SleepStage.rem => 1,
+    SleepStage.light => 2,
+    SleepStage.deep => 3,
+  };
 
   bool get isAsleep => this != SleepStage.awake;
 }

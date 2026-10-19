@@ -16,10 +16,11 @@ class BackgroundLink {
   const BackgroundLink();
 
   static const _channel = MethodChannel(
-    'com.anotherbyte.colmi_portal/background_link',
+    'com.anotherbyte.ring_companion/background_link',
   );
 
-  static bool get isSupported => defaultTargetPlatform == TargetPlatform.android;
+  static bool get isSupported =>
+      defaultTargetPlatform == TargetPlatform.android;
 
   /// Starts the service. False if Android refused: a service cannot be
   /// started from the background, so a call made while the app is not on

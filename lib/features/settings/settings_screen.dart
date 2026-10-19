@@ -1,26 +1,25 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/platform/background_link.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/ring_finish_picker.dart';
-import 'package:colmi_portal/core/widgets/ring_model.dart';
-import 'package:colmi_portal/core/widgets/setting_row.dart';
-import 'package:colmi_portal/core/widgets/sync_sonar.dart';
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/ring_alarm.dart';
-import 'package:colmi_portal/domain/models/battery_report.dart';
-import 'package:colmi_portal/domain/models/ring_finish.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/export_service.dart';
-import 'package:colmi_portal/domain/services/health_sync_service.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/platform/background_link.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/ring_finish_picker.dart';
+import 'package:ring_companion/core/widgets/ring_model.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
+import 'package:ring_companion/core/widgets/sync_sonar.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/battery_report.dart';
+import 'package:ring_companion/domain/models/ring_finish.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/export_service.dart';
+import 'package:ring_companion/domain/services/health_sync_service.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,9 +48,7 @@ class SettingsScreen extends ConsumerWidget {
             const Gap.section(),
             SectionHeader(
               'Sync',
-              trailing: status.sync.isRunning
-                  ? const Text('Running')
-                  : null,
+              trailing: status.sync.isRunning ? const Text('Running') : null,
             ),
             _Sync(status: status),
             const Gap.section(),
@@ -63,12 +60,10 @@ class SettingsScreen extends ConsumerWidget {
             const Gap.section(),
             _SensorScheduling(status: status),
             const Gap.section(),
-            const SectionHeader('Alarms'),
-            const _Alarms(),
-            const Gap.section(),
             const SectionHeader(
               'You',
-              subtitle: 'The ring uses these for its own calorie and '
+              subtitle:
+                  'The ring uses these for its own calorie and '
                   'distance figures.',
             ),
             const _Profile(),
@@ -103,10 +98,10 @@ class _VersionFooter extends ConsumerWidget {
 
     return Center(
       child: Text(
-        'Colmi Portal ${info.version} (${info.buildNumber})',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.colors.inkFaint,
-            ),
+        'Ring Rhythm ${info.version} (${info.buildNumber})',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.colors.inkFaint),
       ),
     );
   }
@@ -150,38 +145,31 @@ class _Device extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    status.deviceName ?? 'Colmi ring',
-                    style: theme.textTheme.titleLarge,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  status.deviceName ?? 'COLMI ring',
+                  style: theme.textTheme.titleLarge,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  switch (status.connection) {
+                    RingConnectionState.connected => 'Connected',
+                    RingConnectionState.reconnecting =>
+                      'Looking for your ring…',
+                    RingConnectionState.connecting => 'Connecting…',
+                    _ => 'Not connected',
+                  },
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: status.isConnected ? colors.deep : colors.inkMuted,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    switch (status.connection) {
-                      RingConnectionState.connected => 'Connected',
-                      RingConnectionState.reconnecting =>
-                        'Looking for your ring…',
-                      RingConnectionState.connecting => 'Connecting…',
-                      _ => 'Not connected',
-                    },
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color:
-                          status.isConnected ? colors.deep : colors.inkMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Connecting is automatic. The button only exists to stop it, or
-            // to resume after it was stopped — so while the app is looking
-            // for the ring it offers the stop, not a Connect that would do
-            // nothing the app is not already doing.
-            FilledButton.tonal(
+                ),
+              ],
+            );
+            final button = FilledButton.tonal(
               onPressed: () => status.isConnected || status.isSearching
                   ? repository.disconnect()
                   : repository.reconnect(),
@@ -190,8 +178,22 @@ class _Device extends ConsumerWidget {
                     ? 'Disconnect'
                     : 'Connect',
               ),
-            ),
-          ],
+            );
+            if (constraints.maxWidth < 320 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [details, const SizedBox(height: 12), button],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: details),
+                const SizedBox(width: 12),
+                button,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 22),
         const Rule(),
@@ -226,7 +228,7 @@ class _Device extends ConsumerWidget {
         _InfoRow(
           label: 'Sleep & temperature',
           value: status.supportsBigData
-              ? 'Supported'
+              ? 'Bluetooth channel available'
               : 'Not available on this ring',
         ),
         const Rule(),
@@ -278,22 +280,47 @@ class _InfoRow extends StatelessWidget {
     final theme = Theme.of(context);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
-          Text(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 340 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.3;
+          final labelText = Text(label, style: theme.textTheme.bodyLarge);
+          final valueText = Text(
             value,
             style: AppTheme.numeral(theme.textTheme.bodySmall),
-          ),
-          if (onTap != null) ...[
-            const SizedBox(width: 8),
-            Icon(
-              Icons.chevron_right,
-              size: 18,
-              color: context.colors.inkFaint,
-            ),
-          ],
-        ],
+          );
+          return Row(
+            children: [
+              Expanded(
+                child: stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          labelText,
+                          const SizedBox(height: 4),
+                          valueText,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: labelText),
+                          const SizedBox(width: 12),
+                          Flexible(child: valueText),
+                        ],
+                      ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: context.colors.inkFaint,
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
 
@@ -402,14 +429,16 @@ class _KeepConnected extends ConsumerWidget {
 
     return SettingGroup(
       title: 'Connection',
-      footer: 'Android can still stop the app overnight to save power. For '
+      footer:
+          'Android can still stop the app overnight to save power. For '
           'the most reliable link, set this app\'s battery usage to '
           'Unrestricted in the system settings.',
       children: [
         SettingSwitch(
           title: 'Stay connected in the background',
-          subtitle: 'Shows a quiet notification so Android keeps reading the '
-              'ring while the app is closed',
+          subtitle:
+              'Shows a quiet notification so Android keeps reading the '
+              'ring while the app is in the background. Force-closing stops it.',
           value: prefs.keepConnectedInBackground,
           onChanged: (value) async {
             // Without the permission the notification is hidden, though the
@@ -468,23 +497,6 @@ class _RingControls extends ConsumerWidget {
       footer: enabled ? null : 'Connect the ring to use these.',
       children: [
         SettingRow(
-          icon: Icons.vibration,
-          title: 'Find my ring',
-          subtitle: 'Buzzes the ring so you can hear it',
-          enabled: enabled,
-          onTap: repository.findRing,
-        ),
-        SettingRow(
-          icon: Icons.notifications_active_outlined,
-          title: 'Test notification',
-          subtitle: 'Sends a message to the ring display',
-          enabled: enabled,
-          onTap: () => repository.pushNotification(
-            'Colmi Portal',
-            'Connected',
-          ),
-        ),
-        SettingRow(
           icon: Icons.power_settings_new,
           title: 'Power off ring',
           subtitle: 'It restarts when placed on the charger',
@@ -493,7 +505,8 @@ class _RingControls extends ConsumerWidget {
             context,
             ref,
             title: 'Power off the ring?',
-            message: 'It will stop recording until you put it on the '
+            message:
+                'It will stop recording until you put it on the '
                 'charger.',
             confirmLabel: 'Power off',
             action: repository.powerOffRing,
@@ -509,7 +522,8 @@ class _RingControls extends ConsumerWidget {
             context,
             ref,
             title: 'Factory reset the ring?',
-            message: 'Every reading still on the ring is erased. Data '
+            message:
+                'Every reading still on the ring is erased. Data '
                 'already synced to this phone is kept. This cannot be '
                 'undone.',
             confirmLabel: 'Reset ring',
@@ -539,7 +553,8 @@ class _SensorScheduling extends ConsumerWidget {
       children: [
         SettingGroup(
           title: 'Sensor scheduling',
-          footer: 'Read from the ring, not assumed. Turning a sensor off '
+          footer:
+              'Read from the ring, not assumed. Turning a sensor off '
               'saves battery but leaves gaps in your history.',
           children: [
             SettingSwitch(
@@ -597,99 +612,6 @@ class _SensorScheduling extends ConsumerWidget {
             fontSize: 11.5,
             color: colors.inkFaint,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Alarms extends ConsumerWidget {
-  const _Alarms();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final repository = ref.watch(ringRepositoryProvider);
-    final alarms = ref.watch(alarmsProvider).value ?? [];
-
-    Future<void> addAlarm() async {
-      final time = await showTimePicker(
-        context: context,
-        initialTime: const TimeOfDay(hour: 7, minute: 0),
-      );
-      if (time == null) return;
-      final existing = alarms
-          .map(
-            (row) => RingAlarm(
-              hour: row.hour,
-              minute: row.minute,
-              enabled: row.enabled,
-              weekdayMask: row.weekdayMask,
-              label: row.label,
-            ),
-          )
-          .toList();
-      await repository.saveAlarmsToRing([
-        ...existing,
-        RingAlarm(hour: time.hour, minute: time.minute),
-      ]);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (alarms.isEmpty)
-          Text(
-            'No alarms set. The ring vibrates rather than making a sound.',
-            style: theme.textTheme.bodySmall,
-          )
-        else
-          for (var i = 0; i < alarms.length; i++) ...[
-            if (i > 0) const Rule(),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Text(
-                    '${alarms[i].hour.toString().padLeft(2, '0')}:'
-                    '${alarms[i].minute.toString().padLeft(2, '0')}',
-                    style: AppTheme.numeral(theme.textTheme.headlineSmall),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      alarms[i].weekdayMask == 0x7f
-                          ? 'Every day'
-                          : 'Selected days',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      final remaining = alarms
-                          .where((row) => row.id != alarms[i].id)
-                          .map(
-                            (row) => RingAlarm(
-                              hour: row.hour,
-                              minute: row.minute,
-                              enabled: row.enabled,
-                              weekdayMask: row.weekdayMask,
-                            ),
-                          )
-                          .toList();
-                      await repository.saveAlarmsToRing(remaining);
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: addAlarm,
-          icon: const Icon(Icons.add),
-          label: const Text('Add alarm'),
         ),
       ],
     );
@@ -789,16 +711,12 @@ class _Profile extends ConsumerWidget {
                   value: BiologicalSex.female,
                   label: Text('Female'),
                 ),
-                ButtonSegment(
-                  value: BiologicalSex.male,
-                  label: Text('Male'),
-                ),
+                ButtonSegment(value: BiologicalSex.male, label: Text('Male')),
               ],
               selected: {profile.sex},
               showSelectedIcon: false,
-              onSelectionChanged: (selection) => save(
-                PreferencesCompanion(sex: Value(selection.first.index)),
-              ),
+              onSelectionChanged: (selection) =>
+                  save(PreferencesCompanion(sex: Value(selection.first.index))),
             ),
           ],
         ),
@@ -836,22 +754,25 @@ class _NumberRow extends StatelessWidget {
           Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
           IconButton(
             icon: const Icon(Icons.remove_circle_outline),
-            onPressed:
-                value - step >= min ? () => onChanged(value - step) : null,
+            onPressed: value - step >= min
+                ? () => onChanged(value - step)
+                : null,
           ),
           SizedBox(
             width: 82,
             child: Text(
               '$value $unit',
               textAlign: TextAlign.center,
-              style: AppTheme.numeral(theme.textTheme.bodyMedium)
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: AppTheme.numeral(
+                theme.textTheme.bodyMedium,
+              )?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           IconButton(
             icon: const Icon(Icons.add_circle_outline),
-            onPressed:
-                value + step <= max ? () => onChanged(value + step) : null,
+            onPressed: value + step <= max
+                ? () => onChanged(value + step)
+                : null,
           ),
         ],
       ),
@@ -919,7 +840,8 @@ class _Notifications extends ConsumerWidget {
         ),
         SettingSwitch(
           title: 'Cycle insights',
-          subtitle: 'Reads the temperature shift in your own record. Not a '
+          subtitle:
+              'Reads the temperature shift in your own record. Not a '
               'medical assessment.',
           value: prefs.cycleInsights,
           onChanged: (value) => toggle(
@@ -1014,11 +936,11 @@ class _HealthStore extends ConsumerWidget {
       title: store,
       footer: ready
           ? 'Sent one way: nothing is ever read back. Samsung Health has '
-              'refused step data from other apps since 2020, so expect steps '
-              'to reach $store but stop there — sleep, heart rate and '
-              'workouts carry through.'
+                'refused step data from other apps since 2020, so expect steps '
+                'to reach $store but stop there — sleep, heart rate and '
+                'workouts carry through.'
           : '$store is where Samsung Health and other apps pick up your '
-              'ring data.',
+                'ring data.',
       children: [
         if (!ready)
           SettingRow(
@@ -1045,11 +967,8 @@ class _HealthStore extends ConsumerWidget {
                 ? null
                 : Format.relative(prefs.healthLastMirroredAt),
             enabled: prefs.healthSyncEnabled,
-            onTap: () => mirrorNow(
-              ScaffoldMessenger.of(context),
-              service,
-              store,
-            ),
+            onTap: () =>
+                mirrorNow(ScaffoldMessenger.of(context), service, store),
           ),
           SettingRow(
             icon: Icons.layers_clear_outlined,
@@ -1081,15 +1000,13 @@ class _HealthStore extends ConsumerWidget {
     final skipped = result.skippedTypes;
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          switch (result) {
-            _ when !result.succeeded => result.error!,
-            _ when skipped.isNotEmpty =>
-              'Sent ${result.written} to $store. Not shared: '
-                  '${skipped.join(', ')}.',
-            _ => 'Sent ${result.written} values to $store.',
-          },
-        ),
+        content: Text(switch (result) {
+          _ when !result.succeeded => result.error!,
+          _ when skipped.isNotEmpty =>
+            'Sent ${result.written} to $store. Not shared: '
+                '${skipped.join(', ')}.',
+          _ => 'Sent ${result.written} values to $store.',
+        }),
       ),
     );
   }
@@ -1104,23 +1021,41 @@ class _Data extends ConsumerWidget {
 
     Future<void> export(ExportFormat format) async {
       final messenger = ScaffoldMessenger.of(context);
-      final history = await ref.read(historyProvider(365).future);
-      final withData = history.where((day) => day.hasAnyData).toList();
-      // The charge log is exported too, and is worth having on its own: a
-      // ring that has reported nothing but battery still has something to
-      // say about what it has been claiming.
-      final battery = await ref
-          .read(appDatabaseProvider)
-          .recentBatteryReadings(limit: 1);
-      if (withData.isEmpty && battery.isEmpty) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Nothing to export yet.')),
-        );
-        return;
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      try {
+        final history = await ref.read(historyProvider(365).future);
+        final withData = history.where((day) => day.hasAnyData).toList();
+        // The charge log is exported too, and is worth having on its own: a
+        // ring that has reported nothing but battery still has something to
+        // say about what it has been claiming.
+        final battery = await ref
+            .read(appDatabaseProvider)
+            .recentBatteryReadings(limit: 1);
+        if (withData.isEmpty && battery.isEmpty) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Nothing to export yet.')),
+          );
+          return;
+        }
+        await ref
+            .read(exportServiceProvider)
+            .shareDailyMetrics(
+              withData,
+              format: format,
+              sharePositionOrigin: origin,
+            );
+      } catch (error) {
+        if (messenger.mounted) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text("Could not share the export. Please try again."),
+            ),
+          );
+        }
       }
-      await ref
-          .read(exportServiceProvider)
-          .shareDailyMetrics(withData, format: format);
     }
 
     return SettingGroup(

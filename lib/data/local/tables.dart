@@ -13,6 +13,7 @@ class Devices extends Table {
   TextColumn get firmwareRevision => text().nullable()();
   TextColumn get hardwareRevision => text().nullable()();
   IntColumn get battery => integer().nullable()();
+  DateTimeColumn get batteryReadAt => dateTime().nullable()();
 
   /// The finish the user told us this ring is, by [RingFinish] name. Null
   /// until they have been asked — which is what drives the asking.
@@ -240,6 +241,7 @@ class Preferences extends Table {
   IntColumn get stepGoal => integer().withDefault(const Constant(8000))();
   IntColumn get sleepGoalMinutes =>
       integer().withDefault(const Constant(480))();
+
   /// Active kilocalories, not total daily energy.
   ///
   /// The ring only reports energy derived from steps, so this is compared
@@ -253,8 +255,7 @@ class Preferences extends Table {
       boolean().withDefault(const Constant(true))();
   BoolColumn get morningSummary =>
       boolean().withDefault(const Constant(true))();
-  BoolColumn get moveReminders =>
-      boolean().withDefault(const Constant(true))();
+  BoolColumn get moveReminders => boolean().withDefault(const Constant(true))();
   BoolColumn get lowBatteryAlert =>
       boolean().withDefault(const Constant(true))();
 
@@ -266,6 +267,9 @@ class Preferences extends Table {
   /// the app happens to be open. Staying alive costs a standing notification,
   /// so it can be turned off. On by default because without it the rest of
   /// the app is working from a record with most of its days missing.
+  BoolColumn get connectionPaused =>
+      boolean().withDefault(const Constant(false))();
+
   BoolColumn get keepConnectedInBackground =>
       boolean().withDefault(const Constant(true))();
   BoolColumn get cycleInsights =>

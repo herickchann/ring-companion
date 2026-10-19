@@ -1,8 +1,8 @@
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/services/baseline_engine.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
-import 'package:colmi_portal/domain/services/strain_watch.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/services/baseline_engine.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/services/strain_watch.dart';
 
 /// A run of days marked "Feeling unwell" close enough together to be one
 /// illness.
@@ -53,19 +53,20 @@ class IllnessSignature {
   /// and at least half of them, by the first marked day at the latest.
   SignalLead? get earliest {
     if (!isReady) return null;
-    final reliable = leads
-        .where(
-          (lead) =>
-              lead.moved >= IllnessLearner.minimumEpisodes &&
-              lead.moved * 2 >= episodes &&
-              lead.leadNights >= 0,
-        )
-        .toList()
-      ..sort(
-        (a, b) => b.leadNights != a.leadNights
-            ? b.leadNights.compareTo(a.leadNights)
-            : b.moved.compareTo(a.moved),
-      );
+    final reliable =
+        leads
+            .where(
+              (lead) =>
+                  lead.moved >= IllnessLearner.minimumEpisodes &&
+                  lead.moved * 2 >= episodes &&
+                  lead.leadNights >= 0,
+            )
+            .toList()
+          ..sort(
+            (a, b) => b.leadNights != a.leadNights
+                ? b.leadNights.compareTo(a.leadNights)
+                : b.moved.compareTo(a.moved),
+          );
     return reliable.firstOrNull;
   }
 
@@ -112,8 +113,10 @@ class IllnessLearner {
     for (final day in days) {
       final last = episodes.lastOrNull;
       if (last != null && _daysBetween(last.end, day) <= _sameEpisodeDays) {
-        episodes[episodes.length - 1] =
-            IllnessEpisode(start: last.start, end: day);
+        episodes[episodes.length - 1] = IllnessEpisode(
+          start: last.start,
+          end: day,
+        );
       } else {
         episodes.add(IllnessEpisode(start: day, end: day));
       }
@@ -189,8 +192,7 @@ class IllnessLearner {
             moved: moves.length,
             leadNights: RobustStats.median(
               moves.map((m) => m.lead.toDouble()),
-            )!
-                .round(),
+            )!.round(),
             typicalPeak: RobustStats.median(moves.map((m) => m.peak))!,
           ),
     ]..sort((a, b) => b.moved.compareTo(a.moved));
@@ -202,8 +204,9 @@ class IllnessLearner {
       DateTime(day.year, day.month, day.day + days);
 
   /// Whole calendar days from [from] to [to], immune to daylight saving.
-  static int _daysBetween(DateTime from, DateTime to) =>
-      DateTime.utc(to.year, to.month, to.day)
-          .difference(DateTime.utc(from.year, from.month, from.day))
-          .inDays;
+  static int _daysBetween(DateTime from, DateTime to) => DateTime.utc(
+    to.year,
+    to.month,
+    to.day,
+  ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 }

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/heart_rate_quality.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/heart_rate_quality.dart';
 
 /// How hard a heart rate is working, in the American College of Sports
 /// Medicine's bands of heart-rate reserve.

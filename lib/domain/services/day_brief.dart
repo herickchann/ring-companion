@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:intl/intl.dart';
 
 /// What each of the three pillars means, in words.
@@ -109,10 +109,10 @@ class DayBrief {
       // disagreed with each other is how a resting heart rate reaches 150.
       return nightSamples > 0
           ? 'Your ring logged $nightSamples readings overnight, but too few '
-              'were steady enough to trust. A snugger fit, worn a little '
-              'further down the finger, usually settles the signal.'
+                'were steady enough to trust. A snugger fit, worn a little '
+                'further down the finger, usually settles the signal.'
           : 'Resting heart rate comes from the ring’s overnight readings. '
-              'Wear it to bed to see yours.';
+                'Wear it to bed to see yours.';
     }
     return switch (_heartBand(resting, baseline)) {
       _HeartBand.lower =>

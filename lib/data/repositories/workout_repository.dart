@@ -1,17 +1,17 @@
 import 'dart:async';
 
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/data/repositories/metrics_repository.dart';
-import 'package:colmi_portal/domain/models/active_workout.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/effort_bout_detector.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/heart_rate_quality.dart';
-import 'package:colmi_portal/domain/services/motion_features.dart';
-import 'package:colmi_portal/domain/services/workout_classifier.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/data/repositories/metrics_repository.dart';
+import 'package:ring_companion/domain/models/active_workout.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/effort_bout_detector.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/heart_rate_quality.dart';
+import 'package:ring_companion/domain/services/motion_features.dart';
+import 'package:ring_companion/domain/services/workout_classifier.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 import 'package:flutter/foundation.dart';
 
 /// Finds workouts in the record, says what they were, and records the ones the
@@ -265,11 +265,9 @@ class WorkoutRepository {
     // meanwhile is scattered across the whole plausible range. Those first
     // seconds are not a heart rate.
     if (at.difference(current.start) < _settling) return;
-    _heart.add(HeartRateSample(
-      timestamp: at,
-      bpm: bpm,
-      source: HeartRateSource.live,
-    ));
+    _heart.add(
+      HeartRateSample(timestamp: at, bpm: bpm, source: HeartRateSource.live),
+    );
     _publish(
       current.copyWith(heartRate: bpm, heartRateReadings: _heart.length),
     );
@@ -396,9 +394,9 @@ class WorkoutRepository {
       await _syncRing();
       // The wearer may have said what it was in the meantime, in which case
       // that, and not what they said at the start, is the answer.
-      final stored = (await database.workoutsForDay(start))
-          .where((w) => w.start == start)
-          .firstOrNull;
+      final stored = (await database.workoutsForDay(
+        start,
+      )).where((w) => w.start == start).firstOrNull;
       await _record(
         start,
         end,

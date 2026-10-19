@@ -1,25 +1,25 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/day_bar_chart.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/fact_row.dart';
-import 'package:colmi_portal/core/widgets/hero_figure.dart';
-import 'package:colmi_portal/core/widgets/metric_tile.dart';
-import 'package:colmi_portal/core/widgets/more_details.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/setting_row.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/features/activity/workout_sheet.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/day_brief.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/day_bar_chart.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/metric_tile.dart';
+import 'package:ring_companion/core/widgets/more_details.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/features/activity/workout_sheet.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/day_brief.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -142,7 +142,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             const Gap.section(),
             const SectionHeader(
               'Workouts',
-              subtitle: 'Found from your steps and heart rate. Tell it what '
+              subtitle:
+                  'Found from your steps and heart rate. Tell it what '
                   'each one was and it learns how you train.',
             ),
             _Workouts(workouts: workouts),
@@ -206,7 +207,8 @@ class _Workouts extends StatelessWidget {
       return const EmptyState(
         icon: Icons.directions_run,
         title: 'No workouts on this day',
-        message: 'Twenty minutes of sustained movement, or a stretch of '
+        message:
+            'Twenty minutes of sustained movement, or a stretch of '
             'raised heart rate, is enough to be picked up.',
       );
     }
@@ -250,7 +252,7 @@ class _Workouts extends StatelessWidget {
                           '${Format.duration(workouts[i].duration.inMinutes)}'
                           '${workouts[i].steps > 0 ? ' · ${Format.count(workouts[i].steps)} steps' : ''}'
                           '${workouts[i].averageHeartRate == null ? '' : ' · '
-                              '${workouts[i].averageHeartRate} bpm'}',
+                                    '${workouts[i].averageHeartRate} bpm'}',
                           style: theme.textTheme.bodySmall,
                         ),
                         if (!workouts[i].confirmed) ...[
@@ -359,15 +361,13 @@ class _WeekSummary extends StatelessWidget {
                               day.steps >= 1000
                                   ? '${(day.steps / 1000).toStringAsFixed(1)}k'
                                   : '${day.steps}',
-                              style: AppTheme.numeral(theme.textTheme.bodySmall)
-                                  ?.copyWith(fontSize: 10),
+                              style: AppTheme.numeral(
+                                theme.textTheme.bodySmall,
+                              )?.copyWith(fontSize: 10),
                             ),
                             const SizedBox(height: 4),
                             TweenAnimationBuilder<double>(
-                              tween: Tween(
-                                begin: 0,
-                                end: day.steps / ceiling,
-                              ),
+                              tween: Tween(begin: 0, end: day.steps / ceiling),
                               duration: const Duration(milliseconds: 700),
                               curve: Curves.easeOutCubic,
                               builder: (context, value, _) => Container(
@@ -381,8 +381,7 @@ class _WeekSummary extends StatelessWidget {
                                   // can be counted at a glance.
                                   color: day.steps >= profile.stepGoal
                                       ? colors.activity
-                                      : colors.activity
-                                          .withValues(alpha: 0.38),
+                                      : colors.activity.withValues(alpha: 0.38),
                                   borderRadius: BorderRadius.circular(3),
                                 ),
                               ),
@@ -390,8 +389,9 @@ class _WeekSummary extends StatelessWidget {
                             const SizedBox(height: 6),
                             Text(
                               Format.weekday(day.date),
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(fontSize: 10),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 10,
+                              ),
                             ),
                           ],
                         ),
@@ -420,7 +420,8 @@ class _WeekSummary extends StatelessWidget {
             ),
             MetricTile(
               label: 'Goal met',
-              value: '${ordered.where((d) => d.steps >= profile.stepGoal).length}'
+              value:
+                  '${ordered.where((d) => d.steps >= profile.stepGoal).length}'
                   '/${ordered.length}',
               accent: colors.activity,
             ),

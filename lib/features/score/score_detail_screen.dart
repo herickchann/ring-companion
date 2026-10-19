@@ -1,14 +1,14 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/contributor_list.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/score_ring.dart';
-import 'package:colmi_portal/core/widgets/sparkline.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/contributor_list.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/score_ring.dart';
+import 'package:ring_companion/core/widgets/sparkline.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,10 +29,10 @@ class ScoreDetailScreen extends ConsumerWidget {
   final DateTime? date;
 
   Color _colorFor(AppColors colors) => switch (kind) {
-        ScoreKind.readiness => colors.readiness,
-        ScoreKind.sleep => colors.sleep,
-        ScoreKind.activity => colors.activity,
-      };
+    ScoreKind.readiness => colors.readiness,
+    ScoreKind.sleep => colors.sleep,
+    ScoreKind.activity => colors.activity,
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -66,7 +66,8 @@ class ScoreDetailScreen extends ConsumerWidget {
               const Gap(20),
               Center(
                 child: ScoreRing(
-                  score: score ??
+                  score:
+                      score ??
                       DailyScore.unavailable(
                         kind: kind,
                         date: day,
@@ -88,6 +89,11 @@ class ScoreDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+              const Gap(20),
+              Text(
+                'An experimental wellness estimate from your ring readings. These weights are transparent, but have not been clinically validated and are not Oura or Ultrahuman scores.',
+                style: theme.textTheme.bodySmall,
+              ),
               const Gap.section(),
               if (score == null)
                 const EmptyState(
@@ -108,13 +114,11 @@ class ScoreDetailScreen extends ConsumerWidget {
                 const SectionHeader(
                   'Contributors',
                   rule: false,
-                  subtitle: 'Every input, with the value measured and the '
+                  subtitle:
+                      'Every input, with the value measured and the '
                       'personal baseline it was weighed against.',
                 ),
-                ContributorList(
-                  contributors: score.contributors,
-                  color: color,
-                ),
+                ContributorList(contributors: score.contributors, color: color),
               ],
               if (history.length >= 3) ...[
                 const Gap.section(),

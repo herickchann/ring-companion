@@ -1,6 +1,6 @@
-import 'package:colmi_portal/core/motion/motion.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
 /// The breakdown behind a score.
@@ -56,7 +56,8 @@ class _ContributorRow extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Semantics(
-      label: '${contributor.label}. ${contributor.detail}. '
+      label:
+          '${contributor.label}. ${contributor.detail}. '
           '${(contributor.ratio * 100).round()} percent of available points.',
       child: ExcludeSemantics(
         child: Column(

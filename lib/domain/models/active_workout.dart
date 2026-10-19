@@ -1,4 +1,4 @@
-import 'package:colmi_portal/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
 
 /// A workout the wearer has started in the app and not yet ended.
 class ActiveWorkout {

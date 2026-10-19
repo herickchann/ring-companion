@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 
 /// Finds effort that steps cannot see.
 ///
@@ -70,8 +70,8 @@ class EffortBoutDetector {
     final half = typical ~/ 2;
 
     bool isExcluded(DateTime time) => excluding.any(
-          (span) => !time.isBefore(span.start) && time.isBefore(span.end),
-        );
+      (span) => !time.isBefore(span.start) && time.isBefore(span.end),
+    );
 
     final found = <DetectedWorkout>[];
     var run = <HeartRateSample>[];
@@ -141,7 +141,9 @@ class EffortBoutDetector {
                 Duration.zero &&
             sorted[i].timestamp.difference(sorted[i - 1].timestamp) <=
                 const Duration(minutes: 60))
-          sorted[i].timestamp.difference(sorted[i - 1].timestamp).inSeconds
+          sorted[i].timestamp
+              .difference(sorted[i - 1].timestamp)
+              .inSeconds
               .toDouble(),
     ];
     final median = RobustStats.median(gaps);

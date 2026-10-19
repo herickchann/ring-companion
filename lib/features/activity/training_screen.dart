@@ -1,17 +1,17 @@
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/detail_screen.dart';
-import 'package:colmi_portal/core/widgets/fact_row.dart';
-import 'package:colmi_portal/core/widgets/more_details.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/domain/models/exercise_reference.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/workout_classifier.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/more_details.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/domain/models/exercise_reference.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/workout_classifier.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -113,7 +113,8 @@ class _LearningNote extends StatelessWidget {
 
     if (report == null || report.labelled == 0) {
       return Notice(
-        message: 'Tell it what a few sessions were — a run, a game of '
+        message:
+            'Tell it what a few sessions were — a run, a game of '
             'badminton, a lifting session — and it starts to recognise '
             'yours. Until then it goes by published reference values.',
         accent: colors.inkMuted,
@@ -124,7 +125,8 @@ class _LearningNote extends StatelessWidget {
     final accuracy = report.accuracy;
     if (accuracy == null) {
       return Notice(
-        message: 'It needs about six labelled sessions, across at least two '
+        message:
+            'It needs about six labelled sessions, across at least two '
             'kinds of activity, before it can say how well it recognises '
             'you. ${report.labelled} so far.',
         accent: colors.awake,
@@ -135,12 +137,13 @@ class _LearningNote extends StatelessWidget {
     final preset = report.presetAccuracy;
     final gain = preset == null ? null : accuracy - preset;
     return Notice(
-      message: 'Given the rest of your sessions, it names each one correctly '
+      message:
+          'Given the rest of your sessions, it names each one correctly '
           '${_percent(accuracy)} of the time'
           '${preset == null ? '.' : ', where the published reference alone '
-              'would manage ${_percent(preset)}'}'
+                    'would manage ${_percent(preset)}'}'
           '${gain != null && gain > 0.02 ? ' — your own labels have added '
-              '${_percent(gain)}.' : '.'}',
+                    '${_percent(gain)}.' : '.'}',
       accent: colors.deep,
       icon: Icons.insights_outlined,
       emphasis: true,
@@ -171,78 +174,82 @@ class _Activities extends StatelessWidget {
       children: [
         for (var i = 0; i < kinds.length; i++) ...[
           if (i > 0) const Rule(indent: 47),
-          Builder(builder: (context) {
-            final kind = kinds[i];
-            final learning = report.kinds[kind]!;
-            final mine = [
-              for (final s in sessions)
-                if (s.confirmed && s.kind == kind) s,
-            ];
-            final heart = [
-              for (final s in mine)
-                if (s.averageHeartRate != null) s.averageHeartRate!,
-            ];
-            final minutes = mine.isEmpty
-                ? null
-                : mine.fold<int>(0, (a, s) => a + s.duration.inMinutes) ~/
-                    mine.length;
+          Builder(
+            builder: (context) {
+              final kind = kinds[i];
+              final learning = report.kinds[kind]!;
+              final mine = [
+                for (final s in sessions)
+                  if (s.confirmed && s.kind == kind) s,
+              ];
+              final heart = [
+                for (final s in mine)
+                  if (s.averageHeartRate != null) s.averageHeartRate!,
+              ];
+              final minutes = mine.isEmpty
+                  ? null
+                  : mine.fold<int>(0, (a, s) => a + s.duration.inMinutes) ~/
+                        mine.length;
 
-            final detail = <String>[
-              if (minutes != null) 'usually ${Format.duration(minutes)}',
-              if (heart.isNotEmpty)
-                'avg ${(heart.reduce((a, b) => a + b) / heart.length).round()} bpm',
-            ];
+              final detail = <String>[
+                if (minutes != null) 'usually ${Format.duration(minutes)}',
+                if (heart.isNotEmpty)
+                  'avg ${(heart.reduce((a, b) => a + b) / heart.length).round()} bpm',
+              ];
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              child: Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: colors.activity.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(11),
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: colors.activity.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(kind.icon, size: 18, color: colors.activity),
                     ),
-                    child: Icon(kind.icon, size: 18, color: colors.activity),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(kind.label, style: theme.textTheme.titleMedium),
-                        if (detail.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            detail.join(' · '),
-                            style: theme.textTheme.bodySmall,
-                          ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(kind.label, style: theme.textTheme.titleMedium),
+                          if (detail.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              detail.join(' · '),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
                         ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${learning.sessions}',
+                          style: AppTheme.numeral(theme.textTheme.titleMedium),
+                        ),
+                        Text(
+                          learning.recognised == null
+                              ? (learning.sessions == 1
+                                    ? 'session'
+                                    : 'sessions')
+                              : '${(learning.recognised! * 100).round()}% known',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${learning.sessions}',
-                        style: AppTheme.numeral(theme.textTheme.titleMedium),
-                      ),
-                      Text(
-                        learning.recognised == null
-                            ? (learning.sessions == 1 ? 'session' : 'sessions')
-                            : '${(learning.recognised! * 100).round()}% known',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ],
     );

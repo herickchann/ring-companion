@@ -1,5 +1,5 @@
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 
 /// Locations the app navigates to by name.
 ///

@@ -4,10 +4,10 @@
 
 import 'dart:async';
 
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/data/repositories/ring_repository.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/services/notification_service.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/data/repositories/ring_repository.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/notification_service.dart';
 import 'package:flutter/foundation.dart';
 
 /// Runs the app's time-based behaviour: the morning summary, the bedtime
@@ -22,9 +22,9 @@ class ReminderScheduler {
     required NotificationService notifications,
     required RingRepository repository,
     this.tick = const Duration(minutes: 5),
-  })  : _database = database,
-        _notifications = notifications,
-        _repository = repository;
+  }) : _database = database,
+       _notifications = notifications,
+       _repository = repository;
 
   final AppDatabase _database;
   final NotificationService _notifications;
@@ -95,8 +95,10 @@ class ReminderScheduler {
     if (now.hour < 7 || now.hour > 11) return;
     if (_alreadyToday(_lastMorningSummary, now)) return;
 
-    final readiness =
-        await _database.scoreFor(ScoreKind.readiness, startOfDay(now));
+    final readiness = await _database.scoreFor(
+      ScoreKind.readiness,
+      startOfDay(now),
+    );
     // Nothing useful to say without a real score.
     if (readiness == null || !readiness.isReady) return;
 
@@ -158,7 +160,8 @@ class ReminderScheduler {
     // in a single step, which can clear the threshold between two polls and
     // give no warning at all.
     final recent = await _database.recentBatteryReadings(limit: 2);
-    final collapsed = recent.length == 2 &&
+    final collapsed =
+        recent.length == 2 &&
         recent[1].level - recent.first.level >= _batteryCollapseDrop;
     if (battery > _lowBatteryThreshold && !collapsed) return;
 

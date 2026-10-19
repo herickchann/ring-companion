@@ -1,4 +1,4 @@
-import 'package:colmi_portal/core/motion/motion.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:flutter/material.dart';
 
 /// Fades and lifts its child into place once, on a spring.

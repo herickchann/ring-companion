@@ -1,12 +1,12 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/core/widgets/workout_icon.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/workout_classifier.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/workout_icon.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/workout_classifier.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -68,9 +68,8 @@ class _WorkoutSheet extends ConsumerWidget {
           future: repository.guessFor(workout),
           builder: (context, snapshot) {
             final guess = snapshot.data;
-            final suggestion = !workout.confirmed &&
-                    guess != null &&
-                    guess.confidence >= 0.5
+            final suggestion =
+                !workout.confirmed && guess != null && guess.confidence >= 0.5
                 ? guess.kind
                 : null;
 
@@ -88,10 +87,10 @@ class _WorkoutSheet extends ConsumerWidget {
                 Text(
                   workout.caloriesFromHeartRate
                       ? '${workout.calories} kcal, worked out from your heart '
-                          'rate.'
+                            'rate.'
                       : '${workout.calories} kcal, counted from steps — the '
-                          'ring cannot see effort, so this undercounts '
-                          'anything hard.',
+                            'ring cannot see effort, so this undercounts '
+                            'anything hard.',
                   style: theme.textTheme.bodySmall,
                 ),
                 if (guess != null && !workout.confirmed) ...[
@@ -109,7 +108,9 @@ class _WorkoutSheet extends ConsumerWidget {
                     child: FilledButton.icon(
                       onPressed: () => _label(context, ref, suggestion),
                       icon: Icon(suggestion.icon, size: 18),
-                      label: Text('Yes, it was ${suggestion.label.toLowerCase()}'),
+                      label: Text(
+                        'Yes, it was ${suggestion.label.toLowerCase()}',
+                      ),
                     ),
                   ),
                 ],
@@ -118,8 +119,8 @@ class _WorkoutSheet extends ConsumerWidget {
                   suggestion != null
                       ? 'Something else?'
                       : workout.confirmed
-                          ? 'Change it'
-                          : 'Pick the closest',
+                      ? 'Change it'
+                      : 'Pick the closest',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 10),

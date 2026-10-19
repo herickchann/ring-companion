@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/colmi/colmi_frames.dart';
-import 'package:colmi_portal/data/colmi/debug_trace.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/colmi_frames.dart';
+import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
@@ -63,7 +63,8 @@ class DiscoveredRing {
       name: name,
       rssi: result.rssi,
       matchedByName: isColmiRingName(name),
-      matchedByService: services.contains(ColmiUuids.serviceV1) ||
+      matchedByService:
+          services.contains(ColmiUuids.serviceV1) ||
           services.contains(ColmiUuids.serviceV2),
     );
   }
@@ -85,8 +86,7 @@ class ColmiBleClient {
   static const _adapterSettleTimeout = Duration(seconds: 5);
 
   final _frames = StreamController<ColmiFrame>.broadcast();
-  final _connection =
-      StreamController<RingConnectionState>.broadcast();
+  final _connection = StreamController<RingConnectionState>.broadcast();
   final _reassembler = ColmiV2Reassembler();
 
   /// Writes are serialised — the ring silently drops overlapping requests.
@@ -138,7 +138,9 @@ class ColmiBleClient {
   /// at which writes can actually reach the ring. The link alone is not
   /// enough: between the two, every write would fail.
   bool get isConnected =>
-      _writeV1 != null && (_device?.isConnected ?? false);
+      _state == RingConnectionState.connected &&
+      _writeV1 != null &&
+      (_device?.isConnected ?? false);
 
   /// True once the big-data service is bound. Sleep, SpO2 history and
   /// temperature are unavailable when this is false, and the UI says so
@@ -220,10 +222,15 @@ class ColmiBleClient {
             // family carry their charge in it, and it is the one battery
             // source that can be read without the vendor command — which on
             // this firmware answers a flat 100.
-            final manufacturer = result.advertisementData.manufacturerData
+            final manufacturer = result
+                .advertisementData
+                .manufacturerData
                 .entries
-                .map((e) => '0x${e.key.toRadixString(16)}='
-                    '${DebugTrace.hex(e.value)}')
+                .map(
+                  (e) =>
+                      '0x${e.key.toRadixString(16)}='
+                      '${DebugTrace.hex(e.value)}',
+                )
                 .join(' ');
             final serviceData = result.advertisementData.serviceData.entries
                 .map((e) => '${e.key.str}=${DebugTrace.hex(e.value)}')
@@ -300,21 +307,22 @@ class ColmiBleClient {
       } on Exception catch (error) {
         debugPrint('stopScan failed: $error');
       }
-      debugPrint('BLE scan finished: ${found.length} device(s) seen, '
-          '${found.values.where((r) => r.isRecognised).length} recognised');
+      debugPrint(
+        'BLE scan finished: ${found.length} device(s) seen, '
+        '${found.values.where((r) => r.isRecognised).length} recognised',
+      );
       if (_state == RingConnectionState.scanning) _emitState(_restingState);
     }
   }
 
   /// Recognised rings first, then by signal strength.
   List<DiscoveredRing> _sorted(Map<String, DiscoveredRing> found) {
-    return found.values.toList()
-      ..sort((a, b) {
-        if (a.isRecognised != b.isRecognised) {
-          return a.isRecognised ? -1 : 1;
-        }
-        return b.rssi.compareTo(a.rssi);
-      });
+    return found.values.toList()..sort((a, b) {
+      if (a.isRecognised != b.isRecognised) {
+        return a.isRecognised ? -1 : 1;
+      }
+      return b.rssi.compareTo(a.rssi);
+    });
   }
 
   /// Connects to [device] and waits until it is ready for commands.
@@ -367,8 +375,7 @@ class ColmiBleClient {
     if (_device != null && _device!.remoteId != device.remoteId) {
       await disconnect();
     }
-    final alreadyWatching =
-        _watching && _device?.remoteId == device.remoteId;
+    final alreadyWatching = _watching && _device?.remoteId == device.remoteId;
     _device = device;
     _watching = true;
 
@@ -506,7 +513,11 @@ class ColmiBleClient {
     _writeV1 = _findCharacteristic(service, ColmiUuids.writeV1);
     _describeWrite('V1', _writeV1);
     final notify = _findCharacteristic(service, ColmiUuids.notifyV1);
-    if (notify == null) return;
+    if (notify == null) {
+      throw const RingException(
+        'The ring is missing its notification channel.',
+      );
+    }
 
     await notify.setNotifyValue(true);
     await _notifyV1Subscription?.cancel();
@@ -526,7 +537,11 @@ class ColmiBleClient {
     _writeV2 = _findCharacteristic(service, ColmiUuids.writeV2);
     _describeWrite('V2', _writeV2);
     final notify = _findCharacteristic(service, ColmiUuids.notifyV2);
-    if (notify == null) return;
+    if (notify == null) {
+      throw const RingException(
+        'The ring is missing its notification channel.',
+      );
+    }
 
     await notify.setNotifyValue(true);
     await _notifyV2Subscription?.cancel();
@@ -555,13 +570,17 @@ class ColmiBleClient {
     final service = _findService(services, ColmiUuids.deviceInfoService);
     if (service == null) return;
     try {
-      final firmware =
-          _findCharacteristic(service, ColmiUuids.firmwareRevision);
+      final firmware = _findCharacteristic(
+        service,
+        ColmiUuids.firmwareRevision,
+      );
       if (firmware != null) {
         _firmwareRevision = String.fromCharCodes(await firmware.read()).trim();
       }
-      final hardware =
-          _findCharacteristic(service, ColmiUuids.hardwareRevision);
+      final hardware = _findCharacteristic(
+        service,
+        ColmiUuids.hardwareRevision,
+      );
       if (hardware != null) {
         _hardwareRevision = String.fromCharCodes(await hardware.read()).trim();
       }
@@ -583,12 +602,10 @@ class ColmiBleClient {
   }
 
   /// Queues a fixed-length command on the V1 service.
-  Future<void> sendV1(Uint8List packet) =>
-      _enqueue(packet, ColmiTransport.v1);
+  Future<void> sendV1(Uint8List packet) => _enqueue(packet, ColmiTransport.v1);
 
   /// Queues a big-data frame on the V2 service.
-  Future<void> sendV2(Uint8List frame) =>
-      _enqueue(frame, ColmiTransport.v2);
+  Future<void> sendV2(Uint8List frame) => _enqueue(frame, ColmiTransport.v2);
 
   /// Queues a V2 frame too large for a single GATT write.
   ///
@@ -603,13 +620,9 @@ class ColmiBleClient {
 
     final writes = <Future<void>>[];
     for (var offset = 0; offset < frame.length; offset += limit) {
-      final end =
-          offset + limit < frame.length ? offset + limit : frame.length;
+      final end = offset + limit < frame.length ? offset + limit : frame.length;
       writes.add(
-        _enqueue(
-          Uint8List.sublistView(frame, offset, end),
-          ColmiTransport.v2,
-        ),
+        _enqueue(Uint8List.sublistView(frame, offset, end), ColmiTransport.v2),
       );
     }
     await Future.wait(writes);
@@ -655,8 +668,7 @@ class ColmiBleClient {
   }
 
   Future<void> _write(Uint8List data, ColmiTransport transport) async {
-    final characteristic =
-        transport == ColmiTransport.v1 ? _writeV1 : _writeV2;
+    final characteristic = transport == ColmiTransport.v1 ? _writeV1 : _writeV2;
     if (characteristic == null || !isConnected) {
       throw RingException(
         transport == ColmiTransport.v2
@@ -671,8 +683,10 @@ class ColmiBleClient {
     // does nothing" rather than as a failure. Take the mode from the
     // characteristic instead of assuming it.
     final properties = characteristic.properties;
-    final withoutResponse =
-        properties.writeWithoutResponse || !properties.write;
+    if (!properties.writeWithoutResponse && !properties.write) {
+      throw const RingException('The ring command channel is not writable.');
+    }
+    final withoutResponse = properties.writeWithoutResponse;
     await characteristic.write(data, withoutResponse: withoutResponse);
   }
 
@@ -682,7 +696,11 @@ class ColmiBleClient {
     _linkGeneration++;
     final waiter = _sessionReady;
     _sessionReady = null;
-    _writeQueue.clear();
+    while (_writeQueue.isNotEmpty) {
+      _writeQueue.removeFirst().completer.completeError(
+        const RingException('Connection ended before the command was sent.'),
+      );
+    }
     await _notifyV1Subscription?.cancel();
     await _notifyV2Subscription?.cancel();
     await _connectionSubscription?.cancel();

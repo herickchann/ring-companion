@@ -1,8 +1,8 @@
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/day_tag.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/services/baseline_engine.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/day_tag.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/baseline_engine.dart';
 
 /// The four overnight readings that move together when the body is fighting
 /// something: it runs warmer, the heart works harder at rest, HRV falls and
@@ -37,11 +37,11 @@ enum BodySignal {
   /// with a warm duvet, so less than 0.3 °C is not evidence of anything; the
   /// others are set at roughly what a single heavy evening produces.
   double minimumChange(double typical) => switch (this) {
-        BodySignal.temperature => 0.3,
-        BodySignal.restingHeartRate => 3,
-        BodySignal.hrv => typical * 0.12,
-        BodySignal.spO2 => 1,
-      };
+    BodySignal.temperature => 0.3,
+    BodySignal.restingHeartRate => 3,
+    BodySignal.hrv => typical * 0.12,
+    BodySignal.spO2 => 1,
+  };
 
   /// "up 0.4 °C", "down 9 ms".
   String describe(double change) {
@@ -82,7 +82,8 @@ class SignalReading {
       value: value,
       typical: baseline.typical,
       strainZ: strainZ,
-      isOff: strainZ >= offZ &&
+      isOff:
+          strainZ >= offZ &&
           strainChange >= signal.minimumChange(baseline.typical),
     );
   }
@@ -266,8 +267,9 @@ class StrainWatch {
           day,
           history,
           unwellDays: unwellDays,
-          temperatureExplained:
-              raisedTemperatureDays.contains(startOfDay(day.date)),
+          temperatureExplained: raisedTemperatureDays.contains(
+            startOfDay(day.date),
+          ),
           warning: warning,
         ),
     ];
@@ -288,9 +290,9 @@ class StrainWatch {
         caption: learning ? 'Learning your usual' : 'No recent nights',
         sentence: learning
             ? 'This compares each night against your usual, which takes '
-                'about a week of nights to learn.'
+                  'about a week of nights to learn.'
             : 'The last two nights did not record enough to compare. Wear '
-                'the ring snugly overnight and sync in the morning.',
+                  'the ring snugly overnight and sync in the morning.',
       );
     }
 
@@ -302,7 +304,7 @@ class StrainWatch {
     final latest = readable.first;
     final setAsideNote = latest.setAside.contains(BodySignal.temperature)
         ? ' Temperature was left out, since you are in the raised phase of '
-            'your cycle.'
+              'your cycle.'
         : '';
 
     if (streak > 0) {
@@ -320,10 +322,11 @@ class StrainWatch {
           streak: streak,
           headline: 'One night off your usual',
           caption: 'Last night was off your usual',
-          sentence: 'Last night: $changes.$pattern One '
+          sentence:
+              'Last night: $changes.$pattern One '
               'night is often nothing — '
               '${explanation ?? 'a late meal, alcohol or a hard day can do '
-                  'it'} — so see whether tonight settles.$setAsideNote',
+                      'it'} — so see whether tonight settles.$setAsideNote',
         );
       }
 
@@ -333,12 +336,13 @@ class StrainWatch {
         streak: streak,
         headline: 'Your body looks strained',
         caption: 'Off your usual for $streak nights',
-        sentence: '${_capitalised(_numberWord(streak))} nights running, your '
+        sentence:
+            '${_capitalised(_numberWord(streak))} nights running, your '
             'overnight signals have been off your usual. Last night: '
             '$changes.$pattern '
             '${explanation == null ? 'Alcohol, hard training or an oncoming '
-                'illness can all do this, so an easier day and an early '
-                'night may help.' : '${_capitalised(explanation)}.'}'
+                      'illness can all do this, so an easier day and an early '
+                      'night may help.' : '${_capitalised(explanation)}.'}'
             '$setAsideNote',
       );
     }
@@ -355,7 +359,8 @@ class StrainWatch {
         streak: 0,
         headline: 'Settling back to your usual',
         caption: 'Back within your usual range',
-        sentence: 'After ${_numberWord(priorRun)} strained nights, '
+        sentence:
+            'After ${_numberWord(priorRun)} strained nights, '
             '${clearRun == 1 ? 'last night was' : 'the last two nights were'} '
             'back within your usual range.$setAsideNote',
       );
@@ -369,10 +374,10 @@ class StrainWatch {
       caption: 'Within your usual range',
       sentence: latest.off.isEmpty
           ? 'Every signal the ring read last night sat within your usual '
-              'range.$setAsideNote'
+                'range.$setAsideNote'
           : 'Last night your ${latest.off.single.signal.label} was off your '
-              'usual, but nothing else agreed, and one signal alone is '
-              'usually the room or the fit.$setAsideNote',
+                'usual, but nothing else agreed, and one signal alone is '
+                'usually the room or the fit.$setAsideNote',
     );
   }
 
@@ -403,7 +408,8 @@ class StrainWatch {
     final readable = counted.length >= minimumSignals;
     // The wearer's own early-warning signal can stand in for the second
     // signal, but only at the size it reached before past illnesses.
-    final matchesPattern = readable &&
+    final matchesPattern =
+        readable &&
         off.length == 1 &&
         warning != null &&
         off.single.signal == warning.signal &&
@@ -457,12 +463,12 @@ class StrainWatch {
       text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 
   static String _numberWord(int count) => switch (count) {
-        2 => 'two',
-        3 => 'three',
-        4 => 'four',
-        5 => 'five',
-        6 => 'six',
-        7 => 'seven',
-        _ => '$count',
-      };
+    2 => 'two',
+    3 => 'three',
+    4 => 'four',
+    5 => 'five',
+    6 => 'six',
+    7 => 'seven',
+    _ => '$count',
+  };
 }

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:colmi_portal/domain/services/gesture_recognizer.dart';
+import 'package:ring_companion/domain/services/gesture_recognizer.dart';
 
 /// Serialises trained gestures to JSON for local persistence.
 class StoredGestureTemplate {
@@ -17,12 +17,12 @@ class StoredGestureTemplate {
   final String action;
 
   GestureTemplate toTemplate() => GestureTemplate(
-        name: name,
-        samples: const [],
-        means: means,
-        ranges: ranges,
-        action: action,
-      );
+    name: name,
+    samples: const [],
+    means: means,
+    ranges: ranges,
+    action: action,
+  );
 
   factory StoredGestureTemplate.fromTemplate(GestureTemplate template) {
     return StoredGestureTemplate(
@@ -47,11 +47,11 @@ class StoredGestureTemplate {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'means': means,
-        'ranges': ranges,
-        'action': action,
-      };
+    'name': name,
+    'means': means,
+    'ranges': ranges,
+    'action': action,
+  };
 }
 
 List<GestureTemplate> decodeGestureTemplates(String json) {

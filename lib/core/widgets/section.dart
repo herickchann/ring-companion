@@ -1,4 +1,4 @@
-import 'package:colmi_portal/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 /// The head of a section: a rule, a sentence-case title, and whatever the
@@ -97,11 +97,11 @@ class Rule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Divider(
-        height: 1,
-        thickness: 1,
-        indent: indent,
-        color: context.colors.line,
-      );
+    height: 1,
+    thickness: 1,
+    indent: indent,
+    color: context.colors.line,
+  );
 }
 
 /// What a screen shows when it has nothing to show. Always says what to do,
@@ -144,14 +144,9 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             message,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.inkFaint,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
           ),
-          if (action != null) ...[
-            const SizedBox(height: 18),
-            action!,
-          ],
+          if (action != null) ...[const SizedBox(height: 18), action!],
         ],
       ),
     );

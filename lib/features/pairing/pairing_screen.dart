@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:colmi_portal/core/platform/ble_permissions.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/app_screen.dart';
-import 'package:colmi_portal/core/widgets/ring_finish_picker.dart';
-import 'package:colmi_portal/core/widgets/ring_model.dart';
-import 'package:colmi_portal/core/widgets/section.dart';
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/core/platform/ble_permissions.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/ring_finish_picker.dart';
+import 'package:ring_companion/core/widgets/ring_model.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

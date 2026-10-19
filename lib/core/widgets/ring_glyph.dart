@@ -144,8 +144,11 @@ class _RingGlyphPainter extends CustomPainter {
         // replaces sat on the circle's own path, so it disappeared into the
         // track it was drawn over.
         canvas.drawCircle(center, radius, track);
-        canvas.drawLine(const Offset(7.4, 15.6), const Offset(15.8, 9.0),
-            stroke);
+        canvas.drawLine(
+          const Offset(7.4, 15.6),
+          const Offset(15.8, 9.0),
+          stroke,
+        );
         canvas.drawCircle(const Offset(16.4, 8.5), selected ? 2.4 : 2.0, fill);
 
       case RingGlyphKind.ring:

@@ -1,8 +1,8 @@
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/baseline_engine.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/baseline_engine.dart';
 
 /// Turns a day's measurements into the three headline scores.
 ///
@@ -68,8 +68,10 @@ class ScoreEngine {
       );
     }
 
-    final totalWeight =
-        contributors.fold<double>(0, (sum, c) => sum + c.weight);
+    final totalWeight = contributors.fold<double>(
+      0,
+      (sum, c) => sum + c.weight,
+    );
     final earned = contributors.fold<double>(0, (sum, c) => sum + c.earned);
     final value = totalWeight <= 0
         ? 0
@@ -113,7 +115,8 @@ class ScoreEngine {
         availability: ScoreAvailability.buildingBaseline,
         nightsRecorded: nightsRecorded,
         nightsRequired: requiredNights,
-        summary: 'Building your baseline — '
+        summary:
+            'Building your baseline — '
             '$nightsRecorded of $requiredNights nights.',
       );
     }
@@ -139,7 +142,10 @@ class ScoreEngine {
       _sleepRestfulness(session),
     ];
 
-    final timing = _sleepTiming(today, baselines[BaselineMetric.bedtimeMinutes]);
+    final timing = _sleepTiming(
+      today,
+      baselines[BaselineMetric.bedtimeMinutes],
+    );
     if (timing != null) contributors.add(timing);
 
     return _assemble(
@@ -175,7 +181,8 @@ class ScoreEngine {
       label: 'Total sleep',
       earned: weight * ratio,
       weight: weight,
-      detail: '${hours}h ${minutes}m of a '
+      detail:
+          '${hours}h ${minutes}m of a '
           '${profile.sleepGoalMinutes ~/ 60}h goal',
       value: session.asleepMinutes.toDouble(),
       baseline: profile.sleepGoalMinutes.toDouble(),
@@ -212,7 +219,8 @@ class ScoreEngine {
       label: '${stage.label} sleep',
       earned: weight * ratio,
       weight: weight,
-      detail: '${share.round()}% of the night '
+      detail:
+          '${share.round()}% of the night '
           '(${session.minutesIn(stage)} min)',
       value: share,
       baseline: baseline != null && baseline.isUsable
@@ -225,8 +233,7 @@ class ScoreEngine {
     const weight = 10.0;
     final latency = session.latencyMinutes.toDouble();
     // Anything up to 20 minutes is ideal; an hour scores zero.
-    final ratio =
-        (1 - ((latency - _idealLatencyMinutes) / 40)).clamp(0.0, 1.0);
+    final ratio = (1 - ((latency - _idealLatencyMinutes) / 40)).clamp(0.0, 1.0);
     return ScoreContributor(
       label: 'Falling asleep',
       earned: weight * ratio,
@@ -248,7 +255,7 @@ class ScoreEngine {
       detail: episodes == 0
           ? 'Slept through the night'
           : '$episodes wake-up${episodes == 1 ? '' : 's'}, '
-              '${session.awakeMinutes} min awake',
+                '${session.awakeMinutes} min awake',
       value: episodes.toDouble(),
       baseline: 0,
     );
@@ -292,11 +299,21 @@ class ScoreEngine {
         availability: ScoreAvailability.buildingBaseline,
         nightsRecorded: nightsRecorded,
         nightsRequired: requiredNights,
-        summary: 'Building your baseline — '
+        summary:
+            'Building your baseline — '
             '$nightsRecorded of $requiredNights nights.',
       );
     }
 
+    if (!today.hasSleep ||
+        (today.restingHeartRate == null && today.averageHrv == null)) {
+      return DailyScore.unavailable(
+        kind: ScoreKind.readiness,
+        date: today.date,
+        availability: ScoreAvailability.noData,
+        summary: 'Sync a night of sleep and heart data to estimate readiness.',
+      );
+    }
     final contributors = <ScoreContributor>[];
 
     final restingHeartRate = today.restingHeartRate;
@@ -310,7 +327,8 @@ class ScoreEngine {
           label: 'Resting heart rate',
           earned: 20 * _rampDown(z),
           weight: 20,
-          detail: '${restingHeartRate.round()} bpm, '
+          detail:
+              '${restingHeartRate.round()} bpm, '
               '${_signed(restingHeartRate - rhrBaseline.typical, decimals: 0)} '
               'vs your ${rhrBaseline.typical.round()} bpm baseline',
           value: restingHeartRate,
@@ -328,7 +346,8 @@ class ScoreEngine {
           label: 'HRV balance',
           earned: 20 * _rampUp(z),
           weight: 20,
-          detail: '${hrv.round()} ms, '
+          detail:
+              '${hrv.round()} ms, '
               '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' ms')} '
               'vs baseline',
           value: hrv,
@@ -339,14 +358,12 @@ class ScoreEngine {
 
     final temperature = today.skinTemperature;
     final tempBaseline = baselines[BaselineMetric.skinTemperature];
-    if (temperature != null &&
-        tempBaseline != null &&
-        tempBaseline.isUsable) {
+    if (temperature != null && tempBaseline != null && tempBaseline.isUsable) {
       final z = tempBaseline.zScore(temperature);
       final delta = temperature - tempBaseline.typical;
       contributors.add(
         ScoreContributor(
-          label: 'Body temperature',
+          label: 'Skin temperature',
           earned: 15 * _deviation(z),
           weight: 15,
           // Absolute finger temperature means nothing; the deviation does.
@@ -390,20 +407,20 @@ class ScoreEngine {
 
   String _readinessSummary(int value, List<ScoreContributor> contributors) {
     // Lead with the weakest real signal rather than a generic sentiment.
-    final sorted = [...contributors]..sort((a, b) => a.ratio.compareTo(b.ratio));
+    final sorted = [...contributors]
+      ..sort((a, b) => a.ratio.compareTo(b.ratio));
     final weakest = sorted.firstOrNull;
 
     if (value >= 85) {
-      return 'Everything is near or above your baseline. Good day to push.';
+      return 'Your available signals are near your baseline. Check how you feel before planning today.';
     }
     if (weakest != null && weakest.ratio < 0.55) {
       return switch (weakest.label) {
         'HRV balance' =>
-          '${weakest.detail}. Your nervous system is still recovering.',
-        'Resting heart rate' =>
-          '${weakest.detail}. Consider an easy day.',
-        'Body temperature' =>
-          '${weakest.detail} — often the first sign of illness or a hard day.',
+          '${weakest.detail}. This is below your usual range; consider a gentler day.',
+        'Resting heart rate' => '${weakest.detail}. Consider an easy day.',
+        'Skin temperature' =>
+          '${weakest.detail} — skin temperature can vary with fit, environment and recovery.',
         'Last night' => 'Short on recovery sleep. Keep today light.',
         _ => '${weakest.label} is below your baseline: ${weakest.detail}.',
       };
@@ -427,7 +444,8 @@ class ScoreEngine {
       label: 'Sleep balance',
       earned: 10 * _ratio(average, profile.sleepGoalMinutes),
       weight: 10,
-      detail: '${(average / 60).toStringAsFixed(1)}h average over '
+      detail:
+          '${(average / 60).toStringAsFixed(1)}h average over '
           '${nights.length} night${nights.length == 1 ? '' : 's'}',
       value: average,
       baseline: profile.sleepGoalMinutes.toDouble(),
@@ -449,7 +467,8 @@ class ScoreEngine {
       label: 'Yesterday',
       earned: 10 * _deviation(z),
       weight: 10,
-      detail: '${yesterday.activeMinutes} active minutes vs your usual '
+      detail:
+          '${yesterday.activeMinutes} active minutes vs your usual '
           '${baseline.typical.round()}',
       value: yesterday.activeMinutes.toDouble(),
       baseline: baseline.typical,
@@ -487,7 +506,8 @@ class ScoreEngine {
       label: 'Recovery index',
       earned: 10 * ratio,
       weight: 10,
-      detail: 'Heart rate bottomed out ${(fraction * 100).round()}% '
+      detail:
+          'Heart rate bottomed out ${(fraction * 100).round()}% '
           'through the night at ${lowest.bpm} bpm',
       value: fraction * 100,
       baseline: 50,
@@ -518,17 +538,22 @@ class ScoreEngine {
     }
 
     final week = recent.take(7).toList();
-    final weeklyActiveMinutes =
-        week.fold<int>(0, (sum, day) => sum + day.activeMinutes);
-    final trainingDays =
-        week.where((day) => day.activeMinutes >= 20).length.toDouble();
+    final weeklyActiveMinutes = week.fold<int>(
+      0,
+      (sum, day) => sum + day.activeMinutes,
+    );
+    final trainingDays = week
+        .where((day) => day.activeMinutes >= 20)
+        .length
+        .toDouble();
 
     final contributors = <ScoreContributor>[
       ScoreContributor(
         label: 'Active calories',
         earned: 30 * _ratio(today.calories, profile.calorieGoal),
         weight: 30,
-        detail: '${today.calories} of ${profile.calorieGoal} kcal '
+        detail:
+            '${today.calories} of ${profile.calorieGoal} kcal '
             'from movement',
         value: today.calories.toDouble(),
         baseline: profile.calorieGoal.toDouble(),
@@ -553,7 +578,8 @@ class ScoreEngine {
         label: 'Training frequency',
         earned: 15 * _ratio(trainingDays, _weeklyTrainingDaysTarget),
         weight: 15,
-        detail: '${trainingDays.round()} active days in the last '
+        detail:
+            '${trainingDays.round()} active days in the last '
             '${week.length}',
         value: trainingDays,
         baseline: _weeklyTrainingDaysTarget,

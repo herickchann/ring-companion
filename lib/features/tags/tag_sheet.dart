@@ -1,8 +1,8 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/day_tag.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,12 +52,8 @@ class _TagSheet extends ConsumerWidget {
     final rows = ref.watch(tagsProvider(date)).value ?? const <DayTagRow>[];
     final byKind = {for (final row in rows) row.kind: row};
 
-    Future<void> toggle(DayTagKind kind) => toggleDayTag(
-          ref,
-          date: date,
-          kind: kind,
-          existing: byKind[kind.id],
-        );
+    Future<void> toggle(DayTagKind kind) =>
+        toggleDayTag(ref, date: date, kind: kind, existing: byKind[kind.id]);
 
     return SafeArea(
       child: Padding(

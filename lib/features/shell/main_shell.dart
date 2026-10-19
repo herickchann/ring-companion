@@ -1,10 +1,10 @@
-import 'package:colmi_portal/core/feedback/haptics.dart';
-import 'package:colmi_portal/core/routing/routes.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/widgets/ring_glyph.dart';
-import 'package:colmi_portal/features/home/today_screen.dart';
-import 'package:colmi_portal/features/settings/settings_screen.dart';
-import 'package:colmi_portal/features/trends/trends_screen.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/ring_glyph.dart';
+import 'package:ring_companion/features/home/today_screen.dart';
+import 'package:ring_companion/features/settings/settings_screen.dart';
+import 'package:ring_companion/features/trends/trends_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

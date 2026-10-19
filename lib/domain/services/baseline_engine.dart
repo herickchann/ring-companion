@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/services/robust_stats.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/robust_stats.dart';
 
 /// Builds the rolling personal reference every contributor is scored against.
 ///
@@ -21,10 +21,7 @@ import 'package:colmi_portal/domain/services/robust_stats.dart';
 /// median hold their ground until the bad nights are close to half the
 /// window, and days tagged "Feeling unwell" are left out altogether.
 class BaselineEngine {
-  const BaselineEngine({
-    this.windowDays = 28,
-    this.minimumSamples = 3,
-  });
+  const BaselineEngine({this.windowDays = 28, this.minimumSamples = 3});
 
   /// How far back a baseline looks.
   final int windowDays;

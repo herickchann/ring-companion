@@ -1,4 +1,4 @@
-import 'package:colmi_portal/data/local/app_database.dart';
+import 'package:ring_companion/data/local/app_database.dart';
 
 /// What the ring's charge is doing, as distinct from what it claims.
 ///
@@ -69,7 +69,11 @@ class BatteryReport {
   /// Worth saying out loud. The threshold is generous because the time left
   /// once this gauge starts moving is short.
   bool get needsAttention =>
-      trend == BatteryTrend.falling && (level ?? 100) <= 30;
+      level != null && level! <= 20 && trend != BatteryTrend.charging;
+
+  bool isStale({DateTime? now}) =>
+      readAt == null ||
+      (now ?? DateTime.now()).difference(readAt!) > const Duration(minutes: 15);
 
   /// How far through [longestRun] the ring is, as time rather than as a
   /// reading: 0.6 is "60% of the longest it has been seen to last". Past 1 it
@@ -78,7 +82,10 @@ class BatteryReport {
   double? runFraction({DateTime? now}) {
     final charged = lastChargeAt;
     final run = longestRun;
-    if (charged == null || run == null || trend == BatteryTrend.charging) {
+    if (charged == null ||
+        run == null ||
+        run.inMinutes <= 0 ||
+        trend == BatteryTrend.charging) {
       return null;
     }
     final elapsed = (now ?? DateTime.now()).difference(charged);
@@ -120,7 +127,7 @@ class BatteryReport {
         level: level,
         readAt: readAt,
         trend: BatteryTrend.charging,
-        lastChargeAt: readAt,
+        lastChargeAt: chargeStarts.lastOrNull ?? readAt,
         longestRun: longest,
         runsWatched: runs.length,
       );

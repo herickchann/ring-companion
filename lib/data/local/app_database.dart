@@ -1,18 +1,18 @@
 import 'dart:convert';
 
-import 'package:colmi_portal/data/local/tables.dart';
-import 'package:colmi_portal/domain/models/gesture_storage.dart';
-import 'package:colmi_portal/domain/models/ring_alarm.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/services/score_engine.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/models/workout_kind.dart';
-import 'package:colmi_portal/domain/services/gesture_recognizer.dart';
-import 'package:colmi_portal/domain/services/workout_classifier.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/domain/services/workout_features.dart';
+import 'package:ring_companion/data/local/tables.dart';
+import 'package:ring_companion/domain/models/gesture_storage.dart';
+import 'package:ring_companion/domain/models/ring_alarm.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/score_engine.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
+import 'package:ring_companion/domain/services/gesture_recognizer.dart';
+import 'package:ring_companion/domain/services/workout_classifier.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/domain/services/workout_features.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -22,7 +22,7 @@ DateTime startOfDay(DateTime value) =>
     DateTime(value.year, value.month, value.day);
 
 DateTime endOfDay(DateTime value) =>
-    startOfDay(value).add(const Duration(days: 1));
+    DateTime(value.year, value.month, value.day + 1);
 
 @DriftDatabase(
   tables: [
@@ -48,80 +48,80 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) => m.createAll(),
-        onUpgrade: (m, from, to) async {
-          // v1 held only transient live-poll readings with an incompatible
-          // shape. Nothing there survives the move to typed sample streams.
-          //
-          // `createAll` builds the *current* schema, so every later step has
-          // already happened — returning here rather than falling through is
-          // load-bearing: the v3 step would otherwise re-add a column that
-          // now exists and fail the whole migration.
-          if (from < 2) {
-            for (final table in allTables) {
-              await m.deleteTable(table.actualTableName);
-            }
-            await m.createAll();
-            return;
-          }
-          if (from < 3) {
-            await m.addColumn(
-              preferences,
-              preferences.gestureTemplatesJson,
-            );
-          }
-          if (from < 4) {
-            // The calorie goal used to be a whole-day energy budget, back
-            // when the ring's step-derived counter was misread as
-            // kilocalories. It is an active-calorie target now, and 2200 of
-            // those is unreachable. Only the untouched default is moved —
-            // anyone who set their own number keeps it.
-            await (update(preferences)
-                  ..where((t) => t.calorieGoal.equals(2200)))
-                .write(const PreferencesCompanion(calorieGoal: Value(500)));
-          }
-          if (from < 5) {
-            await m.addColumn(preferences, preferences.healthSyncEnabled);
-            await m.addColumn(preferences, preferences.healthLastMirroredAt);
-            await m.addColumn(preferences, preferences.healthLastError);
-          }
-          if (from < 6) {
-            await _deleteFabricatedHeartRates();
-          }
-          if (from < 7) {
-            await m.createTable(batteryReadings);
-          }
-          if (from < 8) {
-            await m.addColumn(devices, devices.finish);
-          }
-          if (from < 10) {
-            // Two features each added columns under version 9 — workout
-            // learning and the background link — and a phone running either
-            // build alone is already "at 9" without the other's columns.
-            // Checking what exists, rather than trusting the version number,
-            // is what lets every one of those databases arrive at the same
-            // place.
-            await _addMissingColumns(m, workouts, [
-              workouts.peakHeartRate,
-              workouts.origin,
-              workouts.confirmed,
-              workouts.dismissed,
-              workouts.confidence,
-              workouts.featuresJson,
-              workouts.caloriesFromHeartRate,
-            ]);
-            await _addMissingColumns(m, preferences, [
-              preferences.activeWorkoutStart,
-              preferences.activeWorkoutKind,
-              preferences.keepConnectedInBackground,
-            ]);
-          }
-        },
-      );
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      // v1 held only transient live-poll readings with an incompatible
+      // shape. Nothing there survives the move to typed sample streams.
+      //
+      // `createAll` builds the *current* schema, so every later step has
+      // already happened — returning here rather than falling through is
+      // load-bearing: the v3 step would otherwise re-add a column that
+      // now exists and fail the whole migration.
+      if (from < 2) {
+        for (final table in allTables) {
+          await m.deleteTable(table.actualTableName);
+        }
+        await m.createAll();
+        return;
+      }
+      if (from < 3) {
+        await m.addColumn(preferences, preferences.gestureTemplatesJson);
+      }
+      if (from < 4) {
+        // The calorie goal used to be a whole-day energy budget, back
+        // when the ring's step-derived counter was misread as
+        // kilocalories. It is an active-calorie target now, and 2200 of
+        // those is unreachable. Only the untouched default is moved —
+        // anyone who set their own number keeps it.
+        await (update(preferences)..where((t) => t.calorieGoal.equals(2200)))
+            .write(const PreferencesCompanion(calorieGoal: Value(500)));
+      }
+      if (from < 5) {
+        await m.addColumn(preferences, preferences.healthSyncEnabled);
+        await m.addColumn(preferences, preferences.healthLastMirroredAt);
+        await m.addColumn(preferences, preferences.healthLastError);
+      }
+      if (from < 6) {
+        await _deleteFabricatedHeartRates();
+      }
+      if (from < 7) {
+        await m.createTable(batteryReadings);
+      }
+      if (from < 8) {
+        await m.addColumn(devices, devices.finish);
+      }
+      if (from < 11) {
+        await m.addColumn(devices, devices.batteryReadAt);
+        await m.addColumn(preferences, preferences.connectionPaused);
+      }
+      if (from < 10) {
+        // Two features each added columns under version 9 — workout
+        // learning and the background link — and a phone running either
+        // build alone is already "at 9" without the other's columns.
+        // Checking what exists, rather than trusting the version number,
+        // is what lets every one of those databases arrive at the same
+        // place.
+        await _addMissingColumns(m, workouts, [
+          workouts.peakHeartRate,
+          workouts.origin,
+          workouts.confirmed,
+          workouts.dismissed,
+          workouts.confidence,
+          workouts.featuresJson,
+          workouts.caloriesFromHeartRate,
+        ]);
+        await _addMissingColumns(m, preferences, [
+          preferences.activeWorkoutStart,
+          preferences.activeWorkoutKind,
+          preferences.keepConnectedInBackground,
+        ]);
+      }
+    },
+  );
 
   Future<void> _addMissingColumns(
     Migrator m,
@@ -142,9 +142,9 @@ class AppDatabase extends _$AppDatabase {
   // ------------------------------------------------------------ preferences
 
   Future<PreferenceRow> _ensurePreferences() async {
-    final existing = await (select(preferences)
-          ..where((t) => t.id.equals(0)))
-        .getSingleOrNull();
+    final existing = await (select(
+      preferences,
+    )..where((t) => t.id.equals(0))).getSingleOrNull();
     if (existing != null) return existing;
     await into(preferences).insert(
       const PreferencesCompanion(id: Value(0)),
@@ -166,14 +166,14 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> setOnboardingComplete(bool value) async {
     await _ensurePreferences();
-    await (update(preferences)..where((t) => t.id.equals(0)))
-        .write(PreferencesCompanion(onboardingComplete: Value(value)));
+    await (update(preferences)..where((t) => t.id.equals(0))).write(
+      PreferencesCompanion(onboardingComplete: Value(value)),
+    );
   }
 
   Future<void> savePreferences(PreferencesCompanion companion) async {
     await _ensurePreferences();
-    await (update(preferences)..where((t) => t.id.equals(0)))
-        .write(companion);
+    await (update(preferences)..where((t) => t.id.equals(0))).write(companion);
   }
 
   Future<UserProfile> getUserProfile() async {
@@ -221,15 +221,14 @@ class AppDatabase extends _$AppDatabase {
 
   Future<DeviceRow?> getActiveDevice() => _activeDevice().getSingleOrNull();
 
-  Stream<DeviceRow?> watchActiveDevice() =>
-      _activeDevice().watchSingleOrNull();
+  Stream<DeviceRow?> watchActiveDevice() => _activeDevice().watchSingleOrNull();
 
   Future<void> savePairedDevice({
     required String deviceId,
     required String name,
     String? firmwareRevision,
     String? hardwareRevision,
-  }) async {
+  }) => transaction(() async {
     await update(devices).write(const DevicesCompanion(isActive: Value(false)));
     await into(devices).insertOnConflictUpdate(
       DevicesCompanion.insert(
@@ -242,7 +241,7 @@ class AppDatabase extends _$AppDatabase {
         isActive: const Value(true),
       ),
     );
-  }
+  });
 
   /// Records what the user said their ring's finish is.
   ///
@@ -253,8 +252,9 @@ class AppDatabase extends _$AppDatabase {
     required String deviceId,
     required String finish,
   }) async {
-    await (update(devices)..where((t) => t.deviceId.equals(deviceId)))
-        .write(DevicesCompanion(finish: Value(finish)));
+    await (update(devices)..where((t) => t.deviceId.equals(deviceId))).write(
+      DevicesCompanion(finish: Value(finish)),
+    );
   }
 
   Future<void> updateDeviceBattery({
@@ -266,7 +266,7 @@ class AppDatabase extends _$AppDatabase {
       DevicesCompanion(
         battery: Value(battery),
         charging: Value(charging),
-        lastConnectedAt: Value(DateTime.now()),
+        batteryReadAt: Value(DateTime.now()),
       ),
     );
   }
@@ -319,8 +319,7 @@ class AppDatabase extends _$AppDatabase {
       _batteryReadingsInOrder().watch();
 
   Selectable<BatteryReadingRow> _batteryReadingsInOrder() =>
-      select(batteryReadings)
-        ..orderBy([(t) => OrderingTerm.asc(t.timestamp)]);
+      select(batteryReadings)..orderBy([(t) => OrderingTerm.asc(t.timestamp)]);
 
   /// How often to record the charge even when it has not moved.
   ///
@@ -426,9 +425,7 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<void> upsertTemperatureSamples(
-    List<TemperatureSample> samples,
-  ) async {
+  Future<void> upsertTemperatureSamples(List<TemperatureSample> samples) async {
     if (samples.isEmpty) return;
     await batch((b) {
       b.insertAllOnConflictUpdate(
@@ -503,11 +500,12 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(heartRateSamples)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final rows =
+        await (select(heartRateSamples)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map(
           (r) => HeartRateSample(
@@ -520,11 +518,12 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<SpO2Sample>> spO2Between(DateTime from, DateTime to) async {
-    final rows = await (select(spO2Samples)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final rows =
+        await (select(spO2Samples)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map(
           (r) => SpO2Sample(
@@ -537,30 +536,27 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<HrvSample>> hrvBetween(DateTime from, DateTime to) async {
-    final rows = await (select(hrvSamples)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final rows =
+        await (select(hrvSamples)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map(
-          (r) => HrvSample(
-            timestamp: r.timestamp,
-            milliseconds: r.milliseconds,
-          ),
+          (r) =>
+              HrvSample(timestamp: r.timestamp, milliseconds: r.milliseconds),
         )
         .toList();
   }
 
-  Future<List<StressSample>> stressBetween(
-    DateTime from,
-    DateTime to,
-  ) async {
-    final rows = await (select(stressSamples)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+  Future<List<StressSample>> stressBetween(DateTime from, DateTime to) async {
+    final rows =
+        await (select(stressSamples)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map((r) => StressSample(timestamp: r.timestamp, value: r.value))
         .toList();
@@ -570,11 +566,12 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(temperatureSamples)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final rows =
+        await (select(temperatureSamples)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map(
           (r) => TemperatureSample(timestamp: r.timestamp, celsius: r.celsius),
@@ -586,11 +583,12 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(activityIntervals)
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final rows =
+        await (select(activityIntervals)
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return rows
         .map(
           (r) => ActivityInterval(
@@ -629,16 +627,17 @@ class AppDatabase extends _$AppDatabase {
   /// The night filed under [night] — the morning the user woke up.
   Future<SleepSession?> sleepSessionForNight(DateTime night) async {
     final day = startOfDay(night);
-    final row = await (select(sleepSessions)
-          ..where((t) => t.night.equals(day))
-          ..orderBy([
-            (t) => OrderingTerm(
+    final row =
+        await (select(sleepSessions)
+              ..where((t) => t.night.equals(day))
+              ..orderBy([
+                (t) => OrderingTerm(
                   expression: t.asleepMinutes,
                   mode: OrderingMode.desc,
                 ),
-          ])
-          ..limit(1))
-        .getSingleOrNull();
+              ])
+              ..limit(1))
+            .getSingleOrNull();
     if (row == null) return null;
     return _hydrateSession(row);
   }
@@ -652,15 +651,16 @@ class AppDatabase extends _$AppDatabase {
   /// your longest sleep of that day.
   Future<List<SleepSession>> napSessionsForNight(DateTime night) async {
     final day = startOfDay(night);
-    final rows = await (select(sleepSessions)
-          ..where((t) => t.night.equals(day))
-          ..orderBy([
-            (t) => OrderingTerm(
+    final rows =
+        await (select(sleepSessions)
+              ..where((t) => t.night.equals(day))
+              ..orderBy([
+                (t) => OrderingTerm(
                   expression: t.asleepMinutes,
                   mode: OrderingMode.desc,
                 ),
-          ]))
-        .get();
+              ]))
+            .get();
     if (rows.length < 2) return const [];
     return Future.wait(rows.skip(1).map(_hydrateSession));
   }
@@ -669,11 +669,12 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(sleepSessions)
-          ..where((t) => t.night.isBiggerOrEqualValue(startOfDay(from)))
-          ..where((t) => t.night.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.night)]))
-        .get();
+    final rows =
+        await (select(sleepSessions)
+              ..where((t) => t.night.isBiggerOrEqualValue(startOfDay(from)))
+              ..where((t) => t.night.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.night)]))
+            .get();
     final sessions = <SleepSession>[];
     for (final row in rows) {
       sessions.add(await _hydrateSession(row));
@@ -682,10 +683,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<SleepSession> _hydrateSession(SleepSessionRow row) async {
-    final segments = await (select(sleepStageSegments)
-          ..where((t) => t.sessionStart.equals(row.start))
-          ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
-        .get();
+    final segments =
+        await (select(sleepStageSegments)
+              ..where((t) => t.sessionStart.equals(row.start))
+              ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
+            .get();
     return SleepSession(
       start: row.start,
       end: row.end,
@@ -733,10 +735,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<DailyScore?> scoreFor(ScoreKind kind, DateTime date) async {
-    final row = await (select(dailyScores)
-          ..where((t) => t.date.equals(startOfDay(date)))
-          ..where((t) => t.kind.equals(kind.index)))
-        .getSingleOrNull();
+    final row =
+        await (select(dailyScores)
+              ..where((t) => t.date.equals(startOfDay(date)))
+              ..where((t) => t.kind.equals(kind.index)))
+            .getSingleOrNull();
     return row == null ? null : _hydrateScore(row);
   }
 
@@ -751,12 +754,13 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(dailyScores)
-          ..where((t) => t.kind.equals(kind.index))
-          ..where((t) => t.date.isBiggerOrEqualValue(startOfDay(from)))
-          ..where((t) => t.date.isSmallerThanValue(to))
-          ..orderBy([(t) => OrderingTerm(expression: t.date)]))
-        .get();
+    final rows =
+        await (select(dailyScores)
+              ..where((t) => t.kind.equals(kind.index))
+              ..where((t) => t.date.isBiggerOrEqualValue(startOfDay(from)))
+              ..where((t) => t.date.isSmallerThanValue(to))
+              ..orderBy([(t) => OrderingTerm(expression: t.date)]))
+            .get();
     return rows.map(_hydrateScore).toList();
   }
 
@@ -805,10 +809,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> markStreamError(MetricStream stream, String error) async {
     await into(syncStates).insertOnConflictUpdate(
-      SyncStatesCompanion.insert(
-        stream: stream.name,
-        lastError: Value(error),
-      ),
+      SyncStatesCompanion.insert(stream: stream.name, lastError: Value(error)),
     );
   }
 
@@ -841,9 +842,7 @@ class AppDatabase extends _$AppDatabase {
   /// Leaves the watermark alone: a failed pass has not written that window,
   /// so the next attempt must cover it again.
   Future<void> markHealthMirrorError(String error) async {
-    await savePreferences(
-      PreferencesCompanion(healthLastError: Value(error)),
-    );
+    await savePreferences(PreferencesCompanion(healthLastError: Value(error)));
   }
 
   // ------------------------------------------------------------------- tags
@@ -883,11 +882,12 @@ class AppDatabase extends _$AppDatabase {
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(dayTags)
-          ..where((t) => t.kind.equals(kind))
-          ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
-          ..where((t) => t.timestamp.isSmallerThanValue(to)))
-        .get();
+    final rows =
+        await (select(dayTags)
+              ..where((t) => t.kind.equals(kind))
+              ..where((t) => t.timestamp.isBiggerOrEqualValue(from))
+              ..where((t) => t.timestamp.isSmallerThanValue(to)))
+            .get();
     return {for (final row in rows) startOfDay(row.timestamp)};
   }
 
@@ -920,11 +920,12 @@ class AppDatabase extends _$AppDatabase {
   /// "nothing was found" from "everything found was dismissed" is what stops a
   /// dismissed session being found again on the fly.
   Future<bool> hasWorkoutRows(DateTime day) async {
-    final rows = await (select(workouts)
-          ..where((t) => t.start.isBiggerOrEqualValue(startOfDay(day)))
-          ..where((t) => t.start.isSmallerThanValue(endOfDay(day)))
-          ..limit(1))
-        .get();
+    final rows =
+        await (select(workouts)
+              ..where((t) => t.start.isBiggerOrEqualValue(startOfDay(day)))
+              ..where((t) => t.start.isSmallerThanValue(endOfDay(day)))
+              ..limit(1))
+            .get();
     return rows.isNotEmpty;
   }
 
@@ -933,20 +934,23 @@ class AppDatabase extends _$AppDatabase {
 
   /// Sessions starting in [from]–[to], oldest first, as the app's own model.
   Stream<List<DetectedWorkout>> watchSessions(DateTime from, DateTime to) {
-    return watchWorkoutsBetween(from, to)
-        .map((rows) => rows.map(_workoutFromRow).toList());
+    return watchWorkoutsBetween(
+      from,
+      to,
+    ).map((rows) => rows.map(_workoutFromRow).toList());
   }
 
   Future<List<DetectedWorkout>> workoutsBetween(
     DateTime from,
     DateTime to,
   ) async {
-    final rows = await (select(workouts)
-          ..where((t) => t.start.isBiggerOrEqualValue(from))
-          ..where((t) => t.start.isSmallerThanValue(to))
-          ..where((t) => t.dismissed.equals(false))
-          ..orderBy([(t) => OrderingTerm(expression: t.start)]))
-        .get();
+    final rows =
+        await (select(workouts)
+              ..where((t) => t.start.isBiggerOrEqualValue(from))
+              ..where((t) => t.start.isSmallerThanValue(to))
+              ..where((t) => t.dismissed.equals(false))
+              ..orderBy([(t) => OrderingTerm(expression: t.start)]))
+            .get();
     return rows.map(_workoutFromRow).toList();
   }
 
@@ -1020,10 +1024,11 @@ class AppDatabase extends _$AppDatabase {
     final from = startOfDay(day);
     final to = endOfDay(day);
     await transaction(() async {
-      final existing = await (select(workouts)
-            ..where((t) => t.start.isBiggerOrEqualValue(from))
-            ..where((t) => t.start.isSmallerThanValue(to)))
-          .get();
+      final existing =
+          await (select(workouts)
+                ..where((t) => t.start.isBiggerOrEqualValue(from))
+                ..where((t) => t.start.isSmallerThanValue(to)))
+              .get();
       final pinned = existing.where(_isPinned).toList();
       final stale = [
         for (final row in existing)
@@ -1035,16 +1040,20 @@ class AppDatabase extends _$AppDatabase {
 
       final fresh = <WorkoutsCompanion>[];
       for (final item in items) {
-        final owner = pinned.where((row) => _sameSession(row, item)).firstOrNull;
+        final owner = pinned
+            .where((row) => _sameSession(row, item))
+            .firstOrNull;
         if (owner == null) {
           fresh.add(_workoutCompanion(item));
           continue;
         }
-        final isDetection = !owner.dismissed &&
+        final isDetection =
+            !owner.dismissed &&
             WorkoutOrigin.fromName(owner.origin) != WorkoutOrigin.recorded;
         if (!isDetection) continue;
-        await (update(workouts)..where((t) => t.start.equals(owner.start)))
-            .write(
+        await (update(
+          workouts,
+        )..where((t) => t.start.equals(owner.start))).write(
           WorkoutsCompanion(
             end: Value(item.end),
             steps: Value(item.steps),
@@ -1066,10 +1075,11 @@ class AppDatabase extends _$AppDatabase {
     await transaction(() async {
       // Anything the detector already found for the same stretch is this
       // session seen through a coarser lens.
-      final overlapping = await (select(workouts)
-            ..where((t) => t.start.isSmallerThanValue(workout.end))
-            ..where((t) => t.end.isBiggerThanValue(workout.start)))
-          .get();
+      final overlapping =
+          await (select(workouts)
+                ..where((t) => t.start.isSmallerThanValue(workout.end))
+                ..where((t) => t.end.isBiggerThanValue(workout.start)))
+              .get();
       final superseded = [
         for (final row in overlapping)
           if (!row.confirmed &&
@@ -1108,14 +1118,16 @@ class AppDatabase extends _$AppDatabase {
   /// Newest first and bounded: the oldest sessions say least about how the
   /// wearer trains now.
   Future<List<LabelledWorkout>> labelledWorkouts({int limit = 600}) async {
-    final rows = await (select(workouts)
-          ..where((t) => t.confirmed.equals(true))
-          ..where((t) => t.dismissed.equals(false))
-          ..orderBy([
-            (t) => OrderingTerm(expression: t.start, mode: OrderingMode.desc),
-          ])
-          ..limit(limit))
-        .get();
+    final rows =
+        await (select(workouts)
+              ..where((t) => t.confirmed.equals(true))
+              ..where((t) => t.dismissed.equals(false))
+              ..orderBy([
+                (t) =>
+                    OrderingTerm(expression: t.start, mode: OrderingMode.desc),
+              ])
+              ..limit(limit))
+            .get();
     return [
       for (final row in rows)
         if (WorkoutFeatures.fromJson(row.featuresJson).isNotEmpty)
@@ -1147,17 +1159,18 @@ class AppDatabase extends _$AppDatabase {
   /// fewer than two there is nothing to cross-check, so the age-predicted
   /// maximum stands.
   Future<int?> observedPeakHeartRate() async {
-    final rows = await (select(workouts)
-          ..where((t) => t.peakHeartRate.isNotNull())
-          ..where((t) => t.dismissed.equals(false))
-          ..orderBy([
-            (t) => OrderingTerm(
+    final rows =
+        await (select(workouts)
+              ..where((t) => t.peakHeartRate.isNotNull())
+              ..where((t) => t.dismissed.equals(false))
+              ..orderBy([
+                (t) => OrderingTerm(
                   expression: t.peakHeartRate,
                   mode: OrderingMode.desc,
                 ),
-          ])
-          ..limit(2))
-        .get();
+              ])
+              ..limit(2))
+            .get();
     if (rows.length < 2) return null;
     return rows[1].peakHeartRate;
   }
@@ -1169,7 +1182,10 @@ class AppDatabase extends _$AppDatabase {
     final start = row.activeWorkoutStart;
     if (start == null) return null;
     final name = row.activeWorkoutKind;
-    return (start: start, kind: name == null ? null : WorkoutKind.fromName(name));
+    return (
+      start: start,
+      kind: name == null ? null : WorkoutKind.fromName(name),
+    );
   }
 
   Future<void> setActiveWorkout(DateTime? start, WorkoutKind? kind) async {
@@ -1238,5 +1254,4 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-QueryExecutor _openConnection() =>
-    driftDatabase(name: 'colmi_portal');
+QueryExecutor _openConnection() => driftDatabase(name: 'ring_companion');

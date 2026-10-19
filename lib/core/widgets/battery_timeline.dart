@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:colmi_portal/core/format/formatters.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/data/local/app_database.dart';
 import 'package:flutter/material.dart';
 
 /// The charge readings laid along a calendar, with the stretches nobody asked

@@ -1,28 +1,28 @@
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/data/repositories/metrics_repository.dart';
-import 'package:colmi_portal/data/repositories/ring_repository.dart';
-import 'package:colmi_portal/domain/models/daily_metrics.dart';
-import 'package:colmi_portal/domain/models/day_tag.dart';
-import 'package:colmi_portal/domain/models/active_workout.dart';
-import 'package:colmi_portal/domain/models/battery_report.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/scores.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/domain/services/body_week.dart';
-import 'package:colmi_portal/domain/services/correlation_engine.dart';
-import 'package:colmi_portal/domain/services/cycle_insights.dart';
-import 'package:colmi_portal/domain/services/export_service.dart';
-import 'package:colmi_portal/domain/services/gesture_recognizer.dart';
-import 'package:colmi_portal/domain/services/health_sync_service.dart';
-import 'package:colmi_portal/domain/services/illness_signature.dart';
-import 'package:colmi_portal/domain/services/notification_service.dart';
-import 'package:colmi_portal/domain/services/strain_watch.dart';
-import 'package:colmi_portal/domain/services/heart_rate_profile.dart';
-import 'package:colmi_portal/domain/services/workout_classifier.dart';
-import 'package:colmi_portal/domain/services/workout_detector.dart';
-import 'package:colmi_portal/data/repositories/workout_repository.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/data/repositories/metrics_repository.dart';
+import 'package:ring_companion/data/repositories/ring_repository.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/day_tag.dart';
+import 'package:ring_companion/domain/models/active_workout.dart';
+import 'package:ring_companion/domain/models/battery_report.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/body_week.dart';
+import 'package:ring_companion/domain/services/correlation_engine.dart';
+import 'package:ring_companion/domain/services/cycle_insights.dart';
+import 'package:ring_companion/domain/services/export_service.dart';
+import 'package:ring_companion/domain/services/gesture_recognizer.dart';
+import 'package:ring_companion/domain/services/health_sync_service.dart';
+import 'package:ring_companion/domain/services/illness_signature.dart';
+import 'package:ring_companion/domain/services/notification_service.dart';
+import 'package:ring_companion/domain/services/strain_watch.dart';
+import 'package:ring_companion/domain/services/heart_rate_profile.dart';
+import 'package:ring_companion/domain/services/workout_classifier.dart';
+import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/data/repositories/workout_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -42,8 +42,9 @@ final healthSyncServiceProvider = Provider<HealthSyncService>(
 );
 
 /// Whether this device has a health store, and whether it is usable.
-final healthAvailabilityProvider =
-    FutureProvider<HealthStoreAvailability>((ref) {
+final healthAvailabilityProvider = FutureProvider<HealthStoreAvailability>((
+  ref,
+) {
   return ref.watch(healthSyncServiceProvider).availability();
 });
 
@@ -58,28 +59,33 @@ final ringRepositoryProvider = Provider<RingRepository>((ref) {
   return repository;
 });
 
-final notificationServiceProvider =
-    Provider<NotificationService>((ref) => NotificationService());
+final notificationServiceProvider = Provider<NotificationService>(
+  (ref) => NotificationService(),
+);
 
 final exportServiceProvider = Provider<ExportService>(
   (ref) => ExportService(ref.watch(appDatabaseProvider)),
 );
 
-final workoutDetectorProvider =
-    Provider<WorkoutDetector>((ref) => const WorkoutDetector());
+final workoutDetectorProvider = Provider<WorkoutDetector>(
+  (ref) => const WorkoutDetector(),
+);
 
-final gestureRecognizerProvider =
-    Provider<GestureRecognizer>((ref) => GestureRecognizer());
+final gestureRecognizerProvider = Provider<GestureRecognizer>(
+  (ref) => GestureRecognizer(),
+);
 
 final gestureTemplatesProvider = FutureProvider<List<GestureTemplate>>((ref) {
   return ref.watch(appDatabaseProvider).getGestureTemplates();
 });
 
-final correlationEngineProvider =
-    Provider<CorrelationEngine>((ref) => const CorrelationEngine());
+final correlationEngineProvider = Provider<CorrelationEngine>(
+  (ref) => const CorrelationEngine(),
+);
 
-final cycleInsightsProvider =
-    Provider<CycleInsights>((ref) => const CycleInsights());
+final cycleInsightsProvider = Provider<CycleInsights>(
+  (ref) => const CycleInsights(),
+);
 
 /// Bumped whenever stored samples or scores change, so derived futures know
 /// to recompute. Drift's own streams cover single tables; the daily rollups
@@ -125,12 +131,17 @@ final batteryReportProvider = FutureProvider<BatteryReport>((ref) {
 
 final ringStatusProvider = StreamProvider<RingStatus>((ref) {
   final repository = ref.watch(ringRepositoryProvider);
+  DateTime? lastFinished;
+  var lastRevision = -1;
   return repository.status.map((status) {
     // A finished sync is the moment every derived view goes stale.
-    if (!status.sync.isRunning && status.sync.finishedAt != null) {
-      Future.microtask(
-        () => ref.read(dataVersionProvider.notifier).state++,
-      );
+    if (status.dataRevision != lastRevision ||
+        (!status.sync.isRunning &&
+            status.sync.finishedAt != null &&
+            status.sync.finishedAt != lastFinished)) {
+      lastRevision = status.dataRevision;
+      lastFinished = status.sync.finishedAt;
+      Future.microtask(() => ref.read(dataVersionProvider.notifier).state++);
     }
     return status;
   });
@@ -164,8 +175,10 @@ final metricsRepositoryProvider = Provider<MetricsRepository>(
 );
 
 /// Rolled-up metrics for one day.
-final dailyMetricsProvider =
-    FutureProvider.family<DailyMetrics, DateTime>((ref, date) {
+final dailyMetricsProvider = FutureProvider.family<DailyMetrics, DateTime>((
+  ref,
+  date,
+) {
   ref.watch(dataVersionProvider);
   return ref.watch(metricsRepositoryProvider).metricsFor(date);
 });
@@ -175,60 +188,74 @@ final todayMetricsProvider = FutureProvider<DailyMetrics>(
 );
 
 /// History ending today, newest first.
-final historyProvider =
-    FutureProvider.family<List<DailyMetrics>, int>((ref, days) {
+final historyProvider = FutureProvider.family<List<DailyMetrics>, int>((
+  ref,
+  days,
+) {
   ref.watch(dataVersionProvider);
   return ref.watch(metricsRepositoryProvider).history(days: days);
 });
 
-final scoresProvider =
-    StreamProvider.family<List<DailyScore>, DateTime>((ref, date) {
+final scoresProvider = StreamProvider.family<List<DailyScore>, DateTime>((
+  ref,
+  date,
+) {
   return ref.watch(appDatabaseProvider).watchScoresFor(date);
 });
 
 final todayScoresProvider = StreamProvider<Map<ScoreKind, DailyScore>>((ref) {
   final today = startOfDay(DateTime.now());
-  return ref.watch(appDatabaseProvider).watchScoresFor(today).map(
-        (scores) => {for (final score in scores) score.kind: score},
-      );
+  return ref
+      .watch(appDatabaseProvider)
+      .watchScoresFor(today)
+      .map((scores) => {for (final score in scores) score.kind: score});
 });
 
-final scoreHistoryProvider =
-    FutureProvider.family<List<DailyScore>, ScoreKind>((ref, kind) {
-  ref.watch(dataVersionProvider);
-  final now = DateTime.now();
-  return ref.watch(appDatabaseProvider).scoresBetween(
-        kind,
-        now.subtract(const Duration(days: 30)),
-        endOfDay(now),
-      );
-});
+final scoreHistoryProvider = FutureProvider.family<List<DailyScore>, ScoreKind>(
+  (ref, kind) {
+    ref.watch(dataVersionProvider);
+    final now = DateTime.now();
+    return ref
+        .watch(appDatabaseProvider)
+        .scoresBetween(
+          kind,
+          now.subtract(const Duration(days: 30)),
+          endOfDay(now),
+        );
+  },
+);
 
 /// Daytime sleep the ring staged, already stored and previously unread.
-final napsProvider =
-    FutureProvider.family<List<SleepSession>, DateTime>((ref, night) {
+final napsProvider = FutureProvider.family<List<SleepSession>, DateTime>((
+  ref,
+  night,
+) {
   ref.watch(dataVersionProvider);
   return ref.watch(appDatabaseProvider).napSessionsForNight(night);
 });
 
-final sleepSessionProvider =
-    FutureProvider.family<SleepSession?, DateTime>((ref, night) {
+final sleepSessionProvider = FutureProvider.family<SleepSession?, DateTime>((
+  ref,
+  night,
+) {
   ref.watch(dataVersionProvider);
   return ref.watch(appDatabaseProvider).sleepSessionForNight(night);
 });
 
 final baselinesProvider =
     FutureProvider.family<Map<String, MetricBaseline>, DateTime>((ref, date) {
-  ref.watch(dataVersionProvider);
-  return ref.watch(ringRepositoryProvider).baselinesFor(date);
-});
+      ref.watch(dataVersionProvider);
+      return ref.watch(ringRepositoryProvider).baselinesFor(date);
+    });
 
 final syncStatesProvider = StreamProvider<Map<MetricStream, DateTime?>>(
   (ref) => ref.watch(appDatabaseProvider).watchSyncStates(),
 );
 
-final tagsProvider =
-    StreamProvider.family<List<DayTagRow>, DateTime>((ref, date) {
+final tagsProvider = StreamProvider.family<List<DayTagRow>, DateTime>((
+  ref,
+  date,
+) {
   final day = startOfDay(date);
   return ref.watch(appDatabaseProvider).watchTagsBetween(day, endOfDay(day));
 });
@@ -243,19 +270,23 @@ final alarmsProvider = StreamProvider<List<AlarmRow>>(
 /// here at once.
 final detectedWorkoutsProvider =
     StreamProvider.family<List<DetectedWorkout>, DateTime>((ref, date) {
-  final day = startOfDay(date);
-  final database = ref.watch(appDatabaseProvider);
-  return database.watchWorkoutsForDay(day).asyncMap((stored) async {
-    // Only when nothing was ever stored for the day — a day whose sessions
-    // were all dismissed has rows, and must not have them found again.
-    if (stored.isNotEmpty || await database.hasWorkoutRows(day)) return stored;
-    final metrics = await ref.read(dailyMetricsProvider(day).future);
-    return ref.read(workoutDetectorProvider).detect(
-          metrics.activityIntervals,
-          heartRate: metrics.heartRateSamples,
-        );
-  });
-});
+      final day = startOfDay(date);
+      final database = ref.watch(appDatabaseProvider);
+      return database.watchWorkoutsForDay(day).asyncMap((stored) async {
+        // Only when nothing was ever stored for the day — a day whose sessions
+        // were all dismissed has rows, and must not have them found again.
+        if (stored.isNotEmpty || await database.hasWorkoutRows(day)) {
+          return stored;
+        }
+        final metrics = await ref.read(dailyMetricsProvider(day).future);
+        return ref
+            .read(workoutDetectorProvider)
+            .detect(
+              metrics.activityIntervals,
+              heartRate: metrics.heartRateSamples,
+            );
+      });
+    });
 
 // ------------------------------------------------------------- workouts
 
@@ -288,7 +319,9 @@ final recentWorkoutsProvider = StreamProvider<List<DetectedWorkout>>((ref) {
 ///
 /// Not everything unconfirmed: once the app has seen a few sessions of a kind
 /// and is sure of this one, it stops asking and just shows what it decided.
-final pendingWorkoutsProvider = FutureProvider<List<DetectedWorkout>>((ref) async {
+final pendingWorkoutsProvider = FutureProvider<List<DetectedWorkout>>((
+  ref,
+) async {
   final recent = await ref.watch(recentWorkoutsProvider.future);
   final since = startOfDay(DateTime.now()).subtract(const Duration(days: 6));
   return ref.read(workoutRepositoryProvider).needingLabel([
@@ -313,32 +346,39 @@ final learningReportProvider = FutureProvider<LearningReport>((ref) async {
 
 final cycleSummaryProvider = FutureProvider<CycleSummary>((ref) async {
   final history = await ref.watch(historyProvider(60).future);
-  final baselines =
-      await ref.watch(baselinesProvider(startOfDay(DateTime.now())).future);
-  return ref.watch(cycleInsightsProvider).analyse(
+  final baselines = await ref.watch(
+    baselinesProvider(startOfDay(DateTime.now())).future,
+  );
+  return ref
+      .watch(cycleInsightsProvider)
+      .analyse(
         history: history,
-        temperatureBaseline: baselines[BaselineMetric.skinTemperature] ??
+        temperatureBaseline:
+            baselines[BaselineMetric.skinTemperature] ??
             const MetricBaseline.none(BaselineMetric.skinTemperature),
       );
 });
 
 // ------------------------------------------------------------------- body
 
-final strainWatchProvider =
-    Provider<StrainWatch>((ref) => const StrainWatch());
+final strainWatchProvider = Provider<StrainWatch>((ref) => const StrainWatch());
 
-final bodyWeekAnalysisProvider =
-    Provider<BodyWeekAnalysis>((ref) => const BodyWeekAnalysis());
+final bodyWeekAnalysisProvider = Provider<BodyWeekAnalysis>(
+  (ref) => const BodyWeekAnalysis(),
+);
 
-final illnessLearnerProvider =
-    Provider<IllnessLearner>((ref) => const IllnessLearner());
+final illnessLearnerProvider = Provider<IllnessLearner>(
+  (ref) => const IllnessLearner(),
+);
 
 /// Days marked "Feeling unwell" over the last year — what the illness
 /// pattern learns from and what every body baseline leaves out.
 final unwellDaysProvider = FutureProvider<Set<DateTime>>((ref) {
   ref.watch(dataVersionProvider);
   final today = startOfDay(DateTime.now());
-  return ref.watch(appDatabaseProvider).daysTagged(
+  return ref
+      .watch(appDatabaseProvider)
+      .daysTagged(
         DayTagKind.unwell.id,
         DateTime(today.year - 1, today.month, today.day),
         endOfDay(today),
@@ -348,8 +388,9 @@ final unwellDaysProvider = FutureProvider<Set<DateTime>>((ref) {
 /// Days the opt-in cycle view reads as the raised-temperature phase, whose
 /// warmth the strain watch must not mistake for a fever. Empty unless the
 /// wearer turned cycle insights on.
-final raisedTemperatureDaysProvider =
-    FutureProvider<Set<DateTime>>((ref) async {
+final raisedTemperatureDaysProvider = FutureProvider<Set<DateTime>>((
+  ref,
+) async {
   final prefs = await ref.watch(preferencesProvider.future);
   if (!prefs.cycleInsights) return const {};
   final summary = await ref.watch(cycleSummaryProvider.future);
@@ -393,10 +434,9 @@ final strainReportProvider = FutureProvider<StrainReport>((ref) async {
 
   final tags = <DateTime, Set<DayTagKind>>{};
   if (history.isNotEmpty) {
-    final rows = await ref.watch(appDatabaseProvider).tagsBetween(
-          history.last.date,
-          endOfDay(history.first.date),
-        );
+    final rows = await ref
+        .watch(appDatabaseProvider)
+        .tagsBetween(history.last.date, endOfDay(history.first.date));
     for (final row in rows) {
       final kind = DayTagKind.byId(row.kind);
       if (kind == null) continue;
@@ -415,8 +455,7 @@ final strainReportProvider = FutureProvider<StrainReport>((ref) async {
 
 final bodyWeekProvider = FutureProvider<BodyWeek>((ref) async {
   final analysis = ref.watch(bodyWeekAnalysisProvider);
-  final history =
-      await ref.watch(historyProvider(analysis.historyDays).future);
+  final history = await ref.watch(historyProvider(analysis.historyDays).future);
   final unwell = await ref.watch(unwellDaysProvider.future);
   final raised = await ref.watch(raisedTemperatureDaysProvider.future);
   final strain = await ref.watch(strainReportProvider.future);

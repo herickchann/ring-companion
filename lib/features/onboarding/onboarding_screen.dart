@@ -1,14 +1,15 @@
-import 'package:colmi_portal/core/platform/ble_permissions.dart';
-import 'package:colmi_portal/core/providers/app_providers.dart';
-import 'package:colmi_portal/core/theme/app_colors.dart';
-import 'package:colmi_portal/core/theme/app_theme.dart';
-import 'package:colmi_portal/core/widgets/sync_sonar.dart';
-import 'package:colmi_portal/data/local/app_database.dart';
-import 'package:colmi_portal/domain/models/ring_status.dart';
-import 'package:colmi_portal/domain/models/user_profile.dart';
-import 'package:colmi_portal/features/pairing/pairing_screen.dart';
+import 'package:ring_companion/core/platform/ble_permissions.dart';
+import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/sync_sonar.dart';
+import 'package:ring_companion/data/local/app_database.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/features/pairing/pairing_screen.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:ring_companion/core/widgets/ring_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -102,7 +103,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 controller: _controller,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
-                  _Welcome(onNext: () => _go(1)),
+                  _Welcome(onNext: () => _go(1), onSkip: _finish),
                   _PairStep(onPaired: () => _go(2)),
                   _ProfileStep(
                     height: _height,
@@ -127,17 +128,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 }
 
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.onNext});
+  const _Welcome({required this.onNext, required this.onSkip});
 
   final VoidCallback onNext;
+  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 40, 24, 28),
+    return _StepLayout(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -145,7 +146,11 @@ class _Welcome extends StatelessWidget {
           // Left to the theme's own display step rather than re-specified
           // here: the first words of the app should be set in the same face
           // and weight as every headline that follows them.
-          Text('Colmi Portal', style: theme.textTheme.displaySmall),
+          const Center(
+            child: RingModel(state: RingModelState.connected, size: 170),
+          ),
+          const SizedBox(height: 24),
+          Text('Your rhythm.\nYour ring.', style: theme.textTheme.displaySmall),
           const SizedBox(height: 14),
           Text(
             'Sleep stages, HRV, resting heart rate, skin temperature and '
@@ -160,23 +165,25 @@ class _Welcome extends StatelessWidget {
             icon: Icons.lock_outline,
             // Health Connect sharing is off until switched on, but "nothing
             // leaves your phone" would be a promise the Ring screen can break.
-            text: 'No account, no cloud. Nothing is shared until you ask '
+            text:
+                'No account, no cloud. Nothing is shared until you ask '
                 'it to be.',
           ),
           _Point(
             icon: Icons.insights_outlined,
-            text: 'Scores compare each day against your own baseline, so '
+            text:
+                'Scores compare each day against your own baseline, so '
                 'they stay hidden until there is enough history to mean '
                 'something.',
           ),
-          _Point(
-            icon: Icons.bluetooth,
-            text: BlePermissions.explanation(),
-          ),
+          _Point(icon: Icons.bluetooth, text: BlePermissions.explanation()),
           const Spacer(),
-          FilledButton(
-            onPressed: onNext,
-            child: const Text('Get started'),
+          FilledButton(onPressed: onNext, child: const Text('Connect my ring')),
+          TextButton(onPressed: onSkip, child: const Text('Explore first')),
+          const SizedBox(height: 10),
+          Text(
+            'RING RHYTHM · PRIVATE BY DESIGN',
+            style: theme.textTheme.labelSmall,
           ),
         ],
       ),
@@ -250,15 +257,11 @@ class _ProfileStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 28),
+    return _StepLayout(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'About you',
-            style: theme.textTheme.headlineSmall,
-          ),
+          Text('About you', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
             'The ring calculates calories and distance on-device, so these '
@@ -295,10 +298,7 @@ class _ProfileStep extends StatelessWidget {
           const SizedBox(height: 8),
           SegmentedButton<BiologicalSex>(
             segments: const [
-              ButtonSegment(
-                value: BiologicalSex.female,
-                label: Text('Female'),
-              ),
+              ButtonSegment(value: BiologicalSex.female, label: Text('Female')),
               ButtonSegment(value: BiologicalSex.male, label: Text('Male')),
             ],
             selected: {sex},
@@ -306,10 +306,7 @@ class _ProfileStep extends StatelessWidget {
             onSelectionChanged: (selection) => onSex(selection.first),
           ),
           const Spacer(),
-          FilledButton(
-            onPressed: onNext,
-            child: const Text('Save and sync'),
-          ),
+          FilledButton(onPressed: onNext, child: const Text('Save and sync')),
         ],
       ),
     );
@@ -341,9 +338,7 @@ class _Slider extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Text(label, style: theme.textTheme.labelSmall),
-            ),
+            Expanded(child: Text(label, style: theme.textTheme.labelSmall)),
             Text(
               '$value $unit',
               style: AppTheme.numeral(theme.textTheme.titleMedium),
@@ -373,22 +368,25 @@ class _BackfillStep extends ConsumerWidget {
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final finished = !status.sync.isRunning && status.sync.finishedAt != null;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 28),
+    return _StepLayout(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            finished ? 'All set' : 'Reading your ring',
+            finished
+                ? (status.sync.error == null
+                      ? 'First sync complete'
+                      : 'Some readings are missing')
+                : 'Reading your ring',
             style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
           Text(
             finished
                 ? 'Your history is in. Scores appear once there are seven '
-                    'nights to compare against.'
+                      'nights to compare against.'
                 : 'Pulling the last week of sleep, heart rate and activity. '
-                    'This takes a minute or two the first time.',
+                      'This takes a minute or two the first time.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 30),
@@ -404,4 +402,23 @@ class _BackfillStep extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _StepLayout extends StatelessWidget {
+  const _StepLayout({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - 52).clamp(0, double.infinity),
+          ),
+          child: IntrinsicHeight(child: child),
+        ),
+      );
+    },
+  );
 }

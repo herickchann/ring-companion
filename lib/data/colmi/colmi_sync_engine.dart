@@ -1,17 +1,17 @@
 import 'dart:async';
 
-import 'package:colmi_portal/data/colmi/colmi_ble_client.dart';
-import 'package:colmi_portal/data/colmi/colmi_commands.dart';
-import 'package:colmi_portal/data/colmi/colmi_constants.dart';
-import 'package:colmi_portal/data/colmi/colmi_frames.dart';
-import 'package:colmi_portal/data/colmi/parsers/big_data_parsers.dart';
-import 'package:colmi_portal/data/colmi/parsers/history_parsers.dart';
-import 'package:colmi_portal/data/colmi/parsers/parse_result.dart';
-import 'package:colmi_portal/domain/models/ring_alarm.dart';
-import 'package:colmi_portal/domain/models/samples.dart';
-import 'package:colmi_portal/domain/models/sleep.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+import 'package:ring_companion/data/colmi/colmi_commands.dart';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
+import 'package:ring_companion/data/colmi/colmi_frames.dart';
+import 'package:ring_companion/data/colmi/parsers/big_data_parsers.dart';
+import 'package:ring_companion/data/colmi/parsers/history_parsers.dart';
+import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/domain/models/ring_alarm.dart';
+import 'package:ring_companion/domain/models/samples.dart';
+import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:flutter/foundation.dart';
-import 'package:colmi_portal/data/colmi/debug_trace.dart';
+import 'package:ring_companion/data/colmi/debug_trace.dart';
 
 /// The seven history transfers, in the order the ring will service them.
 enum SyncStage {
@@ -24,24 +24,24 @@ enum SyncStage {
   temperature;
 
   String get label => switch (this) {
-        SyncStage.activity => 'Reading activity',
-        SyncStage.heartRate => 'Reading heart rate',
-        SyncStage.stress => 'Reading stress',
-        SyncStage.spO2 => 'Reading blood oxygen',
-        SyncStage.sleep => 'Reading sleep',
-        SyncStage.hrv => 'Reading HRV',
-        SyncStage.temperature => 'Reading temperature',
-      };
+    SyncStage.activity => 'Reading activity',
+    SyncStage.heartRate => 'Reading heart rate',
+    SyncStage.stress => 'Reading stress',
+    SyncStage.spO2 => 'Reading blood oxygen',
+    SyncStage.sleep => 'Reading sleep',
+    SyncStage.hrv => 'Reading HRV',
+    SyncStage.temperature => 'Reading temperature',
+  };
 
   MetricStream get stream => switch (this) {
-        SyncStage.activity => MetricStream.activity,
-        SyncStage.heartRate => MetricStream.heartRate,
-        SyncStage.stress => MetricStream.stress,
-        SyncStage.spO2 => MetricStream.spO2,
-        SyncStage.sleep => MetricStream.sleep,
-        SyncStage.hrv => MetricStream.hrv,
-        SyncStage.temperature => MetricStream.temperature,
-      };
+    SyncStage.activity => MetricStream.activity,
+    SyncStage.heartRate => MetricStream.heartRate,
+    SyncStage.stress => MetricStream.stress,
+    SyncStage.spO2 => MetricStream.spO2,
+    SyncStage.sleep => MetricStream.sleep,
+    SyncStage.hrv => MetricStream.hrv,
+    SyncStage.temperature => MetricStream.temperature,
+  };
 }
 
 enum SyncStageStatus { pending, running, done, empty, skipped, failed }
@@ -56,11 +56,11 @@ class SyncProgress {
   });
 
   const SyncProgress.idle()
-      : statuses = const {},
-        currentStage = null,
-        isRunning = false,
-        finishedAt = null,
-        error = null;
+    : statuses = const {},
+      currentStage = null,
+      isRunning = false,
+      finishedAt = null,
+      error = null;
 
   final Map<SyncStage, SyncStageStatus> statuses;
   final SyncStage? currentStage;
@@ -69,10 +69,12 @@ class SyncProgress {
   final String? error;
 
   int get completedCount => statuses.values
-      .where((status) =>
-          status == SyncStageStatus.done ||
-          status == SyncStageStatus.empty ||
-          status == SyncStageStatus.skipped)
+      .where(
+        (status) =>
+            status == SyncStageStatus.done ||
+            status == SyncStageStatus.empty ||
+            status == SyncStageStatus.skipped,
+      )
       .length;
 
   double get fraction => completedCount / SyncStage.values.length;
@@ -107,9 +109,9 @@ class ColmiSyncEngine {
     required ColmiBleClient client,
     required SyncSink sink,
     this.stageTimeout = const Duration(seconds: 8),
-  })  : _client = client,
-        // ignore: prefer_initializing_formals
-        _sink = sink {
+  }) : _client = client,
+       // ignore: prefer_initializing_formals
+       _sink = sink {
     _frameSubscription = client.frames.listen(_handleFrame);
   }
 
@@ -136,6 +138,13 @@ class ColmiSyncEngine {
   SyncStage? _currentStage;
   DateTime _currentDay = DateTime.now();
   bool _isRunning = false;
+  bool _cancelled = false;
+  Future<void> _pendingSaves = Future<void>.value();
+
+  void cancel() {
+    _cancelled = true;
+    _finishStage(SyncStageStatus.failed);
+  }
 
   Stream<SyncProgress> get progress => _progress.stream;
   bool get isRunning => _isRunning;
@@ -157,6 +166,7 @@ class ColmiSyncEngine {
   Future<void> run({int backfillDays = 7}) async {
     if (_isRunning) return;
     _isRunning = true;
+    _cancelled = false;
     _statuses
       ..clear()
       ..addEntries(
@@ -211,6 +221,13 @@ class ColmiSyncEngine {
         _statuses[SyncStage.temperature] = SyncStageStatus.skipped;
       }
 
+      await _pendingSaves;
+      if (_statuses.values.any(
+        (s) => s == SyncStageStatus.failed || s == SyncStageStatus.skipped,
+      )) {
+        error =
+            'Some readings could not be synced. Saved data is safe; reconnect and try again.';
+      }
       finishedAt = DateTime.now();
     } on Exception catch (exception) {
       error = _describe(exception);
@@ -250,8 +267,7 @@ class ColmiSyncEngine {
     var timeoutsInARow = 0;
 
     for (var daysAgo = 0; daysAgo <= backfillDays; daysAgo++) {
-      final day = DateTime(now.year, now.month, now.day)
-          .subtract(Duration(days: daysAgo));
+      final day = DateTime(now.year, now.month, now.day - daysAgo);
       final status = await _runStage(
         stage,
         () => request(day, daysAgo),
@@ -263,7 +279,10 @@ class ColmiSyncEngine {
       }
       // The request could not even be sent: the link is gone, and every
       // older day would fail the same way.
-      if (status == SyncStageStatus.failed) break;
+      if (status == SyncStageStatus.failed) {
+        worstStatus = SyncStageStatus.failed;
+        break;
+      }
 
       // A day the ring no longer holds is answered with "no data", which
       // reads as empty and carries on. A timeout is something else — a lost
@@ -272,6 +291,7 @@ class ColmiSyncEngine {
       // over a single lost packet; two in a row is the ring gone quiet, and
       // only that ends the backfill.
       if (status == SyncStageStatus.skipped) {
+        worstStatus = SyncStageStatus.skipped;
         timeoutsInARow++;
         if (timeoutsInARow >= _timeoutsBeforeGivingUp) break;
       } else {
@@ -292,6 +312,10 @@ class ColmiSyncEngine {
     DateTime? day,
     bool emitCompletion = true,
   }) async {
+    if (_cancelled) {
+      _statuses[stage] = SyncStageStatus.failed;
+      return SyncStageStatus.failed;
+    }
     _currentStage = stage;
     _currentDay = day ?? DateTime.now();
     DebugTrace.log('STAGE START ${stage.name} day=${day?.toIso8601String()}');
@@ -312,10 +336,14 @@ class ColmiSyncEngine {
       return SyncStageStatus.failed;
     }
 
-    final status = await completer.future.timeout(
+    var status = await completer.future.timeout(
       stageTimeout,
       onTimeout: () => SyncStageStatus.skipped,
     );
+    await _pendingSaves;
+    if (_statuses[stage] == SyncStageStatus.failed) {
+      status = SyncStageStatus.failed;
+    }
     _stageCompleter = null;
     DebugTrace.log('STAGE END ${stage.name} -> ${status.name}');
 
@@ -349,21 +377,27 @@ class ColmiSyncEngine {
   }
 
   void _dispatchFrame(ColmiFrame frame) {
-    DebugTrace.log('RX ${frame.transport.name} cmd=0x${frame.command.toRadixString(16)} '
-        'bigType=${frame.bigDataType} stage=${_currentStage?.name} '
-        'raw=${DebugTrace.hex(frame.raw)}');
+    DebugTrace.log(
+      'RX ${frame.transport.name} cmd=0x${frame.command.toRadixString(16)} '
+      'bigType=${frame.bigDataType} stage=${_currentStage?.name} '
+      'raw=${DebugTrace.hex(frame.raw)}',
+    );
     if (frame.isBigData) {
       _handleBigDataFrame(frame);
       return;
     }
     switch (frame.command) {
       case ColmiCommand.syncActivity:
+        if (_currentStage != SyncStage.activity) return;
         _handleActivity(frame.raw);
       case ColmiCommand.syncHeartRate:
+        if (_currentStage != SyncStage.heartRate) return;
         _handleHeartRate(frame.raw);
       case ColmiCommand.syncStress:
+        if (_currentStage != SyncStage.stress) return;
         _handleStress(frame.raw);
       case ColmiCommand.syncHrv:
+        if (_currentStage != SyncStage.hrv) return;
         _handleHrv(frame.raw);
     }
   }
@@ -371,16 +405,19 @@ class ColmiSyncEngine {
   void _handleBigDataFrame(ColmiFrame frame) {
     switch (frame.bigDataType) {
       case ColmiBigDataType.sleep:
+        if (_currentStage != SyncStage.sleep) return;
         _consume(
           _sleepParser.parse(frame.raw),
           (samples) => _sink.saveSleep(samples),
         );
       case ColmiBigDataType.spO2:
+        if (_currentStage != SyncStage.spO2) return;
         _consume(
           _spO2Parser.parse(frame.raw),
           (samples) => _sink.saveSpO2(samples),
         );
       case ColmiBigDataType.temperature:
+        if (_currentStage != SyncStage.temperature) return;
         _consume(
           _temperatureParser.parse(frame.raw),
           (samples) => _sink.saveTemperature(samples),
@@ -410,8 +447,12 @@ class ColmiSyncEngine {
     final samples = result.samples
         .map((s) => StressSample(timestamp: s.timestamp, value: s.value))
         .toList();
-    _consumeParsed(result.isComplete, result.isEmpty, samples,
-        (list) => _sink.saveStress(list));
+    _consumeParsed(
+      result.isComplete,
+      result.isEmpty,
+      samples,
+      (list) => _sink.saveStress(list),
+    );
   }
 
   void _handleHrv(Uint8List packet) {
@@ -419,8 +460,12 @@ class ColmiSyncEngine {
     final samples = result.samples
         .map((s) => HrvSample(timestamp: s.timestamp, milliseconds: s.value))
         .toList();
-    _consumeParsed(result.isComplete, result.isEmpty, samples,
-        (list) => _sink.saveHrv(list));
+    _consumeParsed(
+      result.isComplete,
+      result.isEmpty,
+      samples,
+      (list) => _sink.saveHrv(list),
+    );
   }
 
   void _consume<T>(
@@ -436,17 +481,28 @@ class ColmiSyncEngine {
     List<T> samples,
     Future<void> Function(List<T> samples) save,
   ) {
-    if (samples.isNotEmpty) {
-      unawaited(save(samples));
-    }
-    if (isComplete) {
-      _finishStage(
-        isEmpty ? SyncStageStatus.empty : SyncStageStatus.done,
-      );
-    }
+    final waiter = _stageCompleter;
+    final stage = _currentStage;
+    if (waiter == null || _cancelled) return;
+    _pendingSaves = _pendingSaves.then((_) async {
+      try {
+        if (samples.isNotEmpty) await save(samples);
+        if (isComplete && !waiter.isCompleted) {
+          waiter.complete(
+            isEmpty ? SyncStageStatus.empty : SyncStageStatus.done,
+          );
+        }
+      } catch (error) {
+        if (stage != null) _statuses[stage] = SyncStageStatus.failed;
+        if (!waiter.isCompleted) waiter.complete(SyncStageStatus.failed);
+        debugPrint('Could not save ring readings: $error');
+      }
+    });
   }
 
   Future<void> dispose() async {
+    cancel();
+    await _pendingSaves;
     await _frameSubscription.cancel();
     await _progress.close();
   }
