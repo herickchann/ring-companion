@@ -75,6 +75,13 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => context.push('/schedule'),
             ),
             const Gap.section(),
+            SettingRow(
+              icon: Icons.edit_note,
+              title: 'Habits and caffeine',
+              subtitle: 'Timed journal, caffeine estimates and breathing',
+              onTap: () => context.push('/habits'),
+            ),
+            const Gap.section(),
             const _Notifications(),
             const Gap.section(),
             const _Appearance(),

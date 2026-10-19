@@ -1,3 +1,4 @@
+import 'package:ring_companion/features/routine/habits_screen.dart';
 import 'package:ring_companion/features/routine/schedule_screen.dart';
 import 'package:ring_companion/features/diagnostics/diagnostics_screen.dart';
 import 'package:ring_companion/core/motion/motion.dart';
@@ -41,6 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/habits',
+        builder: (context, state) => const HabitsScreen(),
+      ),
       GoRoute(
         path: '/schedule',
         builder: (context, state) => const ScheduleScreen(),

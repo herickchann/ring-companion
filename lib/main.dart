@@ -1,7 +1,7 @@
 import 'package:ring_companion/app.dart';
 import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
-import 'package:ring_companion/domain/services/reminder_scheduler.dart';
+import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'dart:async';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
@@ -22,11 +22,16 @@ Future<void> main() async {
   await container.read(onboardingCompleteProvider.future);
   await container.read(notificationServiceProvider).initialize();
 
-  ReminderScheduler(
-    database: container.read(appDatabaseProvider),
-    notifications: container.read(notificationServiceProvider),
-    repository: repository,
-  ).start();
+  final reminders = container.read(reminderSchedulerProvider);
+  reminders.start();
+  container.listen(
+    preferencesProvider,
+    (_, _) => unawaited(reminders.runNow()),
+  );
+  container.listen(
+    localDocumentsProvider,
+    (_, _) => unawaited(reminders.runNow()),
+  );
 
   runApp(
     UncontrolledProviderScope(

@@ -1,176 +1,166 @@
-import 'package:ring_companion/domain/models/samples.dart';
-// Dart forbids private named parameters, so these constructor assignments
-// cannot be written as initializing formals.
 // ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
-
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/ring_repository.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/services/notification_service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ring_companion/domain/services/reminder_plan.dart';
+import 'package:ring_companion/domain/services/insight_engine.dart';
+import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 
-/// Runs the app's time-based behaviour: the morning summary, the bedtime
-/// nudge, move reminders and the low-battery warning, plus a scheduled sync
-/// so Today already has data when the user wakes up.
-///
-/// Each reminder fires at most once per day, tracked in memory — a restart
-/// may repeat one, which is far better than a loop that repeats every tick.
 class ReminderScheduler {
   ReminderScheduler({
     required AppDatabase database,
     required NotificationService notifications,
     required RingRepository repository,
     this.tick = const Duration(minutes: 5),
+    DateTime Function()? clock,
   }) : _database = database,
        _notifications = notifications,
-       _repository = repository;
-
+       _repository = repository,
+       _clock = clock ?? DateTime.now;
   final AppDatabase _database;
   final NotificationService _notifications;
   final RingRepository _repository;
+  final DateTime Function() _clock;
   final Duration tick;
-
   Timer? _timer;
-  DateTime? _lastMorningSummary;
-  DateTime? _lastBedtimeReminder;
-  DateTime? _lastMoveReminder;
-  DateTime? _lastBatteryWarning;
-  DateTime? _lastMorningSync;
-
-  /// Battery level at which charging tonight becomes urgent.
-  static const _lowBatteryThreshold = 20;
-
-  /// A fall this size between two readings is a collapse, not a discharge —
-  /// a ring reporting 100 one poll and 40 the next is about to die.
-  static const _batteryCollapseDrop = 25;
-
-  /// How long before bedtime the wind-down nudge lands.
-  static const _bedtimeLeadMinutes = 45;
-
+  bool _running = false;
   void start() {
     _timer?.cancel();
-    _timer = Timer.periodic(tick, (_) => unawaited(_run()));
-    unawaited(_run());
+    _timer = Timer.periodic(tick, (_) => unawaited(runNow()));
+    unawaited(runNow());
   }
 
   void stop() {
     _timer?.cancel();
-    _timer = null;
   }
 
-  bool _alreadyToday(DateTime? last, DateTime now) =>
-      last != null &&
-      last.year == now.year &&
-      last.month == now.month &&
-      last.day == now.day;
+  String _day(DateTime now) => '${now.year}-${now.month}-${now.day}';
+  Future<bool> _claim(String category, DateTime now) async {
+    final key = 'notification:$category:${_day(now)}';
+    if (await _database.document(key) != null) return false;
+    await _database.putDocument(key, {'at': now.toUtc().toIso8601String()});
+    return true;
+  }
 
-  Future<void> _run() async {
+  Future<void> runNow() async {
+    if (_running) return;
+    _running = true;
     try {
-      final now = DateTime.now();
+      final now = _clock();
       final prefs = await _database.getPreferences();
-
-      await _morningSync(now);
-      await _morningSummary(prefs, now);
-      await _bedtime(prefs, now);
-      await _moveReminder(prefs, now);
-      await _battery(prefs, now);
-    } on Exception catch (error) {
-      debugPrint('Reminder tick failed: $error');
+      final routine = await _database.document('routine-settings') ?? {};
+      final bedMinute =
+          routine['bedtimeMinutes'] as int? ??
+          (((routine['wakeMinutes'] as int? ?? 420) - prefs.sleepGoalMinutes) %
+              1440);
+      final signature = jsonEncode({
+        'day': _day(now),
+        'offset': now.timeZoneOffset.inMinutes,
+        'bed': bedMinute,
+        'bedEnabled': prefs.bedtimeReminder,
+        'caffeine': routine['caffeineReminder'] == true,
+        'lead': routine['caffeineLeadHours'] ?? 9,
+      });
+      final old = await _database.document('scheduled-reminders');
+      if (old?['signature'] != signature) {
+        for (var i = 0; i < 7; i++) {
+          await _notifications.cancel(500 + i);
+          await _notifications.cancel(700 + i);
+        }
+        final planned = planReminders(
+          now: now,
+          bedtimeMinutes: bedMinute,
+          bedtimeEnabled: prefs.bedtimeReminder,
+          caffeineEnabled: routine['caffeineReminder'] == true,
+          caffeineLeadHours:
+              (routine['caffeineLeadHours'] as num?)?.toDouble() ?? 9,
+        );
+        var success = true;
+        for (final item in planned) {
+          if (!await _notifications.schedule(
+            item.id,
+            item.at,
+            item.title,
+            item.body,
+          )) {
+            success = false;
+          }
+        }
+        if (success) {
+          await _database.putDocument('scheduled-reminders', {
+            'signature': signature,
+            'horizonDays': 7,
+          }, healthData: false);
+        }
+      }
+      if (now.hour >= 6 &&
+          now.hour <= 10 &&
+          _repository.isConnected &&
+          await _claim('morning-sync', now)) {
+        await _repository.syncNow();
+      }
+      if (prefs.morningSummary && now.hour >= 7 && now.hour <= 11) {
+        final readiness = await _database.scoreFor(
+          ScoreKind.readiness,
+          startOfDay(now),
+        );
+        final history = await _repository.metrics.history(
+          days: 14,
+          endingAt: now,
+        );
+        final schedule = const SleepScheduleService().analyze(
+          history,
+          now: now,
+          goalMinutes: prefs.sleepGoalMinutes,
+          wakeMinutes: routine['wakeMinutes'] as int? ?? 420,
+          bedtimeOverride: routine['bedtimeMinutes'] as int?,
+        );
+        final insight = const InsightEngine().recommend(
+          now: now,
+          metrics: history.firstOrNull,
+          readiness: readiness,
+          schedule: schedule,
+          restMode: routine['restMode'] == true,
+        );
+        // Missing/stale nights do not generate health advice notifications.
+        if (readiness?.isReady == true &&
+            insight != null &&
+            await _claim('daily-action', now)) {
+          final feedback = await _database.document(
+            'insight-feedback:${insight.id}',
+          );
+          final snooze = DateTime.tryParse(
+            feedback?['snoozeUntil'] as String? ?? '',
+          );
+          if (feedback?['dismissed'] != true && snooze?.isAfter(now) != true) {
+            await _notifications.show(101, insight.title, insight.detail);
+          }
+        }
+      }
+      final status = _repository.currentStatus;
+      final age = status.batteryReadAt == null
+          ? null
+          : now.difference(status.batteryReadAt!);
+      if (prefs.lowBatteryAlert &&
+          !status.charging &&
+          status.battery != null &&
+          status.battery! <= 20 &&
+          age != null &&
+          !age.isNegative &&
+          age <= const Duration(minutes: 15) &&
+          await _claim('battery', now)) {
+        await _notifications.lowBattery(status.battery!);
+      }
+      // Historical sparse buckets cannot establish that the wearer was still.
+      // Move reminders remain suppressed until an observed interval can prove it.
+    } on Object catch (error) {
+      debugPrint('Reminder reconciliation failed: $error');
+    } finally {
+      _running = false;
     }
-  }
-
-  /// Pulls the night across before the user looks at the app.
-  Future<void> _morningSync(DateTime now) async {
-    if (now.hour < 6 || now.hour > 10) return;
-    if (_alreadyToday(_lastMorningSync, now)) return;
-    if (!_repository.isConnected) return;
-
-    _lastMorningSync = now;
-    await _repository.syncNow();
-  }
-
-  Future<void> _morningSummary(PreferenceRow prefs, DateTime now) async {
-    if (!prefs.morningSummary) return;
-    if (now.hour < 7 || now.hour > 11) return;
-    if (_alreadyToday(_lastMorningSummary, now)) return;
-
-    final readiness = await _database.scoreFor(
-      ScoreKind.readiness,
-      startOfDay(now),
-    );
-    // Nothing useful to say without a real score.
-    if (readiness == null || !readiness.isReady) return;
-
-    _lastMorningSummary = now;
-    await _notifications.morningSummary(
-      readiness: readiness.value,
-      detail: readiness.summary,
-    );
-  }
-
-  Future<void> _bedtime(PreferenceRow prefs, DateTime now) async {
-    if (!prefs.bedtimeReminder) return;
-    if (_alreadyToday(_lastBedtimeReminder, now)) return;
-
-    final bedtimeMinutes = prefs.bedtimeHour * 60 + prefs.bedtimeMinute;
-    final nowMinutes = now.hour * 60 + now.minute;
-    final until = bedtimeMinutes - nowMinutes;
-    if (until > _bedtimeLeadMinutes || until < 0) return;
-
-    _lastBedtimeReminder = now;
-    await _notifications.bedtimeReminder(until);
-  }
-
-  Future<void> _moveReminder(PreferenceRow prefs, DateTime now) async {
-    if (!prefs.moveReminders) return;
-    // Waking hours only — nobody wants this at 3am.
-    if (now.hour < 9 || now.hour >= 21) return;
-    // At most one an hour, rather than one per tick.
-    if (_lastMoveReminder != null &&
-        now.difference(_lastMoveReminder!) < const Duration(hours: 1)) {
-      return;
-    }
-
-    final hourAgo = now.subtract(const Duration(hours: 1));
-    final intervals = await _database.activityBetween(hourAgo, now);
-    // A missing bucket is unknown. Historical activity cannot prove that a
-    // complete hour was observed, so do not issue sedentary warnings from it.
-    if (intervals.isEmpty || intervals.bucketSpan.inMinutes > 15) return;
-    if (intervals.length < 4) return;
-    final steps = intervals.fold<int>(0, (sum, i) => sum + i.steps);
-    if (steps >= 250) return;
-
-    final today = await _database.activityBetween(startOfDay(now), now);
-    final todaySteps = today.fold<int>(0, (sum, i) => sum + i.steps);
-    final remaining = prefs.stepGoal - todaySteps;
-    if (remaining <= 0) return;
-
-    _lastMoveReminder = now;
-    await _notifications.moveReminder(remaining);
-  }
-
-  Future<void> _battery(PreferenceRow prefs, DateTime now) async {
-    if (!prefs.lowBatteryAlert) return;
-    if (_alreadyToday(_lastBatteryWarning, now)) return;
-
-    final status = _repository.currentStatus;
-    final battery = status.battery;
-    if (battery == null || status.charging) return;
-
-    // Two things are worth interrupting someone for: a charge that is low,
-    // and a charge that has just fallen off a cliff. The threshold alone is
-    // not enough on this firmware — it holds at 100 for days and then drops
-    // in a single step, which can clear the threshold between two polls and
-    // give no warning at all.
-    final recent = await _database.recentBatteryReadings(limit: 2);
-    final collapsed =
-        recent.length == 2 &&
-        recent[1].level - recent.first.level >= _batteryCollapseDrop;
-    if (battery > _lowBatteryThreshold && !collapsed) return;
-
-    _lastBatteryWarning = now;
-    await _notifications.lowBattery(battery);
   }
 }

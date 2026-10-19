@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/reminder_scheduler.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/metrics_repository.dart';
 import 'package:ring_companion/data/repositories/ring_repository.dart';
@@ -62,6 +63,16 @@ final ringRepositoryProvider = Provider<RingRepository>((ref) {
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService(),
 );
+
+final reminderSchedulerProvider = Provider<ReminderScheduler>((ref) {
+  final scheduler = ReminderScheduler(
+    database: ref.watch(appDatabaseProvider),
+    notifications: ref.watch(notificationServiceProvider),
+    repository: ref.watch(ringRepositoryProvider),
+  );
+  ref.onDispose(scheduler.stop);
+  return scheduler;
+});
 
 final exportServiceProvider = Provider<ExportService>(
   (ref) => ExportService(ref.watch(appDatabaseProvider)),

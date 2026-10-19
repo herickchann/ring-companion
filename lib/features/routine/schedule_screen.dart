@@ -1,30 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
-import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
-
-final localDocumentsProvider = StreamProvider(
-  (ref) => ref.watch(appDatabaseProvider).watchDocuments(),
-);
-final routineSettingsProvider = FutureProvider<Map<String, dynamic>>((
-  ref,
-) async {
-  ref.watch(localDocumentsProvider);
-  return await ref.watch(appDatabaseProvider).document('routine-settings') ??
-      {};
-});
-final sleepScheduleProvider = FutureProvider<SleepSchedule>((ref) async {
-  final history = await ref.watch(historyProvider(14).future);
-  final profile = await ref.watch(userProfileProvider.future);
-  final settings = await ref.watch(routineSettingsProvider.future);
-  return const SleepScheduleService().analyze(
-    history,
-    now: DateTime.now(),
-    goalMinutes: profile.sleepGoalMinutes,
-    wakeMinutes: settings['wakeMinutes'] as int? ?? 420,
-    bedtimeOverride: settings['bedtimeMinutes'] as int?,
-  );
-});
+import 'package:ring_companion/core/providers/routine_providers.dart';
 
 class ScheduleScreen extends ConsumerWidget {
   const ScheduleScreen({super.key});

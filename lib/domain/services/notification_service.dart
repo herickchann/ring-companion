@@ -1,3 +1,4 @@
+import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -93,6 +94,32 @@ class NotificationService {
     } on Exception catch (error) {
       debugPrint('Could not post notification: $error');
     }
+  }
+
+  Future<bool> schedule(int id, DateTime at, String title, String body) async {
+    await initialize();
+    if (!_ready) return false;
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        tz.TZDateTime.from(at.toUtc(), tz.UTC),
+        _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+      return true;
+    } on Exception catch (error) {
+      debugPrint('Could not schedule notification: $error');
+      return false;
+    }
+  }
+
+  Future<void> cancel(int id) async {
+    await initialize();
+    if (_ready) await _plugin.cancel(id);
   }
 
   Future<void> bedtimeReminder(int minutesUntilBedtime) => show(

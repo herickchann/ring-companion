@@ -34,7 +34,9 @@ class _AppLifecycleCoordinatorState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final repository = ref.read(ringRepositoryProvider);
     if (state == AppLifecycleState.resumed) {
+      ref.read(dataVersionProvider.notifier).state++;
       unawaited(repository.onAppResumed());
+      unawaited(ref.read(reminderSchedulerProvider).runNow());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(repository.onAppPaused());

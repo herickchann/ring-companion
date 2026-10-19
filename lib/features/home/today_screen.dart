@@ -1,3 +1,4 @@
+import 'package:ring_companion/features/routine/insight_card.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
@@ -106,6 +107,7 @@ class TodayScreen extends ConsumerWidget {
                           ),
                     )
                   : _Summary(scores: scores, status: status),
+            const InsightCard(),
 
             // Only when there is something to say. A standing "all clear"
             // would be one more line to read past every morning.
