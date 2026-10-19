@@ -1,72 +1,120 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// A file trace of every BLE frame, for diagnosing one particular ring.
-///
-/// Deliberately failure-proof, because a diagnostic that can throw is worse
-/// than no diagnostic at all. The first version flushed on every line, and a
-/// `writeln` arriving while that flush was still in flight threw
-/// `Bad state: StreamSink is bound to a stream`. That throw happened on the
-/// first line of the sync engine's frame handler, so every inbound packet
-/// died before it was parsed and every sync stalled on its first stage — the
-/// logging broke the thing it was there to observe.
+/// Opt-in, bounded JSONL capture. Logging must never interfere with BLE.
 class DebugTrace {
   DebugTrace._();
 
-  /// Off by default: this writes a line per BLE frame, and a full history
-  /// sync moves thousands of them. Flip it to true to record a session when
-  /// a ring is misbehaving.
   static bool enabled = false;
-
-  static IOSink? _sink;
-  static bool _flushing = false;
-
-  /// Where the trace is written, once [init] has run.
   static String? path;
+  static File? _file;
+  static Future<void> _pending = Future.value();
+  static Timer? _expiry;
+  static int _bytes = 0;
+  static int _limit = 1024 * 1024;
+  static final changed = StreamController<void>.broadcast();
 
-  static Future<void> init() async {
-    if (!enabled) return;
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      path = '${dir.path}/trace.log';
-      _sink = File(path!).openWrite(mode: FileMode.append);
-      log('==== trace start ${DateTime.now()} ====');
-    } on Object {
-      // No trace is a fine outcome; a crashed app is not.
-      _sink = null;
-      path = null;
+  static Future<void> init() async {} // Captures are always explicitly started.
+
+  static Future<void> start({
+    Map<String, Object?> metadata = const {},
+    Directory? directory,
+    int byteLimit = 1024 * 1024,
+    Duration duration = const Duration(minutes: 15),
+  }) async {
+    await close();
+    final root =
+        directory ??
+        Directory(
+          '${(await getApplicationDocumentsDirectory()).path}/diagnostics',
+        );
+    await root.create(recursive: true);
+    final captures =
+        root
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.jsonl'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    while (captures.length >= 3) {
+      await captures.removeAt(0).delete();
     }
+    _file = File(
+      '${root.path}/capture-${DateTime.now().microsecondsSinceEpoch}.jsonl',
+    );
+    await _file!.writeAsString('');
+    path = _file!.path;
+    _bytes = 0;
+    _limit = byteLimit;
+    enabled = true;
+    // Do not accept device IDs, names, serial numbers or arbitrary profile data.
+    final safe = {
+      for (final key in [
+        'hardware',
+        'firmware',
+        'os',
+        'hrInterval',
+        'temperatureEnabled',
+        'hrvEnabled',
+        'spO2Enabled',
+        'stressEnabled',
+      ])
+        if (metadata.containsKey(key)) key: metadata[key],
+    };
+    log('SESSION ${jsonEncode(safe)}');
+    _expiry = Timer(duration, () => unawaited(close()));
+    changed.add(null);
+  }
+
+  static String redact(String line) {
+    // Profile and phone-name payloads are not needed to replay measurements.
+    if (RegExp(r'TX v1 (04|0a) ', caseSensitive: false).hasMatch(line)) {
+      return 'TX v1 [personal payload omitted]';
+    }
+    return line.replaceAll(
+      RegExp(r'\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b'),
+      '[device]',
+    );
   }
 
   static void log(String line) {
-    final sink = _sink;
-    if (sink == null) return;
-    try {
-      sink.writeln('${DateTime.now().toIso8601String()} $line');
-    } on Object {
+    final file = _file;
+    if (!enabled || file == null) return;
+    final record =
+        '${jsonEncode({'at': DateTime.now().toUtc().toIso8601String(), 'event': redact(line)})}\n';
+    final size = utf8.encode(record).length;
+    if (_bytes + size > _limit) {
+      enabled = false;
+      _expiry?.cancel();
+      changed.add(null);
       return;
     }
-    // At most one flush in flight. A writeln landing during a pending flush
-    // is precisely what used to throw.
-    if (_flushing) return;
-    _flushing = true;
-    sink
-        .flush()
-        .catchError((Object _) {})
-        .whenComplete(() => _flushing = false);
+    _bytes += size;
+    _pending = _pending
+        .then((_) => file.writeAsString(record, mode: FileMode.append))
+        .then<void>((_) {})
+        .catchError((Object _) {
+          enabled = false;
+          changed.add(null);
+        });
   }
 
   static Future<void> close() async {
-    final sink = _sink;
-    _sink = null;
-    if (sink == null) return;
-    try {
-      await sink.flush();
-      await sink.close();
-    } on Object {
-      // Nothing useful to do while shutting down.
-    }
+    enabled = false;
+    _expiry?.cancel();
+    _file = null;
+    await _pending;
+    changed.add(null);
+  }
+
+  static Future<void> deleteCapture() async {
+    await close();
+    final old = path;
+    path = null;
+    if (old != null && await File(old).exists()) await File(old).delete();
   }
 
   static String hex(List<int> bytes) =>

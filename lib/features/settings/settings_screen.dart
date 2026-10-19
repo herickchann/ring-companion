@@ -78,6 +78,13 @@ class SettingsScreen extends ConsumerWidget {
               const _HealthStore(),
               const Gap.section(),
             ],
+            SettingRow(
+              icon: Icons.bug_report_outlined,
+              title: 'Ring diagnostics',
+              subtitle: 'Record a private validation capture',
+              onTap: () => context.push('/diagnostics'),
+            ),
+            const Gap.section(),
             const _Data(),
             const Gap.section(),
             const _VersionFooter(),
