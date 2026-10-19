@@ -1,8 +1,10 @@
-# Ring Rhythm
+# RingBuddy
+
+**Your ring. Your data. Your buddy.**
 
 A Flutter app for **iOS, Android and macOS** with direct COLMI BLE access, a private local health history, and personal insights. Target ring: **RT09_V3.1**, firmware **RT09_3.10.22_260420**, as supplied by the owner.
 
-Ring Companion is the main app, branded **Ring Rhythm**. It incorporates the former Colmi Portal's feature set and Git history. See the [consolidation audit](docs/consolidation.md) for the feature comparison and retirement record. Ring Rhythm keeps its existing bundle IDs and data store; this source consolidation does not move or erase installed apps' health data.
+RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the former Colmi Portal's feature set and Git history. See the [consolidation audit](docs/consolidation.md) for the feature comparison and retirement record. The `ring_companion` package name, bundle IDs and database name are retained so existing installations keep their data.
 
 ## What is included
 
@@ -72,7 +74,7 @@ flutter test test/ui_test.dart --update-goldens --dart-define=CAPTURE_PREVIEWS=t
 
 Data stays in the app's local store unless the user exports it or enables health sharing. No account, subscription, analytics backend or multi-user aggregation service is included. Aggregation means the wearer's own daily/history analysis. The SQLite database uses OS app sandbox protection; it is not separately encrypted. Android automatic backup is disabled; iOS backup follows the user's device settings. Exported files are sensitive and remain in app documents until removed with app storage.
 
-One active ring and one wearer are supported. Optional Health sharing does not export the ring's proprietary HRV value as RMSSD/SDNN. Android sleep sharing is a whole session; detailed stages remain in Ring Rhythm.
+One active ring and one wearer are supported. Optional Health sharing does not export the ring's proprietary HRV value as RMSSD/SDNN. Android sleep sharing is a whole session; detailed stages remain in RingBuddy.
 
 Firmware details are read-only in normal builds. The inherited experimental flashing tool is hidden behind `ENABLE_EXPERIMENTAL_OTA`; it has not been validated for this hardware and is excluded from the supported feature set. Ring vibration, ring alarms and display notifications are not presented as supported R09 features.
 

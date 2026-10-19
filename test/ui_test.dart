@@ -62,7 +62,10 @@ void main() {
         );
         await tester.pump(const Duration(seconds: 1));
         expect(tester.takeException(), isNull);
-        expect(find.text('Your rhythm.\nYour ring.'), findsOneWidget);
+        expect(
+          find.text('Your ring.\nYour data.\nYour buddy.'),
+          findsOneWidget,
+        );
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -150,7 +153,7 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const RingCompanionApp(),
+            child: const RingBuddyApp(),
           ),
         );
         for (var i = 0; i < 12; i++) {

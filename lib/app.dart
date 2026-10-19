@@ -5,8 +5,8 @@ import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class RingCompanionApp extends ConsumerWidget {
-  const RingCompanionApp({super.key});
+class RingBuddyApp extends ConsumerWidget {
+  const RingBuddyApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -16,7 +16,7 @@ class RingCompanionApp extends ConsumerWidget {
 
     return AppLifecycleCoordinator(
       child: MaterialApp.router(
-        title: 'Ring Rhythm',
+        title: 'RingBuddy',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

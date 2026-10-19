@@ -98,7 +98,7 @@ class _VersionFooter extends ConsumerWidget {
 
     return Center(
       child: Text(
-        'Ring Rhythm ${info.version} (${info.buildNumber})',
+        'RingBuddy ${info.version} (${info.buildNumber})',
         style: Theme.of(
           context,
         ).textTheme.bodySmall?.copyWith(color: context.colors.inkFaint),

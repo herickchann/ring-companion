@@ -167,7 +167,7 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
               ),
               const Gap.section(),
               const Text(
-                'Firmware updates are managed through the manufacturer’s app. This version of Ring Rhythm does not install firmware files.',
+                'Firmware updates are managed through the manufacturer’s app. This version of RingBuddy does not install firmware files.',
               ),
             ],
           ),

@@ -26,7 +26,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Ring Rhythm"
+        android:label="RingBuddy"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

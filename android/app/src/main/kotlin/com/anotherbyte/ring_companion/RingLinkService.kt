@@ -73,7 +73,7 @@ class RingLinkService : Service() {
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ring)
-            .setContentTitle("Ring Rhythm")
+            .setContentTitle("RingBuddy")
             .setContentText("Keeping your ring connected")
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)

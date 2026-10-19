@@ -2,6 +2,8 @@
 
 Audit date: October 19, 2026. Ring Companion, branded Ring Rhythm, is the continuing application.
 
+Later on October 19, the app was renamed **RingBuddy**, with the tagline “Your ring. Your data. Your buddy.” The audit below records the earlier consolidation under the former name. The rebrand preserves the `ring_companion` package, native application identifiers and database name.
+
 ## Comparison
 
 Compared the clean Colmi Portal `workout-learning` checkout (`9feea26`), its GitHub `main` (`813ad06`), and its Cursor `main` (`8850c9e`) against Ring Companion. Every one of the 111 Dart source files in Colmi Portal has a counterpart here. Package renaming and Dart formatting were normalized before reviewing functional differences. The workout-learning commit is already part of this app's source and is preserved in its Git ancestry.

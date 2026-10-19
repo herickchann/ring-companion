@@ -41,7 +41,7 @@ class ExportService {
     );
 
     if (format == ExportFormat.json) {
-      final file = File('${directory.path}/ring-companion-$stamp.json');
+      final file = File('${directory.path}/ringbuddy-$stamp.json');
       await file.writeAsString(_toJson(history, battery, workouts));
       return [file];
     }
@@ -51,13 +51,13 @@ class ExportService {
     // empty columns the whole way down, so they go out as two files.
     final files = <File>[
       await File(
-        '${directory.path}/ring-companion-$stamp.csv',
+        '${directory.path}/ringbuddy-$stamp.csv',
       ).writeAsString(_toCsv(history)),
     ];
     if (battery.isNotEmpty) {
       files.add(
         await File(
-          '${directory.path}/ring-companion-battery-$stamp.csv',
+          '${directory.path}/ringbuddy-battery-$stamp.csv',
         ).writeAsString(_batteryCsv(battery)),
       );
     }
@@ -67,7 +67,7 @@ class ExportService {
     if (workouts.isNotEmpty) {
       files.add(
         await File(
-          '${directory.path}/ring-companion-workouts-$stamp.csv',
+          '${directory.path}/ringbuddy-workouts-$stamp.csv',
         ).writeAsString(_workoutsCsv(workouts)),
       );
     }
@@ -83,7 +83,7 @@ class ExportService {
     await SharePlus.instance.share(
       ShareParams(
         files: [for (final file in files) XFile(file.path)],
-        subject: 'Ring Rhythm export',
+        subject: 'RingBuddy export',
         sharePositionOrigin: sharePositionOrigin,
       ),
     );
@@ -221,7 +221,7 @@ class ExportService {
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'exportedAt': DateTime.now().toIso8601String(),
-      'source': 'Ring Rhythm',
+      'source': 'RingBuddy',
       'batteryReadings': [
         for (final reading in battery)
           {

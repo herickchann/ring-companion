@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Ring Rhythm uses Bluetooth to read sleep, heart rate and activity from your ring.</string>
+	<string>RingBuddy uses Bluetooth to read sleep, heart rate and activity from your ring.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Ring Rhythm uses Bluetooth to read sleep, heart rate and activity from your ring.</string>
+	<string>RingBuddy uses Bluetooth to read sleep, heart rate and activity from your ring.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Ring Rhythm writes your ring's sleep, heart rate and activity to Apple Health so it joins the rest of your health record.</string>
+	<string>RingBuddy writes your ring's sleep, heart rate and activity to Apple Health so it joins the rest of your health record.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Ring Rhythm needs Health access to keep the data it has already written up to date.</string>
+	<string>RingBuddy needs Health access to keep the data it has already written up to date.</string>
 	<key>UIBackgroundModes</key>
 	<array><string>bluetooth-central</string></array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -17,7 +17,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Ring Rhythm</string>
+	<string>RingBuddy</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,7 +25,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ring_companion</string>
+	<string>RingBuddy</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -440,7 +440,7 @@ class RingRepository implements SyncSink {
       await _client.sendV1(ColmiCommands.packetSize());
       await _client.sendV1(ColmiCommands.userProfile(profile));
       await _client.sendV1(ColmiCommands.setGoals(stepGoal: profile.stepGoal));
-      await _client.sendV1(ColmiCommands.phoneName('Ring Rhythm'));
+      await _client.sendV1(ColmiCommands.phoneName('RingBuddy'));
 
       // Read the ring's real sensor configuration rather than assuming it.
       await _client.sendV1(ColmiCommands.readAutoHeartRateInterval());

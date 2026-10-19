@@ -94,7 +94,7 @@ class BatteryScreen extends ConsumerWidget {
         const Gap.section(),
         const SectionHeader('A reliable connection'),
         Text(
-          'Your ring records supported measurements on its own. Open Ring Rhythm regularly to save that history before the ring’s limited storage rolls over. Force-closing the app can stop reconnection until you open it again.',
+          'Your ring records supported measurements on its own. Open RingBuddy regularly to save that history before the ring’s limited storage rolls over. Force-closing the app can stop reconnection until you open it again.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const Gap(24),

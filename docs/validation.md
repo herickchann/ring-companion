@@ -1,5 +1,13 @@
 # Validation record
 
+## RingBuddy rebrand — October 19, 2026
+
+- Version 0.1.1 (build 3) adopts RingBuddy across onboarding, app labels, connection notifications, permission descriptions and exports. Tagline: “Your ring. Your data. Your buddy.”
+- `flutter analyze`: no issues. All 46 existing tests pass, including onboarding at compact/landscape sizes and enlarged text.
+- Android release, iOS simulator debug and macOS debug builds pass. Packaged Android/iOS/macOS metadata uses RingBuddy; existing application identifiers and the `ring_companion` database name are unchanged.
+- The Android APK is installed with `adb install -r` on Samsung SM-S918W; package metadata confirms version 0.1.1 (build 3), label RingBuddy and the original first-install timestamp. No app-storage clearing or uninstall is performed. A live launch is blocked by Samsung Work mode: the existing package is suspended by `com.samsung.android.app.routines` and Android opens `SuspendedAppActivity`. The device's mode settings were left unchanged.
+- This is a branding update; the ring protocol, battery parsing and data schema are unchanged. Earlier records below retain the previous name.
+
 ## Consolidation checks — October 19, 2026
 
 - `flutter analyze`: no issues.

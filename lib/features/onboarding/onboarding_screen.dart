@@ -150,7 +150,10 @@ class _Welcome extends StatelessWidget {
             child: RingModel(state: RingModelState.connected, size: 170),
           ),
           const SizedBox(height: 24),
-          Text('Your rhythm.\nYour ring.', style: theme.textTheme.displaySmall),
+          Text(
+            'Your ring.\nYour data.\nYour buddy.',
+            style: theme.textTheme.displaySmall,
+          ),
           const SizedBox(height: 14),
           Text(
             'Sleep stages, HRV, resting heart rate, skin temperature and '
@@ -182,7 +185,7 @@ class _Welcome extends StatelessWidget {
           TextButton(onPressed: onSkip, child: const Text('Explore first')),
           const SizedBox(height: 10),
           Text(
-            'RING RHYTHM · PRIVATE BY DESIGN',
+            'RINGBUDDY · PRIVATE BY DESIGN',
             style: theme.textTheme.labelSmall,
           ),
         ],
