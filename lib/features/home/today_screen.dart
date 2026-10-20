@@ -92,9 +92,9 @@ class TodayScreen extends ConsumerWidget {
         ScreenContent(
           children: [
             Text(Format.longDate(today), style: theme.textTheme.bodySmall),
-            const Gap(16),
+            const Gap(24),
             ConnectionCard(status: status, onSync: () => repository.syncNow()),
-            if (status.isPaired) const Gap(20),
+            if (status.isPaired) const Gap(24),
 
             // Sync takes the summary's place while it runs. A sentence about
             // numbers that are about to change invites reading them.
