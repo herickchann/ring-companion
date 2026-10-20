@@ -4,75 +4,97 @@ import 'package:go_router/go_router.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 
+enum _SuggestionOption { about, snooze, hide }
+
 class InsightCard extends ConsumerWidget {
   const InsightCard({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final insight = ref.watch(dailyInsightProvider).value;
     if (insight == null) return const SizedBox.shrink();
+
+    Future<void> select(_SuggestionOption option) async {
+      switch (option) {
+        case _SuggestionOption.about:
+          await showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('About this suggestion'),
+              content: SingleChildScrollView(child: Text(insight.explanation)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        case _SuggestionOption.snooze:
+        case _SuggestionOption.hide:
+          await ref
+              .read(appDatabaseProvider)
+              .putDocument('insight-feedback:${insight.id}', {
+                if (option == _SuggestionOption.hide) 'dismissed': true,
+                if (option == _SuggestionOption.snooze)
+                  'snoozeUntil': DateTime.now()
+                      .add(const Duration(hours: 2))
+                      .toUtc()
+                      .toIso8601String(),
+                'evidence': insight.evidence,
+              });
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 24),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Suggested next step',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                  PopupMenuButton<_SuggestionOption>(
+                    tooltip: 'Suggestion options',
+                    onSelected: select,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: _SuggestionOption.about,
+                        child: Text('Why this suggestion'),
+                      ),
+                      PopupMenuItem(
+                        value: _SuggestionOption.snooze,
+                        child: Text('Hide for 2 hours'),
+                      ),
+                      PopupMenuItem(
+                        value: _SuggestionOption.hide,
+                        child: Text('Hide for today'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               Text(
                 insight.title,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
               Text(insight.detail),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(
-                    onPressed: () => context.push(insight.route),
-                    child: Text(insight.action),
-                  ),
-                  TextButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Why this suggestion?'),
-                        content: SingleChildScrollView(
-                          child: Text(
-                            insight.evidence.entries
-                                .map((e) => '${e.key}: ${e.value}')
-                                .join('\n'),
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Close'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    child: const Text('Why?'),
-                  ),
-                  TextButton(
-                    onPressed: () => ref
-                        .read(appDatabaseProvider)
-                        .putDocument('insight-feedback:${insight.id}', {
-                          'snoozeUntil': DateTime.now()
-                              .add(const Duration(hours: 2))
-                              .toUtc()
-                              .toIso8601String(),
-                          'evidence': insight.evidence,
-                        }),
-                    child: const Text('Later'),
-                  ),
-                  TextButton(
-                    onPressed: () => ref.read(appDatabaseProvider).putDocument(
-                      'insight-feedback:${insight.id}',
-                      {'dismissed': true, 'evidence': insight.evidence},
-                    ),
-                    child: const Text('Dismiss'),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => context.push(insight.route),
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                iconAlignment: IconAlignment.end,
+                label: Text(insight.action),
               ),
             ],
           ),

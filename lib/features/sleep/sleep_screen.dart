@@ -170,7 +170,7 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
         TextButton.icon(
           onPressed: () => context.push('/schedule'),
           icon: const Icon(Icons.bedtime_outlined),
-          label: const Text('Sleep routine and shortfall'),
+          label: const Text('Sleep plan and patterns'),
         ),
         const Gap(8),
         MoreDetails(

@@ -70,8 +70,8 @@ class SettingsScreen extends ConsumerWidget {
             const Gap.section(),
             SettingRow(
               icon: Icons.bedtime_outlined,
-              title: 'Sleep routine',
-              subtitle: 'Bedtime guidance and recorded shortfall',
+              title: 'Sleep plan',
+              subtitle: 'Wake time, sleep goal and bedtime guidance',
               onTap: () => context.push('/schedule'),
             ),
             const Gap.section(),

@@ -13,10 +13,16 @@ class SleepSchedule {
     this.midpointSpread,
     this.wakeMinutes = 420,
     this.learnedWake = false,
+    this.goalMinutes = 480,
+    this.wakeTargetSet = false,
+    this.bedtimeCustomized = false,
   });
   final DateTime bedtime;
   final int wakeMinutes;
   final bool learnedWake;
+  final int goalMinutes;
+  final bool wakeTargetSet, bedtimeCustomized;
+  bool get hasPersonalPlan => learnedWake || wakeTargetSet || bedtimeCustomized;
   final int recordedDays;
   final int shortfallMinutes;
   final double? bedtimeSpread;
@@ -141,6 +147,9 @@ class SleepScheduleService {
       bedtime: bed,
       wakeMinutes: preferredWake,
       learnedWake: learned,
+      goalMinutes: goalMinutes,
+      wakeTargetSet: wakeMinutes != null,
+      bedtimeCustomized: bedtimeOverride != null,
       recordedDays: days.length,
       shortfallMinutes: shortfall,
       bedtimeSpread: spread(

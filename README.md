@@ -21,7 +21,9 @@ RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the forme
 - CSV/JSON exports, deletion controls, and optional sharing to Apple Health or Health Connect.
 - Battery readings displayed exactly as reported, with reading age, charging status and history. No invented remaining-life estimate.
 
-Version **0.2.0 (4)** implements the core software roadmap. Open Ring → Sleep routine, Habits or Ring diagnostics; Today also links to its recommended action. Bedtime and caffeine reminders use OS scheduling for a rolling seven-day horizon, refreshed when the app runs. Morning summaries require the app to run with qualifying data. Move reminders are unavailable until motion coverage is verified.
+Version **0.2.0 (4)** implements the core software roadmap. Open Ring → Sleep plan, Habits or Ring diagnostics; Today also links to its recommended action. Bedtime and caffeine reminders use OS scheduling for a rolling seven-day horizon, refreshed when the app runs. Morning summaries require the app to run with qualifying data. Move reminders are unavailable until motion coverage is verified.
+
+Today shows one suggested next step with one action. Sleep guidance offers setup until a wake target, custom bedtime or learned wake pattern is available; afterward it names the planned bedtime and its inputs. The Sleep plan groups wake time, sleep goal and bedtime, with recorded patterns below. Explanations and temporary hiding are in the suggestion's options menu.
 
 Scores are this app's transparent wellness heuristics, not Oura or Ultrahuman algorithms. Hardware capabilities, sensor quality and available history limit feature parity. The owner reports battery and other measurements working on the ring as of October 19, 2026. Comprehensive hardware acceptance remains pending; see [implementation progress](docs/implementation-progress.md), [capabilities](docs/capabilities.md) and [validation](docs/validation.md).
 
