@@ -1,5 +1,14 @@
 # Validation record
 
+## Daily suggestion and sleep-plan flow — October 20, 2026
+
+- Today now presents one suggested next step and one visible action. Its options menu contains a plain-English explanation, hiding for two hours and hiding for today. Technical evidence remains stored locally without being shown as raw field names in the explanation.
+- The sleep suggestion asks for setup until a wake target, custom bedtime or learned wake pattern is available. A configured plan names the bedtime, wake time and sleep goal; custom bedtimes are identified without claiming they provide the calculated sleep window.
+- Sleep plan groups wake time, editable sleep goal and bedtime, with recorded patterns folded below. Goal changes persist to the existing preference, update the calculated bedtime and recompute scores; pending saves remain safe when leaving the screen.
+- Analyzer clean; full regression suite **87 tests passed**. Four focused flow tests also passed after the final save-lifecycle refinement. Coverage includes setup/configured/custom copy, single-action navigation at 1.8x text, persisted goal changes, plain-English explanations and saved hide options. Phone previews in `test/goldens/suggestion_plan.png` and `sleep_plan_large_text.png` use test fixtures, not live readings.
+- Release verification reproduced an Android update crash in `ScheduledNotificationBootReceiver`: Gson reported “Missing type parameter” while restoring saved reminders. Added the release ProGuard configuration required by the installed notification plugin, preserving TypeToken signatures/adapters and notification icon resources. See the [Gson guidance](https://google.github.io/gson/Troubleshooting.html#typetoken-raw). No reminder or health-data reset was used as a workaround.
+- The final optimized Android APK builds and installs with `adb install -r` on Samsung SM-S918W. Launch reports `Status: ok`; the app process stays running after update restoration, with the foreground ring service active and no new crash in Android exit history. Version remains 0.2.0 (4); the original first-install timestamp and app-data inodes are unchanged. These checks verify update/startup, not overnight reliability or scheduled delivery. Existing physical ring acceptance limits below remain open.
+
 ## Core roadmap acceptance — October 20, 2026
 
 - Version **0.2.0 (4)**; Flutter 3.44.9 / Dart 3.12.2. Phases 0–4 each passed analyzer and their full test suite before their own commit/push; see [implementation progress](implementation-progress.md).
