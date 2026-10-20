@@ -109,21 +109,23 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           facts: [
             Fact(
               label: 'Distance',
-              value: metrics == null
+              value: metrics?.activityIntervals.isNotEmpty != true
                   ? null
-                  : Format.distance(metrics.distanceMeters),
+                  : Format.distance(metrics!.distanceMeters),
             ),
             Fact(
               label: 'Active',
-              value: metrics == null
+              value: metrics?.activityIntervals.isNotEmpty != true
                   ? null
-                  : Format.duration(metrics.activeMinutes),
+                  : Format.duration(metrics!.activeMinutes),
             ),
             Fact(
               // Energy the ring derives from step count. It carries no notion
               // of intensity, so a racquet sport reads much like a brisk walk.
               label: 'Calories',
-              value: metrics?.calories.toString(),
+              value: metrics?.activityIntervals.isNotEmpty == true
+                  ? metrics?.calories.toString()
+                  : null,
               unit: 'kcal',
             ),
           ],

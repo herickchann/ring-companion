@@ -1,3 +1,9 @@
+import 'package:ring_companion/features/diagnostics/diagnostics_screen.dart';
+import 'package:ring_companion/features/routine/experiments_screen.dart';
+import 'package:ring_companion/domain/models/experiment_run.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/services/experiment_service.dart';
 import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +29,12 @@ class MemoryJournal extends JournalRepository {
 }
 
 void main() {
-  for (final screen in [const HabitsScreen(), const ScheduleScreen()]) {
+  for (final screen in [
+    const HabitsScreen(),
+    const ScheduleScreen(),
+    const DiagnosticsScreen(),
+    const ExperimentsScreen(),
+  ]) {
     testWidgets(
       '${screen.runtimeType} renders with large text on a narrow phone',
       (tester) async {
@@ -34,6 +45,29 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              ringStatusProvider.overrideWith(
+                (ref) => Stream.value(const RingStatus()),
+              ),
+              diagnosticEvidenceProvider.overrideWith((ref) async => []),
+              experimentRunsProvider.overrideWith(
+                (ref) async => [
+                  ExperimentRun(
+                    id: 'fixture',
+                    habit: 'Regular wake time',
+                    metric: BaselineMetric.sleepDuration,
+                    start: DateTime.now(),
+                  ),
+                ],
+              ),
+              experimentResultProvider.overrideWith(
+                (ref, id) async => const ExperimentResult(
+                  baselineCount: 7,
+                  habitCount: 0,
+                  adherentCount: 0,
+                  canCompare: false,
+                  message: 'In progress. Missing days remain unknown.',
+                ),
+              ),
               movementGoalProvider.overrideWith(
                 (ref) async => const MovementGoal(8000, 'Your chosen goal'),
               ),

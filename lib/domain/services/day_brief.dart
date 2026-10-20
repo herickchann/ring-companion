@@ -109,14 +109,14 @@ class DayBrief {
       // disagreed with each other is how a resting heart rate reaches 150.
       return nightSamples > 0
           ? 'Your ring logged $nightSamples readings overnight, but too few '
-                'were steady enough to trust. A snugger fit, worn a little '
-                'further down the finger, usually settles the signal.'
+                'met the coverage, provenance or quality requirements. Check '
+                'fit, sensor settings and sync status; the cause is unknown.'
           : 'Resting heart rate comes from the ring’s overnight readings. '
                 'Wear it to bed to see yours.';
     }
     return switch (_heartBand(resting, baseline)) {
       _HeartBand.lower =>
-        'Lower than your usual, a sign your body recovered well overnight.',
+        'Lower than your usual. Read this alongside your other signals and how you feel.',
       _HeartBand.usual => 'Right around your usual.',
       _HeartBand.higher =>
         'Higher than your usual. Stress, alcohol or a '

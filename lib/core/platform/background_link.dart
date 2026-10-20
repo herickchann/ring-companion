@@ -1,5 +1,36 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
+
+/// A snapshot, with the reading's original time even after a disconnect.
+/// Android renders that time itself; no timer is needed to update its age.
+class RingLinkNotification {
+  RingLinkNotification.fromStatus(RingStatus status)
+    : title = switch (status.connection) {
+        RingConnectionState.connected => 'Ring connected',
+        RingConnectionState.connecting => 'Connecting to ring',
+        RingConnectionState.reconnecting => 'Ring disconnected · Reconnecting',
+        _ => 'Ring disconnected',
+      },
+      text = status.battery == null
+          ? 'Battery not available yet'
+          : '${status.isConnected ? 'Battery' : 'Last battery'}: '
+                '${status.battery}%'
+                '${status.isConnected && status.charging ? ' · Charging' : ''}'
+                '${status.batteryReadAt == null ? ' · Reading time unknown' : ' · Last read'}',
+      readAt = status.battery == null ? null : status.batteryReadAt;
+
+  final String title;
+  final String text;
+  final DateTime? readAt;
+
+  Map<String, Object?> toMap() => {
+    'title': title,
+    'text': text,
+    'readAt': readAt?.millisecondsSinceEpoch,
+  };
+}
 
 /// Keeps the app running while a ring is being held, on the platform that
 /// would otherwise stop it.
@@ -42,6 +73,31 @@ class BackgroundLink {
       await _channel.invokeMethod<void>('stop');
     } on Exception catch (error) {
       debugPrint('Background link did not stop: $error');
+    }
+  }
+
+  /// Updates an existing notification, or caches it for the next start.
+  /// Never starts a service from a Bluetooth event in the background.
+  Future<void> update(RingStatus status) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'update',
+        RingLinkNotification.fromStatus(status).toMap(),
+      );
+    } on Exception catch (error) {
+      debugPrint('Updating ring notification failed: $error');
+    }
+  }
+
+  /// Visibility belongs to Android's channel settings and survives restarts.
+  Future<bool> openNotificationSettings() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('notificationSettings') ?? false;
+    } on Exception catch (error) {
+      debugPrint('Opening ring notification settings failed: $error');
+      return false;
     }
   }
 }

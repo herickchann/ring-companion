@@ -4,7 +4,11 @@ import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/journal_repository.dart';
 import 'package:ring_companion/data/repositories/ring_repository.dart';
 import 'package:ring_companion/domain/models/journal_entry.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
+import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/services/caffeine_service.dart';
+import 'package:ring_companion/domain/services/insight_engine.dart';
+import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/domain/services/reminder_plan.dart';
 import 'package:ring_companion/domain/services/reminder_scheduler.dart';
 import 'package:ring_companion/domain/services/notification_service.dart';
@@ -23,6 +27,54 @@ class TestNotifications extends NotificationService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Daily caffeine action uses logged doses and respects missing data', () {
+    final now = DateTime(2026, 10, 1, 20);
+    final schedule = const SleepScheduleService().analyze(
+      [],
+      now: now,
+      goalMinutes: 480,
+    );
+    final journal = [
+      JournalEntry(
+        id: 'coffee',
+        kind: JournalKind.caffeine,
+        at: now,
+        amount: 100,
+        utcOffsetMinutes: 0,
+      ),
+    ];
+    final insight = const InsightEngine().recommend(
+      now: now,
+      metrics: DailyMetrics(
+        date: now,
+        heartRateSamples: [HeartRateSample(timestamp: now, bpm: 65)],
+      ),
+      schedule: schedule,
+      journal: journal,
+    );
+    expect(insight?.id, endsWith(':caffeine'));
+    expect(insight?.evidence['assumedHalfLifeHours'], 5);
+    expect(
+      const InsightEngine()
+          .recommend(now: now, schedule: schedule, journal: journal)
+          ?.id,
+      endsWith(':sync'),
+    );
+    expect(
+      const InsightEngine()
+          .recommend(
+            now: now.subtract(const Duration(hours: 7)),
+            metrics: DailyMetrics(
+              date: now,
+              heartRateSamples: [HeartRateSample(timestamp: now, bpm: 65)],
+            ),
+            schedule: schedule,
+            journal: journal,
+          )
+          ?.id,
+      endsWith(':routine'),
+    );
+  });
   test('Caffeine adds doses and ignores a future drink', () {
     final start = DateTime.utc(2026, 10, 1, 10);
     JournalEntry dose(String id, int hours, double amount) => JournalEntry(

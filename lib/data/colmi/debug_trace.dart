@@ -17,7 +17,25 @@ class DebugTrace {
   static int _limit = 1024 * 1024;
   static final changed = StreamController<void>.broadcast();
 
-  static Future<void> init() async {} // Captures are always explicitly started.
+  static Future<void> init() async {
+    // Discover the last local capture without enabling recording.
+    try {
+      final root = Directory(
+        '${(await getApplicationDocumentsDirectory()).path}/diagnostics',
+      );
+      if (!await root.exists()) return;
+      final files =
+          root
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.jsonl'))
+              .toList()
+            ..sort((a, b) => a.path.compareTo(b.path));
+      if (files.isNotEmpty) path = files.last.path;
+    } on Object {
+      /* Optional diagnostics never block startup. */
+    }
+  }
 
   static Future<void> start({
     Map<String, Object?> metadata = const {},
@@ -61,6 +79,7 @@ class DebugTrace {
         'hrvEnabled',
         'spO2Enabled',
         'stressEnabled',
+        'utcOffsetMinutes',
       ])
         if (metadata.containsKey(key)) key: metadata[key],
     };

@@ -63,11 +63,36 @@ class MetricsRepository {
       nightEnd,
     );
     final nightHrv = await _database.hrvBetween(nightStart, nightEnd);
+    final activeFirmware =
+        (await _database.getActiveDevice())?.firmwareRevision;
+    final evidence = activeFirmware == null
+        ? const <SampleEvidenceRow>[]
+        : await _database.evidenceBetween(nightStart, nightEnd);
+    final origin = await _database.document('calibration-origin');
+    final since = DateTime.tryParse(origin?['since'] as String? ?? '');
+    bool compatible(MetricStream stream, DateTime t) =>
+        (since == null || !t.isBefore(since)) &&
+        (activeFirmware == null ||
+            evidence.any(
+              (e) =>
+                  e.stream == stream.name &&
+                  e.timestamp == t &&
+                  e.firmware == activeFirmware,
+            ));
+    final qualifyingHeart = nightHeartRate
+        .where((s) => compatible(MetricStream.heartRate, s.timestamp))
+        .toList();
+    final qualifyingHrv = nightHrv
+        .where((s) => compatible(MetricStream.hrv, s.timestamp))
+        .toList();
     final nightSpO2 = await _database.spO2Between(nightStart, nightEnd);
     final nightTemperature = await _database.temperatureBetween(
       nightStart,
       nightEnd,
     );
+    final qualifyingTemperature = nightTemperature
+        .where((s) => compatible(MetricStream.temperature, s.timestamp))
+        .toList();
     final dayStress = await _database.stressBetween(day, nextDay);
     final intervals = await _database.activityBetween(day, nextDay);
 
@@ -92,7 +117,7 @@ class MetricsRepository {
             )
             .isSufficient;
     final hrCovered = covered(
-      nightHeartRate
+      qualifyingHeart
           .where((s) => s.source == HeartRateSource.log)
           .map((s) => s.timestamp),
       30,
@@ -112,14 +137,16 @@ class MetricsRepository {
       date: day,
       sleep: session,
       naps: await _database.napSessionsForNight(day),
-      overnightHeartRateSamples: HeartRateQuality.clean(nightHeartRate),
-      restingHeartRate: hrCovered ? restingHeartRateFrom(nightHeartRate) : null,
+      overnightHeartRateSamples: HeartRateQuality.clean(qualifyingHeart),
+      restingHeartRate: hrCovered
+          ? restingHeartRateFrom(qualifyingHeart)
+          : null,
       nightHeartRateSamples: nightHeartRate
           .where((s) => s.source == HeartRateSource.log)
           .length,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
-      averageHrv: covered(nightHrv.map((s) => s.timestamp), 60)
-          ? _mean(nightHrv.map((s) => s.vendorValue.toDouble()))
+      averageHrv: covered(qualifyingHrv.map((s) => s.timestamp), 60)
+          ? _mean(qualifyingHrv.map((s) => s.vendorValue.toDouble()))
           : null,
       averageStress: _mean(dayStress.map((s) => s.value.toDouble())),
       averageSpO2: _mean(nightSpO2.map((s) => s.average)),
@@ -127,8 +154,9 @@ class MetricsRepository {
           ? null
           : nightSpO2.map((s) => s.min).reduce(math.min),
       spO2Dips: _spO2Dips(nightSpO2),
-      skinTemperature: covered(nightTemperature.map((s) => s.timestamp), 30)
-          ? _mean(nightTemperature.map((s) => s.celsius))
+      skinTemperature:
+          covered(qualifyingTemperature.map((s) => s.timestamp), 30)
+          ? _mean(qualifyingTemperature.map((s) => s.celsius))
           : null,
       temperatureRange: _temperatureRange(nightTemperature),
       heartRateDip: _heartRateDip(awake: beforeBed, asleep: nightHeartRate),

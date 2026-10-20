@@ -1,5 +1,4 @@
 import 'package:ring_companion/domain/services/movement_goal_service.dart';
-import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/data/repositories/journal_repository.dart';
@@ -8,19 +7,6 @@ import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/services/insight_engine.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 
-final minuteClockProvider = StreamProvider<DateTime>((ref) {
-  final controller = StreamController<DateTime>();
-  controller.add(DateTime.now());
-  final timer = Timer.periodic(
-    const Duration(minutes: 1),
-    (_) => controller.add(DateTime.now()),
-  );
-  ref.onDispose(() {
-    timer.cancel();
-    unawaited(controller.close());
-  });
-  return controller.stream;
-});
 final localDocumentsProvider = StreamProvider(
   (ref) => ref.watch(appDatabaseProvider).watchDocuments(),
 );
@@ -58,6 +44,7 @@ final dailyInsightProvider = FutureProvider<DailyInsight?>((ref) async {
   final schedule = await ref.watch(sleepScheduleProvider.future);
   final strain = await ref.watch(strainReportProvider.future);
   final scores = await ref.watch(todayScoresProvider.future);
+  final journal = await ref.watch(journalEntriesProvider.future);
   final insight = const InsightEngine().recommend(
     now: now,
     metrics: metrics,
@@ -65,6 +52,9 @@ final dailyInsightProvider = FutureProvider<DailyInsight?>((ref) async {
     schedule: schedule,
     strain: strain,
     restMode: settings['restMode'] == true,
+    journal: journal,
+    caffeineHalfLife: (settings['caffeineHalfLife'] as num?)?.toDouble() ?? 5,
+    caffeineLeadHours: (settings['caffeineLeadHours'] as num?)?.toDouble() ?? 9,
   );
   if (insight == null) return null;
   final feedback = await ref

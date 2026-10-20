@@ -257,8 +257,12 @@ class ScoreEngine {
       );
     }
 
-    if (!today.hasSleep ||
-        (today.restingHeartRate == null && today.averageHrv == null)) {
+    final qualifiedCardio =
+        (today.restingHeartRate != null &&
+            baselines[BaselineMetric.restingHeartRate]?.isUsable == true) ||
+        (today.averageHrv != null &&
+            baselines[BaselineMetric.hrv]?.isUsable == true);
+    if (today.sleep?.isUsable != true || !qualifiedCardio) {
       return DailyScore.unavailable(
         kind: ScoreKind.readiness,
         date: today.date,

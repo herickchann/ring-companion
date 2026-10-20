@@ -104,7 +104,7 @@ class HealthSyncService {
     HealthDataType.HEART_RATE,
     HealthDataType.RESTING_HEART_RATE,
     // The ring HRV value is not verified RMSSD or SDNN; keep it local.
-    HealthDataType.BLOOD_OXYGEN,
+    // Hourly oxygen bounds are not point saturation measurements.
     if (_isAndroid && skinTemperature) HealthDataType.SKIN_TEMPERATURE,
     if (_isAndroid)
       HealthDataType.SLEEP_SESSION
@@ -469,9 +469,7 @@ class HealthSyncService {
     return records;
   }
 
-  /// The ring reports an hourly min/max pair but both stores model oxygen
-  /// saturation as an instant, so the average is what survives. The minimum —
-  /// the more interesting number — stays in this app's sleep view.
+  /// Range bounds cannot be faithfully mirrored as point measurements.
   List<_MirrorRecord> _spO2Records(List<SpO2Sample> samples) {
     // Hourly range summaries cannot be exported as point measurements.
     return const [];

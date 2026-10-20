@@ -22,6 +22,14 @@ class _AppLifecycleCoordinatorState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // A launch behind the lock screen can already be paused before this
+    // observer exists. Apply its power policy without waiting for a change.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(ref.read(ringRepositoryProvider).onAppPaused());
+    }
   }
 
   @override

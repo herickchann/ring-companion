@@ -458,15 +458,15 @@ class _KeepConnected extends ConsumerWidget {
     return SettingGroup(
       title: 'Connection',
       footer:
-          'Android can still stop the app overnight to save power. For '
-          'the most reliable link, set this app\'s battery usage to '
-          'Unrestricted in the system settings.',
+          'Battery checks slow to every 15 minutes in the background and may '
+          'wait while your phone sleeps. Connection changes update as Android '
+          'reports them. Force-closing the app stops the link.',
       children: [
         SettingSwitch(
           title: 'Stay connected in the background',
           subtitle:
-              'Shows a quiet notification so Android keeps reading the '
-              'ring while the app is in the background. Force-closing stops it.',
+              'Keep the ring linked with a silent battery and connection '
+              'notification.',
           value: prefs.keepConnectedInBackground,
           onChanged: (value) async {
             // Without the permission the notification is hidden, though the
@@ -475,6 +475,25 @@ class _KeepConnected extends ConsumerWidget {
             await database.savePreferences(
               PreferencesCompanion(keepConnectedInBackground: Value(value)),
             );
+          },
+        ),
+        SettingRow(
+          icon: Icons.notifications_none,
+          title: 'Show or hide ring notification',
+          subtitle:
+              'Choose visibility in Android settings. Hiding it leaves the '
+              'background connection enabled.',
+          onTap: () async {
+            await notifications.requestPermission();
+            final opened = await const BackgroundLink()
+                .openNotificationSettings();
+            if (!opened && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Could not open notification settings.'),
+                ),
+              );
+            }
           },
         ),
       ],
@@ -661,6 +680,8 @@ class _Profile extends ConsumerWidget {
       await database.savePreferences(companion);
       // The ring's own calorie maths depends on these, so push them across.
       await repository.pushProfileToRing();
+      await repository.recomputeScores();
+      ref.read(dataVersionProvider.notifier).state++;
     }
 
     return Column(
@@ -850,16 +871,14 @@ class _Notifications extends ConsumerWidget {
         ),
         SettingSwitch(
           title: 'Move reminders',
-          subtitle: 'After an hour of sitting still',
-          value: prefs.moveReminders,
-          onChanged: (value) => toggle(
-            value,
-            (v) => PreferencesCompanion(moveReminders: Value(v)),
-          ),
+          subtitle: 'Unavailable until movement coverage is verified',
+          value: false,
+          enabled: false,
+          onChanged: null,
         ),
         SettingSwitch(
           title: 'Low battery alert',
-          subtitle: 'So the ring never dies overnight',
+          subtitle: 'With a fresh reported level of 20% or less',
           value: prefs.lowBatteryAlert,
           onChanged: (value) => toggle(
             value,
@@ -867,10 +886,9 @@ class _Notifications extends ConsumerWidget {
           ),
         ),
         SettingSwitch(
-          title: 'Cycle insights',
+          title: 'Cycle journal',
           subtitle:
-              'Reads the temperature shift in your own record. Not a '
-              'medical assessment.',
+              'Descriptive skin-temperature trends and manually logged periods.',
           value: prefs.cycleInsights,
           onChanged: (value) => toggle(
             value,
@@ -1062,7 +1080,16 @@ class _Data extends ConsumerWidget {
         final battery = await ref
             .read(appDatabaseProvider)
             .recentBatteryReadings(limit: 1);
-        if (withData.isEmpty && battery.isEmpty) {
+        final documents = await ref
+            .read(appDatabaseProvider)
+            .documentsWithPrefix('journal:');
+        final experiments = await ref
+            .read(appDatabaseProvider)
+            .documentsWithPrefix('experiment:');
+        if (withData.isEmpty &&
+            battery.isEmpty &&
+            documents.isEmpty &&
+            experiments.isEmpty) {
           messenger.showSnackBar(
             const SnackBar(content: Text('Nothing to export yet.')),
           );
@@ -1092,13 +1119,13 @@ class _Data extends ConsumerWidget {
         SettingRow(
           icon: Icons.table_chart_outlined,
           title: 'Export as CSV',
-          subtitle: 'One row per day, plus the charge log',
+          subtitle: 'Daily rows, charge/workout logs and a context file',
           onTap: () => export(ExportFormat.csv),
         ),
         SettingRow(
           icon: Icons.data_object,
           title: 'Export as JSON',
-          subtitle: 'Every sleep stage segment and the charge log',
+          subtitle: 'Health history, journals, experiments and provenance',
           onTap: () => export(ExportFormat.json),
         ),
         SettingRow(
@@ -1112,7 +1139,7 @@ class _Data extends ConsumerWidget {
               builder: (context) => AlertDialog(
                 title: const Text('Delete all health data?'),
                 content: Text(
-                  'Every sample, night and score stored on this device is '
+                  'Every sample, night, journal, experiment, score, diagnostic capture and generated export stored on this device is '
                   'removed. Data still on the ring can be synced again. '
                   'This cannot be undone.',
                   style: theme.textTheme.bodyMedium,

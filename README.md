@@ -11,12 +11,19 @@ RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the forme
 - A light/dark interface with Today, Trends and Ring tabs, detailed sleep, heart, activity, live measurements, and battery history.
 - Pairing and remembered devices, OS-assisted reconnect, foreground recovery, manual connection pause, and explicit progress/error states.
 - Android connected-device foreground service and iOS Bluetooth central background mode/state restoration configuration. Background operation remains subject to the operating system; force-closing can stop reconnection until the app is reopened.
-- Local SQLite history, repeatable sync, daily aggregates, 28-day personal baselines, and explainable sleep/readiness/activity scores.
-- Journal tags, calendar-aligned correlations, workout recording/detection and experimental gesture/cycle tools.
+- Android's silent ongoing notification shows connection state, reported battery percentage, charging and the last reading time. Ring → Connection → Show or hide ring notification opens its Android visibility settings without switching off the link. Battery polling slows from 5 to 15 minutes in the background, allows device sleep, and skips sync/firmware transfers. Reconnect history downloads wait until foreground use; live sensors stop on backgrounding except during a recorded workout. No wake lock or exact alarm is used for the connection.
+- Local SQLite history, repeatable sync, sample provenance, coverage gates, 28-day personal baselines and versioned, explainable sleep/readiness/activity scores.
+- Editable sleep boundaries, unknown-stage preservation, confirmed naps, sleep-goal shortfall, and bedtime/wake guidance for regular, flexible and shift schedules.
+- Timed journals, editable caffeine assumptions and estimates, a breathing timer, and one daily action with evidence, snooze and dismissal.
+- Rest mode, recovery-aware movement goals with overrides, corrected workouts, and 14-day habit experiments with a fixed primary outcome, adherence and context exclusions.
+- Calendar-aligned correlations and weekly reviews. Cycle temperature remains descriptive; period starts are manually logged.
+- Opt-in bounded BLE diagnostics and offline packet replay for exact-firmware capability validation.
 - CSV/JSON exports, deletion controls, and optional sharing to Apple Health or Health Connect.
 - Battery readings displayed exactly as reported, with reading age, charging status and history. No invented remaining-life estimate.
 
-Scores are this app's transparent wellness heuristics, not Oura or Ultrahuman algorithms. Hardware capabilities, sensor quality and available history limit feature parity. The owner reports battery and other measurements working on the ring as of October 19, 2026. Comprehensive hardware acceptance remains pending; see [capabilities](docs/capabilities.md) and [validation](docs/validation.md).
+Version **0.2.0 (4)** implements the core software roadmap. Open Ring → Sleep routine, Habits or Ring diagnostics; Today also links to its recommended action. Bedtime and caffeine reminders use OS scheduling for a rolling seven-day horizon, refreshed when the app runs. Morning summaries require the app to run with qualifying data. Move reminders are unavailable until motion coverage is verified.
+
+Scores are this app's transparent wellness heuristics, not Oura or Ultrahuman algorithms. Hardware capabilities, sensor quality and available history limit feature parity. The owner reports battery and other measurements working on the ring as of October 19, 2026. Comprehensive hardware acceptance remains pending; see [implementation progress](docs/implementation-progress.md), [capabilities](docs/capabilities.md) and [validation](docs/validation.md).
 
 ## Run
 
@@ -39,12 +46,20 @@ On first use, grant Bluetooth access, close QRing's connection, then select your
 ```sh
 flutter analyze
 flutter test
-flutter build apk --debug
+flutter build apk --release
 flutter build ios --simulator --debug
 flutter build macos --debug
 ```
 
-The Android debug APK is for local testing. Store distribution still needs release signing and platform review. The iOS simulator build checks compilation; simulators cannot verify the ring connection.
+The Android release APK still uses the project's development signing configuration and is for local testing. Store distribution needs release signing and platform review. The iOS simulator build checks compilation; simulators cannot verify the ring connection.
+
+Record an optional capture in Ring → Ring diagnostics, sync, then stop and export it deliberately. Captures stop at 15 minutes or 1 MB, retain at most three files, and redact identifiers/profile writes. The data remains sensitive. Replay accepted RX records through the production decoders:
+
+```sh
+dart run bin/replay_capture.dart /path/to/capture.jsonl
+```
+
+Replay checks decoding, not the physical accuracy of the ring. Follow the [hardware acceptance worksheet](docs/r09-hardware-acceptance.md) for cadence, timestamps, overnight use and phone background behavior.
 
 Regenerate the database only after schema edits:
 
@@ -72,9 +87,9 @@ flutter test test/ui_test.dart --update-goldens --dart-define=CAPTURE_PREVIEWS=t
 
 ## Data and scope
 
-Data stays in the app's local store unless the user exports it or enables health sharing. No account, subscription, analytics backend or multi-user aggregation service is included. Aggregation means the wearer's own daily/history analysis. The SQLite database uses OS app sandbox protection; it is not separately encrypted. Android automatic backup is disabled; iOS backup follows the user's device settings. Exported files are sensitive and remain in app documents until removed with app storage.
+Data stays in the app's local store unless the user exports it or enables health sharing. No account, subscription, analytics backend or multi-user aggregation service is included. Aggregation means the wearer's own daily/history analysis. The SQLite database uses OS app sandbox protection; it is not separately encrypted. Android automatic backup is disabled; iOS backup follows the user's device settings. Exports include journals, experiments, sleep edits, provenance and score snapshots (a JSON sidecar accompanies CSV). Delete health data removes those records, captures and generated exports in app documents; copies already shared elsewhere must be removed there.
 
-One active ring and one wearer are supported. Optional Health sharing does not export the ring's proprietary HRV value as RMSSD/SDNN. Android sleep sharing is a whole session; detailed stages remain in RingBuddy.
+One active ring and one wearer are supported. Optional Health sharing does not export the ring's proprietary HRV value as RMSSD/SDNN or an hourly oxygen range as a point saturation. Android sleep sharing is a whole session; detailed stages remain in RingBuddy. A device/firmware change starts a new calibration window while retaining raw history.
 
 Firmware details are read-only in normal builds. The inherited experimental flashing tool is hidden behind `ENABLE_EXPERIMENTAL_OTA`; it has not been validated for this hardware and is excluded from the supported feature set. Ring vibration, ring alarms and display notifications are not presented as supported R09 features.
 

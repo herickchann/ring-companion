@@ -2,38 +2,18 @@ import 'dart:math' as math;
 
 import 'package:ring_companion/domain/models/samples.dart';
 
-/// Signal quality gates and the resting-heart-rate estimator.
-///
-/// The ring hands us a single number per sample with no confidence flag and no
-/// access to the underlying PPG waveform, so every quality judgement has to be
-/// made from the sequence of numbers itself. Three defences, in order:
-///
-///  1. A physiological gate, which throws away values the optical sensor
-///     cannot legitimately produce. These are parsing or contact artefacts,
-///     not heartbeats.
-///  2. A Hampel filter, which throws away values that disagree with their own
-///     neighbours. A loose ring briefly locking onto a motion harmonic reports
-///     150 in the middle of a run of 54s; a real heart does not do that.
-///  3. An aggregate that cannot be moved by what survives anyway: the lowest
-///     sustained ten-minute mean, rather than a minimum or a bare percentile.
-///
-/// The window and the aggregate follow Oura's published method — resting heart
-/// rate is read from time in bed, sampled every ten minutes, and reported as
-/// both an average and a lowest value. The physiological band follows Apple's
-/// published sensor range of 30–210 bpm.
+/// Conservative software eligibility filters and a resting-rate estimator.
+/// No waveform/contact-quality flag is available. Rejected samples are unknown,
+/// and the cause cannot be diagnosed from whole BPM values. These limits and
+/// windows are app heuristics, not manufacturer ranges or clinical thresholds.
 class HeartRateQuality {
   HeartRateQuality._();
 
-  /// The widest band the optical sensor can legitimately report. Apple
-  /// publishes 30–210 bpm for this class of PPG sensor; outside it a value is
-  /// an artefact by definition, whatever the ring claims.
+  /// Conservative accepted range for this app; values outside it stay unscored.
   static const minSampleBpm = 30;
   static const maxSampleBpm = 210;
 
-  /// A *resting* figure is a far narrower claim than an instantaneous one.
-  /// Below 35 the sensor is almost certainly counting every other beat; above
-  /// 120 it is almost certainly not measuring rest. Either way the number is
-  /// not one to put on a screen next to the word "resting".
+  /// Additional conservative eligibility limits for our resting estimate.
   static const minRestingBpm = 35;
   static const maxRestingBpm = 120;
 
@@ -155,10 +135,8 @@ class HeartRateQuality {
       }
     }
 
-    // A sampling interval longer than the window — the ring logging every
-    // half hour, say — never produces a run, so fall back to the tenth
-    // percentile of the night rather than reporting nothing at all.
-    return lowest ?? _percentile(sorted.map((s) => s.bpm.toDouble()), 0.1);
+    // No sustained qualifying window means the estimate is unavailable.
+    return lowest;
   }
 
   static double _median(List<double> values) {
@@ -167,15 +145,6 @@ class HeartRateQuality {
     return sorted.length.isOdd
         ? sorted[middle]
         : (sorted[middle - 1] + sorted[middle]) / 2;
-  }
-
-  static double _percentile(Iterable<double> values, double fraction) {
-    final sorted = values.toList()..sort();
-    final index = ((sorted.length - 1) * fraction).round().clamp(
-      0,
-      sorted.length - 1,
-    );
-    return sorted[index];
   }
 }
 
@@ -200,8 +169,7 @@ class RestingHeartRate {
 
   final int sampleCount;
 
-  /// Samples the quality gates threw away. A high count next to a low
-  /// [sampleCount] means the ring was loose, not that the heart was strange.
+  /// Samples the quality gates threw away. A high rejected count means coverage is uncertain; it does not identify the cause.
   final int rejectedCount;
 
   final DateTime from;

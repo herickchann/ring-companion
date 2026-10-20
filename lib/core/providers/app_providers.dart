@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:ring_companion/domain/services/reminder_scheduler.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/metrics_repository.dart';
@@ -27,6 +28,28 @@ import 'package:ring_companion/data/repositories/workout_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+
+final minuteClockProvider = StreamProvider<DateTime>((ref) {
+  final controller = StreamController<DateTime>();
+  controller.add(DateTime.now());
+  final timer = Timer.periodic(
+    const Duration(minutes: 1),
+    (_) => controller.add(DateTime.now()),
+  );
+  ref.onDispose(() {
+    timer.cancel();
+    unawaited(controller.close());
+  });
+  return controller.stream;
+});
+final todayDateProvider = Provider<DateTime>((ref) {
+  final day = ref.watch(
+    minuteClockProvider.select(
+      (value) => value.value == null ? null : startOfDay(value.value!),
+    ),
+  );
+  return day ?? startOfDay(DateTime.now());
+});
 
 final packageInfoProvider = FutureProvider<PackageInfo>((ref) {
   return PackageInfo.fromPlatform();
@@ -195,7 +218,7 @@ final dailyMetricsProvider = FutureProvider.family<DailyMetrics, DateTime>((
 });
 
 final todayMetricsProvider = FutureProvider<DailyMetrics>(
-  (ref) => ref.watch(dailyMetricsProvider(startOfDay(DateTime.now())).future),
+  (ref) => ref.watch(dailyMetricsProvider(ref.watch(todayDateProvider)).future),
 );
 
 /// History ending today, newest first.
@@ -204,7 +227,9 @@ final historyProvider = FutureProvider.family<List<DailyMetrics>, int>((
   days,
 ) {
   ref.watch(dataVersionProvider);
-  return ref.watch(metricsRepositoryProvider).history(days: days);
+  return ref
+      .watch(metricsRepositoryProvider)
+      .history(days: days, endingAt: ref.watch(todayDateProvider));
 });
 
 final scoresProvider = StreamProvider.family<List<DailyScore>, DateTime>((
@@ -215,7 +240,7 @@ final scoresProvider = StreamProvider.family<List<DailyScore>, DateTime>((
 });
 
 final todayScoresProvider = StreamProvider<Map<ScoreKind, DailyScore>>((ref) {
-  final today = startOfDay(DateTime.now());
+  final today = ref.watch(todayDateProvider);
   return ref
       .watch(appDatabaseProvider)
       .watchScoresFor(today)
@@ -316,7 +341,7 @@ final activeWorkoutProvider = StreamProvider<ActiveWorkout?>((ref) async* {
 /// figures below recompute from, so that confirming one session anywhere
 /// updates every screen that reads them.
 final recentWorkoutsProvider = StreamProvider<List<DetectedWorkout>>((ref) {
-  final today = startOfDay(DateTime.now());
+  final today = ref.watch(todayDateProvider);
   return ref
       .watch(appDatabaseProvider)
       .watchSessions(
@@ -386,7 +411,7 @@ final illnessLearnerProvider = Provider<IllnessLearner>(
 /// pattern learns from and what every body baseline leaves out.
 final unwellDaysProvider = FutureProvider<Set<DateTime>>((ref) {
   ref.watch(dataVersionProvider);
-  final today = startOfDay(DateTime.now());
+  final today = ref.watch(todayDateProvider);
   return ref
       .watch(appDatabaseProvider)
       .daysTagged(
@@ -425,7 +450,7 @@ final illnessSignatureProvider = FutureProvider<IllnessSignature>((ref) async {
   }
 
   final metrics = ref.watch(metricsRepositoryProvider);
-  final today = startOfDay(DateTime.now());
+  final today = ref.watch(todayDateProvider);
   final history = <DailyMetrics>[];
   for (final episode in episodes) {
     final span = learner.historyFor(episode, today: today);

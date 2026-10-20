@@ -72,25 +72,30 @@ class ExperimentService {
     if (date.isBefore(run.start) || !date.isBefore(run.end)) {
       throw ArgumentError('This day is outside the habit period.');
     }
-    final marked = run.adherentDays.toSet();
-    final key = date.toIso8601String();
-    if (done) {
-      marked.add(key);
-    } else {
-      marked.remove(key);
-    }
-    await save(
-      ExperimentRun(
-        id: run.id,
-        habit: run.habit,
-        metric: run.metric,
-        start: run.start,
-        durationDays: run.durationDays,
-        baselineDays: run.baselineDays,
-        adherentDays: marked.toList(),
-        stopped: run.stopped,
-      ),
-    );
+    await database.transaction(() async {
+      final stored = await database.document('experiment:${run.id}');
+      final current = stored == null ? run : ExperimentRun.fromJson(stored);
+      if (current.stopped) throw ArgumentError('This experiment has stopped.');
+      final marked = current.adherentDays.toSet();
+      final key = date.toIso8601String();
+      if (done) {
+        marked.add(key);
+      } else {
+        marked.remove(key);
+      }
+      await save(
+        ExperimentRun(
+          id: current.id,
+          habit: current.habit,
+          metric: current.metric,
+          start: current.start,
+          durationDays: current.durationDays,
+          baselineDays: current.baselineDays,
+          adherentDays: marked.toList(),
+          stopped: current.stopped,
+        ),
+      );
+    });
   }
 
   Future<void> stop(ExperimentRun run) => save(

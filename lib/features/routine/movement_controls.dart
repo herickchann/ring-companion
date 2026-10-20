@@ -10,8 +10,7 @@ class MovementControls extends ConsumerWidget {
     final settings = ref.watch(routineSettingsProvider).value ?? {};
     final goal = ref.watch(movementGoalProvider).value;
     Future<void> save(String key, Object? value) async {
-      await ref.read(appDatabaseProvider).putDocument('routine-settings', {
-        ...settings,
+      await ref.read(appDatabaseProvider).patchDocument('routine-settings', {
         key: value,
         if (key == 'goalOverrideSteps')
           'goalOverrideDate': DateTime(

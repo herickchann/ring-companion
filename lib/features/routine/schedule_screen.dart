@@ -20,8 +20,7 @@ class ScheduleScreen extends ConsumerWidget {
     });
     String time(DateTime t) => TimeOfDay.fromDateTime(t).format(context);
     Future<void> save(String key, Object? value) async {
-      await ref.read(appDatabaseProvider).putDocument('routine-settings', {
-        ...settings,
+      await ref.read(appDatabaseProvider).patchDocument('routine-settings', {
         key: value,
       }, healthData: false);
     }
@@ -120,7 +119,9 @@ class ScheduleScreen extends ConsumerWidget {
           ),
           if (schedule != null) ...[
             Text(
-              'Recorded sleep-goal shortfall: ${schedule.shortfallMinutes ~/ 60}h ${schedule.shortfallMinutes % 60}m',
+              schedule.recordedDays == 0
+                  ? 'Sleep-goal shortfall: unavailable'
+                  : 'Recorded sleep-goal shortfall: ${schedule.shortfallMinutes ~/ 60}h ${schedule.shortfallMinutes % 60}m',
             ),
             Text(
               '${schedule.recordedDays} of the past 7 days recorded · goal ${profile?.sleepGoalMinutes ?? 480} min',
@@ -130,13 +131,13 @@ class ScheduleScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'Bedtime spread: ${schedule.bedtimeSpread?.round().toString() ?? 'Learning'} min',
+              'Bedtime spread: ${schedule.bedtimeSpread == null ? 'Learning' : '${schedule.bedtimeSpread!.round()} min'}',
             ),
             Text(
-              'Wake-time spread: ${schedule.wakeSpread?.round().toString() ?? 'Learning'} min',
+              'Wake-time spread: ${schedule.wakeSpread == null ? 'Learning' : '${schedule.wakeSpread!.round()} min'}',
             ),
             Text(
-              'Midpoint spread: ${schedule.midpointSpread?.round().toString() ?? 'Learning'} min',
+              'Midpoint spread: ${schedule.midpointSpread == null ? 'Learning' : '${schedule.midpointSpread!.round()} min'}',
             ),
             const Text(
               'Spread uses recorded sleep times around the 24-hour clock. Shift and daytime sleep are supported without a nighttime penalty.',

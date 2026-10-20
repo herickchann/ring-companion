@@ -186,6 +186,8 @@ class RingRepository implements SyncSink {
   bool _liveHrUsesStream = false;
   bool _manualDisconnect = false;
   bool _disposed = false;
+  bool _appInBackground = false;
+  int _watchFailures = 0;
   Future<void>? _watchInFlight;
 
   /// Set while firmware is being written. Everything else that talks to the
@@ -219,8 +221,17 @@ class RingRepository implements SyncSink {
 
   void _update(RingStatus next) {
     if (_disposed) return;
+    final previous = _status;
     _status = next;
     if (!_statusController.isClosed) _statusController.add(next);
+    // Live sensor frames can arrive many times per second. Only the fields
+    // visible in the notification cross the platform channel.
+    if (previous.connection != next.connection ||
+        previous.battery != next.battery ||
+        previous.batteryReadAt != next.batteryReadAt ||
+        previous.charging != next.charging) {
+      unawaited(_backgroundLink.update(next));
+    }
   }
 
   // ------------------------------------------------------------- lifecycle
@@ -323,6 +334,7 @@ class RingRepository implements SyncSink {
       await _client.ensureBluetoothReady();
       if (_disposed || _manualDisconnect) return;
       await _client.watch(BluetoothDevice.fromId(saved.deviceId));
+      _watchFailures = 0;
       _update(_status.copyWith(clearError: true));
       unawaited(_syncBackgroundLink());
     } on Exception catch (error) {
@@ -332,7 +344,11 @@ class RingRepository implements SyncSink {
       debugPrint('Watching ${saved.deviceId} failed: $error');
       _update(_status.copyWith(errorMessage: _describe(error)));
       if (_disposed || _manualDisconnect) return;
-      _watchRetry = Timer(const Duration(seconds: 15), () {
+      _watchFailures = (_watchFailures + 1).clamp(1, 5);
+      final delay = _appInBackground
+          ? Duration(seconds: (15 * (1 << _watchFailures)).clamp(30, 300))
+          : const Duration(seconds: 15);
+      _watchRetry = Timer(delay, () {
         unawaited(_watchPairedRing());
       });
     }
@@ -353,6 +369,8 @@ class RingRepository implements SyncSink {
           _status.isPaired &&
           !_manualDisconnect;
       if (wanted) {
+        await _backgroundLink.update(_status);
+        if (_disposed) return;
         await _backgroundLink.start();
       } else {
         await _backgroundLink.stop();
@@ -462,23 +480,22 @@ class RingRepository implements SyncSink {
     _startBatteryPolling();
   }
 
-  /// Ask the ring what its charge is, repeatedly.
-  ///
-  /// The handshake asked exactly once per connection and nothing asked again,
-  /// so a session that stayed connected showed the charge it had on connect
-  /// for as long as it lasted — which reads as a battery that never moves.
-  /// The ring does not push level changes reliably, so this polls.
+  /// Sparse fallback for rings that do not push battery changes. Ordinary
+  /// Dart timers allow device sleep; no wake lock or exact alarm is needed.
   void _startBatteryPolling() {
     _batteryPoll?.cancel();
-    _batteryPoll = Timer.periodic(const Duration(minutes: 5), (_) {
-      if (!_client.isConnected || _sync.isRunning) return;
-      if (_firmwareUpdateActive) return;
-      unawaited(
-        _client.sendV1(ColmiCommands.battery()).catchError((Object error) {
-          debugPrint('Battery poll failed: $error');
-        }),
-      );
-    });
+    _batteryPoll = Timer.periodic(
+      Duration(minutes: _appInBackground ? 15 : 5),
+      (_) {
+        if (!_client.isConnected || _sync.isRunning) return;
+        if (_firmwareUpdateActive) return;
+        unawaited(
+          _client.sendV1(ColmiCommands.battery()).catchError((Object error) {
+            debugPrint('Battery poll failed: $error');
+          }),
+        );
+      },
+    );
   }
 
   /// Asks the ring for its charge now, outside the poll's schedule.
@@ -613,6 +630,8 @@ class RingRepository implements SyncSink {
 
   /// Reconnects and pulls today's data when the app returns to the foreground.
   Future<void> onAppResumed() async {
+    _appInBackground = false;
+    if (!_disposed && _client.isConnected) _startBatteryPolling();
     if (_disposed || _manualDisconnect || _sync.isRunning) return;
     await _syncBackgroundLink();
     await ensureConnected();
@@ -631,16 +650,23 @@ class RingRepository implements SyncSink {
   /// outlive the session that started it — the ring has no idle timeout and
   /// would keep its sensor lit until the next connect.
   Future<void> onAppPaused() async {
+    if (_disposed) return;
+    _appInBackground = true;
+    _refreshDebounce?.cancel();
+    if (_client.isConnected) _startBatteryPolling();
     // The one measurement allowed to outlive the screen: a workout the wearer
     // started on purpose, which is ended by them (or by its own time limit)
     // and not by the phone going into a pocket.
     if (_workouts.isRecording) return;
-    if (!_status.liveHeartRateActive && !_status.liveSpO2Active) return;
-    await stopLiveHeartRate();
-    await stopSpO2Measurement();
+    if (_status.liveHeartRateActive) await stopLiveHeartRate();
+    if (_status.liveSpO2Active) await stopSpO2Measurement();
+    if (_status.rawSensorActive) await stopRawSensor();
   }
 
   void _scheduleQuickRefresh() {
+    // Resume catches up on history. Repeated out-of-range reconnects while
+    // pocketed should not trigger full transfers and insight computation.
+    if (_appInBackground) return;
     if (_disposed || _manualDisconnect || _firmwareUpdateActive) return;
     if (_sync.isRunning || _status.liveHeartRateActive) return;
     _refreshDebounce?.cancel();
@@ -957,10 +983,13 @@ class RingRepository implements SyncSink {
         ? originalNight
         : correctedNight;
     final today = startOfDay(DateTime.now());
+    final latest = originalNight.isAfter(correctedNight)
+        ? originalNight
+        : correctedNight;
     final lastAffected = DateTime(
-      correctedNight.year,
-      correctedNight.month,
-      correctedNight.day + _baselines.windowDays,
+      latest.year,
+      latest.month,
+      latest.day + _baselines.windowDays,
     );
     final end = lastAffected.isBefore(today) ? lastAffected : today;
     var day = startOfDay(earliest);

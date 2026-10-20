@@ -23,11 +23,9 @@ class HabitsScreen extends ConsumerWidget {
       now,
       halfLifeHours: halfLife,
     );
-    Future<void> saveSetting(String key, Object? value) =>
-        ref.read(appDatabaseProvider).putDocument('routine-settings', {
-          ...settings,
-          key: value,
-        }, healthData: false);
+    Future<void> saveSetting(String key, Object? value) => ref
+        .read(appDatabaseProvider)
+        .patchDocument('routine-settings', {key: value}, healthData: false);
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -84,7 +82,9 @@ class HabitsScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(24),
               children: [
                 Text(
-                  'About ${estimate.milligrams.round()} mg remaining',
+                  entries.any((e) => e.kind == JournalKind.caffeine)
+                      ? 'About ${estimate.milligrams.round()} mg remaining'
+                      : 'No caffeine logged',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 Text(

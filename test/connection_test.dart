@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -7,16 +8,25 @@ import 'package:ring_companion/core/platform/background_link.dart';
 import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/ring_repository.dart';
+import 'package:ring_companion/domain/models/ring_status.dart';
 
 class QuietBackground extends BackgroundLink {
   @override
   Future<bool> start() async => true;
   @override
   Future<void> stop() async {}
+  @override
+  Future<void> update(RingStatus status) async {}
 }
 
 class ConnectionClient extends ColmiBleClient {
   int watches = 0;
+  bool connected = false;
+  final sent = <int>[];
+  @override
+  bool get isConnected => connected;
+  @override
+  Future<void> sendV1(Uint8List packet) async => sent.add(packet[0]);
   Completer<void>? adapterGate;
   @override
   Future<void> ensureBluetoothReady() async {
@@ -34,7 +44,9 @@ void main() {
   late AppDatabase db;
   late ConnectionClient client;
   late RingRepository repository;
+  var repositoryDisposed = false;
   setUp(() async {
+    repositoryDisposed = false;
     db = AppDatabase(NativeDatabase.memory());
     await db.savePairedDevice(deviceId: 'AA:BB:CC:DD:EE:FF', name: 'COLMI R09');
     client = ConnectionClient();
@@ -45,7 +57,7 @@ void main() {
     );
   });
   tearDown(() async {
-    await repository.dispose();
+    if (!repositoryDisposed) await repository.dispose();
     await db.close();
   });
   test('Manual pause survives launch and foreground resume', () async {
@@ -108,4 +120,28 @@ void main() {
       expect(status.deviceName, 'COLMI R09');
     },
   );
+  testWidgets('Background battery checks are sparse and stop without a link', (
+    tester,
+  ) async {
+    client.connected = true;
+    await repository.onAppPaused();
+    await tester.pump(const Duration(minutes: 14, seconds: 59));
+    expect(client.sent, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.sent, [0x03]);
+    client.connected = false;
+    await tester.pump(const Duration(minutes: 15));
+    expect(client.sent, [0x03]);
+    // Cancel the periodic timer inside the fake clock's zone.
+    await tester.runAsync(repository.dispose);
+    repositoryDisposed = true;
+  });
+  test('Backgrounding stops raw sensor streaming outside a workout', () async {
+    client.connected = true;
+    await repository.startRawSensor();
+    expect(repository.currentStatus.rawSensorActive, isTrue);
+    await repository.onAppPaused();
+    expect(repository.currentStatus.rawSensorActive, isFalse);
+    expect(client.sent.length, 2);
+  });
 }

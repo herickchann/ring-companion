@@ -1,5 +1,7 @@
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/models/journal_entry.dart';
+import 'package:ring_companion/domain/services/caffeine_service.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/domain/services/strain_watch.dart';
 
@@ -27,6 +29,9 @@ class InsightEngine {
     SleepSchedule? schedule,
     StrainReport? strain,
     bool restMode = false,
+    Iterable<JournalEntry> journal = const [],
+    double caffeineHalfLife = 5,
+    double caffeineLeadHours = 9,
   }) {
     final expires = DateTime(now.year, now.month, now.day + 1);
     DailyInsight insight(
@@ -43,7 +48,7 @@ class InsightEngine {
       action: action,
       route: route,
       expiresAt: expires,
-      evidence: {'ruleVersion': 1, 'date': now.toIso8601String(), ...evidence},
+      evidence: {'ruleVersion': 2, 'date': now.toIso8601String(), ...evidence},
     );
     if (metrics == null || !metrics.hasAnyData) {
       return insight(
@@ -107,6 +112,32 @@ class InsightEngine {
       );
     }
     if (schedule != null) {
+      const caffeine = CaffeineService();
+      final cutoff = caffeine.cutoff(
+        schedule.bedtime,
+        leadHours: caffeineLeadHours,
+      );
+      final projection = caffeine.estimate(
+        journal.where((entry) => !entry.at.isAfter(now)),
+        schedule.bedtime,
+        halfLifeHours: caffeineHalfLife,
+      );
+      // A small planning cue, not a measured clearance or safe-dose threshold.
+      if (!now.isBefore(cutoff) && projection.milligrams >= 25) {
+        return insight(
+          'caffeine',
+          'Check tonight’s caffeine estimate',
+          'Your logs project about ${projection.milligrams.round()} mg at your planned bedtime using a ${caffeineHalfLife.toStringAsFixed(1)}-hour half-life. This is a model, not a ring measurement.',
+          'Review caffeine logs',
+          '/habits',
+          {
+            'projectedMg': projection.milligrams,
+            'assumedHalfLifeHours': caffeineHalfLife,
+            'planningLeadHours': caffeineLeadHours,
+            'planningCueMg': 25,
+          },
+        );
+      }
       return insight(
         'routine',
         'Keep a routine that works for you',

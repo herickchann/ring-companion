@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/ring_repository.dart';
+import 'package:ring_companion/data/repositories/journal_repository.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/services/notification_service.dart';
 import 'package:ring_companion/domain/services/reminder_plan.dart';
@@ -122,6 +123,11 @@ class ReminderScheduler {
           readiness: readiness,
           schedule: schedule,
           restMode: routine['restMode'] == true,
+          journal: await JournalRepository(_database).entries(),
+          caffeineHalfLife:
+              (routine['caffeineHalfLife'] as num?)?.toDouble() ?? 5,
+          caffeineLeadHours:
+              (routine['caffeineLeadHours'] as num?)?.toDouble() ?? 9,
         );
         // Missing/stale nights do not generate health advice notifications.
         if (readiness?.isReady == true &&

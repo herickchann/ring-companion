@@ -17,6 +17,7 @@ final experimentRunsProvider = FutureProvider((ref) {
 });
 final experimentResultProvider =
     FutureProvider.family<ExperimentResult, String>((ref, id) async {
+      ref.watch(minuteClockProvider);
       final runs = await ref.watch(experimentRunsProvider.future);
       final run = runs.firstWhere((r) => r.id == id);
       final history = await ref

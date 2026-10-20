@@ -63,7 +63,7 @@ void main() {
       expect(stored.minutesIn(SleepStage.unknown), 20);
       expect(stored.asleepMinutes, 480);
       expect(stored.latencyMinutes, isNull);
-      await db.resetSleepEdit(stored);
+      expect(await db.resetSleepEdit(stored), original.night);
       expect(
         (await db.sleepSessionForNight(original.night))!.start,
         original.start,

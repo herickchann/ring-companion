@@ -243,6 +243,17 @@ class AppDatabase extends _$AppDatabase {
     String? firmwareRevision,
     String? hardwareRevision,
   }) => transaction(() async {
+    final active = await getActiveDevice();
+    if (active != null &&
+        (active.deviceId != deviceId ||
+            (active.firmwareRevision != null &&
+                firmwareRevision != null &&
+                active.firmwareRevision != firmwareRevision))) {
+      await putDocument('calibration-origin', {
+        'deviceId': deviceId,
+        'since': DateTime.now().toUtc().toIso8601String(),
+      }, healthData: false);
+    }
     await update(devices).write(const DevicesCompanion(isActive: Value(false)));
     await into(devices).insertOnConflictUpdate(
       DevicesCompanion.insert(
@@ -690,9 +701,15 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> resetSleepEdit(SleepSession session) => removeDocument(
-    'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
-  );
+  Future<DateTime?> resetSleepEdit(SleepSession session) async {
+    final original = await (select(
+      sleepSessions,
+    )..where((t) => t.start.equals(session.recordStart))).getSingleOrNull();
+    await removeDocument(
+      'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
+    );
+    return original?.night;
+  }
 
   Future<List<SleepSession>> sleepSessionsBetween(
     DateTime from,
@@ -1344,6 +1361,23 @@ class AppDatabase extends _$AppDatabase {
       }
     });
   }
+
+  Future<void> patchDocument(
+    String key,
+    Map<String, Object?> patch, {
+    bool healthData = true,
+  }) => transaction(() async {
+    final existing = await document(key) ?? {};
+    await putDocument(key, {...existing, ...patch}, healthData: healthData);
+  });
+
+  Future<List<SampleEvidenceRow>> evidenceBetween(DateTime from, DateTime to) =>
+      (select(sampleEvidence)..where(
+            (t) =>
+                t.timestamp.isBiggerOrEqualValue(from) &
+                t.timestamp.isSmallerThanValue(to),
+          ))
+          .get();
 
   Future<Map<String, dynamic>?> document(String key) async {
     final row = await (select(

@@ -125,10 +125,15 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
           if (session.originalStart != null)
             TextButton(
               onPressed: () async {
-                await ref.read(appDatabaseProvider).resetSleepEdit(session);
+                final originalNight = await ref
+                    .read(appDatabaseProvider)
+                    .resetSleepEdit(session);
                 await ref
                     .read(ringRepositoryProvider)
-                    .recomputeScores(date: _night);
+                    .recomputeAfterSleepEdit(
+                      session.night,
+                      originalNight ?? session.night,
+                    );
                 ref.read(dataVersionProvider.notifier).state++;
               },
               child: const Text('Use original ring times'),

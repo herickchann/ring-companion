@@ -94,6 +94,11 @@ class ScoreDetailScreen extends ConsumerWidget {
                 'An experimental wellness estimate from your ring readings. These weights are transparent, but have not been clinically validated and are not Oura or Ultrahuman scores.',
                 style: theme.textTheme.bodySmall,
               ),
+              if (score != null)
+                Text(
+                  'Algorithm: ${score.algorithm} · ${Format.longDate(day)} · contributions exclude unavailable inputs',
+                  style: theme.textTheme.bodySmall,
+                ),
               const Gap.section(),
               if (score == null)
                 const EmptyState(

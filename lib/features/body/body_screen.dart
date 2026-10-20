@@ -444,7 +444,7 @@ class _Pattern extends StatelessWidget {
         message:
             'Mark a day “Feeling unwell” whenever you are ill. After two '
             'separate times, this shows which of your signals moved first, '
-            'and the watch above starts listening for it.',
+            'as a retrospective comparison. This does not predict illness.',
       );
     }
 
@@ -452,7 +452,7 @@ class _Pattern extends StatelessWidget {
       return Text(
         'Across ${signature.episodes} illnesses you marked, none of your '
         'signals left their usual range. For you, the ring may simply not '
-        'see illness coming.',
+        'show a consistent retrospective pattern.',
         style: theme.textTheme.bodyMedium,
       );
     }
@@ -474,8 +474,8 @@ class _Pattern extends StatelessWidget {
         if (warning != null) ...[
           const Gap(14),
           Text(
-            'Your ${warning.signal.label} moved first, so the watch above '
-            'treats a change of that size as a sign on its own.',
+            'Your ${warning.signal.label} moved early in these past records. '
+            'This small sample does not establish a predictive warning.',
             style: theme.textTheme.bodySmall?.copyWith(color: colors.inkMuted),
           ),
         ],

@@ -22,6 +22,20 @@ class MainActivity : FlutterFragmentActivity() {
                         stopService(Intent(this, RingLinkService::class.java))
                         result.success(null)
                     }
+                    "update" -> {
+                        RingLinkService.updateStatus(call.arguments as? Map<*, *>)
+                        result.success(null)
+                    }
+                    "notificationSettings" -> {
+                        try {
+                            RingLinkService.createChannel(this)
+                            startActivity(RingLinkService.notificationSettingsIntent(this))
+                            result.success(true)
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Could not open notification settings", error)
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

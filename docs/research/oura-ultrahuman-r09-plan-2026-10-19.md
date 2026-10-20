@@ -2,6 +2,8 @@
 
 Research date: October 19, 2026. Target: COLMI R09, owner-supplied hardware `RT09_V3.1`, firmware `RT09_3.10.22_260420`.
 
+Implementation update, October 20, 2026: the core software work has been implemented in version 0.2.0 (4). The checkboxes below preserve the original research plan; current delivery and validation status is tracked in [implementation progress](../implementation-progress.md). Exact-ring multi-night and long-term acceptance remain incomplete.
+
 ## Recommendation
 
 Build a trustworthy sleep, recovery and habits companion around the R09's existing history. Prioritize reliable data, understandable changes from the wearer's normal, and one useful action at the right time. Most near-term value comes from improving those layers, rather than adding more headline measurements.

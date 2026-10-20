@@ -1,3 +1,4 @@
+import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Rect;
@@ -31,8 +32,10 @@ class ExportService {
   Future<List<File>> exportDailyMetrics(
     List<DailyMetrics> history, {
     ExportFormat format = ExportFormat.csv,
+    Directory? outputDirectory,
   }) async {
-    final directory = await getApplicationDocumentsDirectory();
+    final directory =
+        outputDirectory ?? await getApplicationDocumentsDirectory();
     final stamp = DateTime.now().toIso8601String().split('T').first;
     final battery = await _database.allBatteryReadings();
     final workouts = await _database.workoutsBetween(
@@ -42,7 +45,8 @@ class ExportService {
 
     if (format == ExportFormat.json) {
       final file = File('${directory.path}/ringbuddy-$stamp.json');
-      await file.writeAsString(_toJson(history, battery, workouts));
+      final metadata = await exportMetadata();
+      await file.writeAsString(_toJson(history, battery, workouts, metadata));
       return [file];
     }
 
@@ -71,8 +75,66 @@ class ExportService {
         ).writeAsString(_workoutsCsv(workouts)),
       );
     }
+    final metadata = await exportMetadata();
+    files.add(
+      await File(
+        '${directory.path}/ringbuddy-context-$stamp.json',
+      ).writeAsString(const JsonEncoder.withIndent('  ').convert(metadata)),
+    );
     return files;
   }
+
+  Future<Map<String, Object?>> exportMetadata() async => {
+    'formatVersion': 2,
+    'journalExperimentsAndEdits': [
+      for (final row in await (_database.select(
+        _database.localDocuments,
+      )..where((t) => t.healthData.equals(true))).get())
+        {
+          'key': row.key,
+          'updatedAt': row.updatedAt.toUtc().toIso8601String(),
+          'value': jsonDecode(row.payload),
+        },
+    ],
+    'sampleEvidence': [
+      for (final row in await _database.select(_database.sampleEvidence).get())
+        {
+          'stream': row.stream,
+          'timestamp': row.timestamp.toUtc().toIso8601String(),
+          'observedAt': row.observedAt.toUtc().toIso8601String(),
+          'observedFirmware': row.firmware,
+          'hardware': row.hardware,
+          'definition': row.definition,
+        },
+    ],
+    'syncCoverage': [
+      for (final row in await _database.select(_database.syncCoverage).get())
+        {
+          'stream': row.stream,
+          'requestedDay': _isoDate(row.requestedDay),
+          'outcome': row.outcome,
+          'observedAt': row.observedAt.toUtc().toIso8601String(),
+        },
+    ],
+    'scoreSnapshots': [
+      for (final row in await _database.select(_database.scoreSnapshots).get())
+        {
+          'date': _isoDate(row.date),
+          'kind': row.kind,
+          'algorithm': row.algorithm,
+          'recordedAt': row.recordedAt.toUtc().toIso8601String(),
+          'score': jsonDecode(row.payload),
+        },
+    ],
+    'definitions': {
+      'ringHrv': 'Unverified vendor scalar; not RMSSD or SDNN',
+      'oxygen':
+          'Hourly min/max ranges; midpoint is not a time-weighted average',
+      'firmware':
+          'Firmware observed during sync, not independently verified at measurement time',
+      'coverage': 'Transfer outcomes do not prove wear or sensor accuracy',
+    },
+  };
 
   Future<void> shareDailyMetrics(
     List<DailyMetrics> history, {
@@ -218,10 +280,12 @@ class ExportService {
     List<DailyMetrics> history,
     List<BatteryReadingRow> battery,
     List<DetectedWorkout> workouts,
+    Map<String, Object?> metadata,
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'exportedAt': DateTime.now().toIso8601String(),
       'source': 'RingBuddy',
+      'context': metadata,
       'batteryReadings': [
         for (final reading in battery)
           {
@@ -305,5 +369,19 @@ class ExportService {
       value == null ? '' : value.toStringAsFixed(decimals);
 
   /// Removes every health sample while leaving the paired ring in place.
-  Future<void> deleteAllHealthData() => _database.deleteAllHealthData();
+  Future<void> deleteAllHealthData({Directory? directory}) async {
+    await _database.deleteAllHealthData();
+    await DebugTrace.close();
+    final root = directory ?? await getApplicationDocumentsDirectory();
+    for (final entry in root.listSync()) {
+      if (entry is File &&
+          entry.uri.pathSegments.last.startsWith('ringbuddy-') &&
+          (entry.path.endsWith('.json') || entry.path.endsWith('.csv'))) {
+        await entry.delete();
+      }
+    }
+    final captures = Directory('${root.path}/diagnostics');
+    if (await captures.exists()) await captures.delete(recursive: true);
+    await DebugTrace.deleteCapture();
+  }
 }

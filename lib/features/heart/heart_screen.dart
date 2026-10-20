@@ -278,7 +278,7 @@ class _BodySignals extends StatelessWidget {
         if (stress.length >= 2) ...[
           const Gap(28),
           _ChartBlock(
-            title: 'Stress',
+            title: 'Ring-reported stress',
             color: colors.sleep,
             child: SeriesChart(
               points: stress,

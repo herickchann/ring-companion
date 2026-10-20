@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/models/samples.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,11 +7,20 @@ import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
 import 'package:share_plus/share_plus.dart';
 
+final diagnosticEvidenceProvider = FutureProvider((ref) async {
+  ref.watch(dataVersionProvider);
+  final now = DateTime.now();
+  return ref
+      .watch(appDatabaseProvider)
+      .evidenceBetween(now.subtract(const Duration(days: 7)), now);
+});
+
 class DiagnosticsScreen extends ConsumerWidget {
   const DiagnosticsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(ringStatusProvider).value;
+    final evidence = ref.watch(diagnosticEvidenceProvider).value ?? [];
     return Scaffold(
       appBar: AppBar(title: const Text('Ring diagnostics')),
       body: StreamBuilder<void>(
@@ -38,6 +48,8 @@ class DiagnosticsScreen extends ConsumerWidget {
                       'hardware': status?.hardwareRevision,
                       'firmware': status?.firmwareRevision,
                       'os': Platform.operatingSystem,
+                      'utcOffsetMinutes':
+                          DateTime.now().timeZoneOffset.inMinutes,
                       'hrInterval': status?.sensors.heartRateIntervalMinutes,
                       'temperatureEnabled': status?.sensors.temperatureEnabled,
                       'hrvEnabled': status?.sensors.hrvEnabled,
@@ -88,6 +100,18 @@ class DiagnosticsScreen extends ConsumerWidget {
                   status?.sync.statusOf(stage).name ?? 'Not observed',
                 ),
               ),
+            const Divider(),
+            const Text('Decoded observations in the past 7 days'),
+            for (final stream in MetricStream.values)
+              ListTile(
+                title: Text(stream.label),
+                subtitle: Text(
+                  '${evidence.where((e) => e.stream == stream.name).length} timestamped observations. Transfer completion does not prove wear or sensor accuracy.',
+                ),
+              ),
+            const Text(
+              'Eligibility currently assumes 30-minute HR, 60-minute Ring HRV and 30-minute temperature cadence. These are conservative defaults pending exact-firmware capture. Publication delay and unsupported streams remain explicit unknowns.',
+            ),
             const Divider(),
             const Text(
               'Validation diary\n\nCompare QRing sequentially, with only one app connected. Record bed/wake times, naps, fit, charging and workouts for at least three nights. A matching QRing value verifies decoding, not physiological accuracy.\n\nCadence, temperature publication delay, energy units, retention and raw PPG support remain unverified until captures establish them. No unsupported commands are probed automatically.',

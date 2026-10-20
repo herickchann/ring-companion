@@ -296,7 +296,7 @@ class _WeekReview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${week.nights.length} nights in this review. Missing measurements stay unknown.',
+          '${ref.watch(historyProvider(7)).value?.where((d) => d.sleep?.isUsable == true).length ?? 0} of 7 sleeps usable. Missing measurements stay unknown.',
         ),
         TextButton(
           onPressed: () => context.push('/experiments'),
