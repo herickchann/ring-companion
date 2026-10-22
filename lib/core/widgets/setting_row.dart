@@ -18,9 +18,11 @@ class SettingGroup extends StatelessWidget {
     required this.title,
     required this.children,
     this.footer,
+    this.showHeading = true,
   });
 
   final String title;
+  final bool showHeading;
   final List<Widget> children;
 
   /// Explanation that belongs to the group rather than to any one row.
@@ -42,7 +44,7 @@ class SettingGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(title),
+        if (showHeading) SectionHeader(title),
         Column(mainAxisSize: MainAxisSize.min, children: rows),
         if (footer != null) ...[
           const SizedBox(height: 12),
@@ -97,60 +99,67 @@ class SettingRow extends StatelessWidget {
     final tint = destructive ? colors.alert : colors.ink;
     final muted = !enabled;
 
-    return InkWell(
-      onTap: enabled && onTap != null
-          ? () {
-              Haptics.tap();
-              onTap!();
-            }
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 15),
-        child: Row(
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 19,
-                color: destructive ? colors.alert : colors.inkMuted,
-              ),
-              const SizedBox(width: 13),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: muted ? colors.inkFaint : tint,
+    return Semantics(
+      button: onTap != null && trailing == null,
+      child: InkWell(
+        onTap: enabled && onTap != null
+            ? () {
+                Haptics.tap();
+                onTap!();
+              }
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 19,
+                  color: destructive ? colors.alert : colors.inkMuted,
+                ),
+                const SizedBox(width: 13),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: muted ? colors.inkFaint : tint,
+                      ),
                     ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!, style: theme.textTheme.bodySmall),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: theme.textTheme.bodySmall),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (value != null) ...[
-              const SizedBox(width: 12),
-              Text(
-                value!,
-                style: AppTheme.numeral(
-                  theme.textTheme.bodyMedium,
-                )?.copyWith(color: colors.inkMuted),
-              ),
+              if (value != null) ...[
+                const SizedBox(width: 12),
+                Flexible(
+                  fit: FlexFit.tight,
+                  child: Text(
+                    value!,
+                    textAlign: TextAlign.right,
+                    style: AppTheme.numeral(
+                      theme.textTheme.bodyMedium,
+                    )?.copyWith(color: colors.inkMuted),
+                  ),
+                ),
+              ],
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ] else if (onTap != null && value == null) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
+              ],
             ],
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ] else if (onTap != null && value == null) ...[
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
-            ],
-          ],
+          ),
         ),
       ),
     );

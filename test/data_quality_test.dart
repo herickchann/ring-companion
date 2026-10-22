@@ -57,7 +57,7 @@ void main() {
       await db.saveScore(score(80));
       await db.saveScore(score(70));
       expect((await db.select(db.scoreSnapshots).get()).length, 2);
-      expect((await db.scoreFor(ScoreKind.sleep, day))!.algorithm, 'r09-v2');
+      expect((await db.scoreFor(ScoreKind.sleep, day))!.algorithm, 'r09-v3');
       await db.putDocument('journal:test', {'value': 1});
       await db.putDocument('settings', {'goal': 1}, healthData: false);
       await db.deleteAllHealthData();

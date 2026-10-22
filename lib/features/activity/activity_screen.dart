@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/features/routine/movement_controls.dart';
 import 'package:ring_companion/core/format/formatters.dart';
@@ -48,7 +49,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final metrics = ref.watch(dailyMetricsProvider(_date)).value;
+    final metricsState = ref.watch(dailyMetricsProvider(_date));
+    final metrics = metricsState.value;
     final scores = ref.watch(scoresProvider(_date)).value ?? const [];
     final score = scores.where((s) => s.kind == ScoreKind.activity).firstOrNull;
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
@@ -74,121 +76,136 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         onChanged: (date) => setState(() => _date = date),
       ),
       children: [
-        DetailHeadline(
-          eyebrow: 'Steps',
-          color: colors.activity,
-          figure: HeroFigure.value(
-            steps == null ? null : Format.count(steps),
-            unit: 'steps',
-            size: HeroFigure.pageSize,
+        DataStatus(
+          value: metricsState,
+          onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+          label: 'activity',
+        ),
+        if (metricsState.hasValue) ...[
+          DetailHeadline(
+            eyebrow: 'Steps',
+            color: colors.activity,
+            figure: HeroFigure.value(
+              steps == null ? null : Format.count(steps),
+              unit: 'steps',
+              size: HeroFigure.pageSize,
+            ),
+            meter: steps == null || goal == null
+                ? null
+                : GoalBar(
+                    progress: steps / goal,
+                    color: colors.activity,
+                    height: 6,
+                  ),
+            sentence: restMode
+                ? 'Rest mode is on. Movement is recorded without a target.'
+                : DayBrief.activitySentence(
+                    steps ?? 0,
+                    goal: goal ?? profile.stepGoal,
+                    isToday: isToday,
+                  ),
           ),
-          meter: steps == null || goal == null
-              ? null
-              : GoalBar(
-                  progress: steps / goal,
-                  color: colors.activity,
-                  height: 6,
-                ),
-          sentence: restMode
-              ? 'Rest mode is on. Movement is recorded without a target.'
-              : DayBrief.activitySentence(
-                  steps ?? 0,
-                  goal: goal ?? profile.stepGoal,
-                  isToday: isToday,
-                ),
-        ),
-        if (isToday) const MovementControls(),
-        const Gap(28),
-        DayBarChart(
-          intervals: metrics?.activityIntervals ?? const [],
-          color: colors.activity,
-          date: _date,
-        ),
-        const Gap(22),
-        FactRow(
-          facts: [
-            Fact(
-              label: 'Distance',
-              value: metrics?.activityIntervals.isNotEmpty != true
-                  ? null
-                  : Format.distance(metrics!.distanceMeters),
-            ),
-            Fact(
-              label: 'Active',
-              value: metrics?.activityIntervals.isNotEmpty != true
-                  ? null
-                  : Format.duration(metrics!.activeMinutes),
-            ),
-            Fact(
-              // Energy the ring derives from step count. It carries no notion
-              // of intensity, so a racquet sport reads much like a brisk walk.
-              label: 'Calories',
-              value: metrics?.activityIntervals.isNotEmpty == true
-                  ? metrics?.calories.toString()
-                  : null,
-              unit: 'kcal',
-            ),
-          ],
-        ),
-        const Gap(8),
-        const _RecordRow(),
-        const Gap(8),
-        MoreDetails(
-          summary: 'Score, workouts and this week',
-          children: [
-            ScoreRow(
-              kind: ScoreKind.activity,
-              score: score,
-              color: colors.activity,
-              onTap: () =>
-                  context.push(AppRoutes.score(ScoreKind.activity, _date)),
-            ),
-            if (metrics != null) ...[
-              const Rule(),
-              FactList(
-                rows: [
-                  (
-                    'Calorie goal',
-                    '${Format.count(metrics.calories)} of '
-                        '${Format.count(profile.calorieGoal)} kcal',
-                  ),
-                  (
-                    'Idle waking hours',
-                    metrics.inactiveHours == null
-                        ? 'Unknown'
-                        : '${metrics.inactiveHours}h',
-                  ),
-                ],
+          const Gap(28),
+          DayBarChart(
+            intervals: metrics?.activityIntervals ?? const [],
+            color: colors.activity,
+            date: _date,
+          ),
+          const Gap(22),
+          FactRow(
+            facts: [
+              Fact(
+                label: 'Distance',
+                value: metrics?.activityIntervals.isNotEmpty != true
+                    ? null
+                    : Format.distance(metrics!.distanceMeters),
+              ),
+              Fact(
+                label: 'Active',
+                value: metrics?.activityIntervals.isNotEmpty != true
+                    ? null
+                    : Format.duration(metrics!.activeMinutes),
+              ),
+              Fact(
+                // Energy the ring derives from step count. It carries no notion
+                // of intensity, so a racquet sport reads much like a brisk walk.
+                label: 'Calories',
+                value: metrics?.activityIntervals.isNotEmpty == true
+                    ? metrics?.calories.toString()
+                    : null,
+                unit: 'kcal',
               ),
             ],
-            const Gap.section(),
-            const SectionHeader(
-              'Workouts',
-              subtitle:
-                  'Found from your steps and heart rate. Tell it what '
-                  'each one was and it learns how you train.',
+          ),
+          const Gap(8),
+          if (isToday)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showMovementControlsSheet(context),
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('Movement goals'),
+              ),
             ),
-            _Workouts(workouts: workouts),
-            const Rule(),
-            SettingRow(
-              icon: Icons.insights_outlined,
-              title: 'Your training profile',
-              subtitle: 'What it has learned about your heart and sessions',
-              onTap: () => context.push(AppRoutes.training),
-            ),
-            const Gap.section(),
-            SectionHeader(
-              'This week',
-              trailing: history.isEmpty
-                  ? null
-                  : Text(
-                      '${Format.count(history.fold<int>(0, (sum, day) => sum + day.steps))} steps',
-                      style: AppTheme.numeral(theme.textTheme.bodySmall),
+          const _RecordRow(),
+          const Gap(8),
+          MoreDetails(
+            summary: 'Score, workouts and this week',
+            children: [
+              ScoreRow(
+                kind: ScoreKind.activity,
+                score: score,
+                color: colors.activity,
+                onTap: () =>
+                    context.push(AppRoutes.score(ScoreKind.activity, _date)),
+              ),
+              if (metrics != null) ...[
+                const Rule(),
+                FactList(
+                  rows: [
+                    (
+                      'Calorie goal',
+                      '${Format.count(metrics.calories)} of '
+                          '${Format.count(profile.calorieGoal)} kcal',
                     ),
-            ),
-            _WeekSummary(history: history, profile: profile),
-          ],
-        ),
+                    (
+                      'Idle waking hours',
+                      metrics.inactiveHours == null
+                          ? 'Unknown'
+                          : '${metrics.inactiveHours}h',
+                    ),
+                  ],
+                ),
+              ],
+              const Gap.section(),
+              const SectionHeader(
+                'Workouts',
+                subtitle:
+                    'Found from your steps and heart rate. Tell it what '
+                    'each one was and it learns how you train.',
+              ),
+              _Workouts(workouts: workouts),
+              const Rule(),
+              SettingRow(
+                icon: Icons.insights_outlined,
+                title: 'Your training profile',
+                subtitle: 'What it has learned about your heart and sessions',
+                onTap: () => context.push(AppRoutes.training),
+              ),
+              const Gap.section(),
+              SectionHeader(
+                'This week',
+                trailing: history.isEmpty
+                    ? null
+                    : Text(
+                        '${Format.count(history.fold<int>(0, (sum, day) => sum + day.steps))} steps',
+                        style: AppTheme.numeral(theme.textTheme.bodySmall),
+                      ),
+              ),
+              _WeekSummary(history: history, profile: profile),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -205,7 +222,7 @@ class _RecordRow extends ConsumerWidget {
     return SettingRow(
       icon: active?.kind?.icon ?? Icons.play_circle_outline,
       title: active == null
-          ? 'Record a workout'
+          ? 'Start a workout'
           : 'Recording${active.kind == null ? '' : ' · ${active.kind!.label}'}',
       subtitle: active == null
           ? 'Start one here and it learns what you do'

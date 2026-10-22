@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/routing/routes.dart';
 import 'dart:async';
 import 'package:ring_companion/core/theme/app_theme.dart';
 
@@ -25,7 +26,7 @@ class VitalsScreen extends ConsumerStatefulWidget {
 }
 
 class _VitalsScreenState extends ConsumerState<VitalsScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Long enough for the sensor to settle, short enough to stand still for.
   static const _window = Duration(seconds: 30);
 
@@ -42,6 +43,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
   /// measurement never resets the other's progress.
   final List<int> _spO2Readings = [];
   int? _spO2Result;
+  bool _startingHeart = false;
+  bool _startingOxygen = false;
 
   late final AnimationController _session =
       AnimationController(vsync: this, duration: _window)
@@ -56,13 +59,29 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
         });
 
   Future<void> _startSpO2() async {
-    await ref.read(ringRepositoryProvider).startSpO2Measurement();
-    if (!mounted) return;
-    setState(() {
-      _spO2Readings.clear();
-      _spO2Result = null;
-    });
-    _spO2Session.forward(from: 0);
+    if (_startingOxygen) return;
+    final repository = ref.read(ringRepositoryProvider);
+    setState(() => _startingOxygen = true);
+    try {
+      await repository.startSpO2Measurement();
+      if (!mounted) {
+        await repository.stopSpO2Measurement();
+        return;
+      }
+      setState(() {
+        _spO2Readings.clear();
+        _spO2Result = null;
+      });
+      _spO2Session.forward(from: 0);
+    } on RingException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _startingOxygen = false);
+    }
   }
 
   Future<void> _cancelSpO2() async {
@@ -84,24 +103,30 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
   }
 
   Future<void> _start() async {
+    if (_startingHeart) return;
     final repository = ref.read(ringRepositoryProvider);
+    setState(() => _startingHeart = true);
     try {
       await repository.startLiveHeartRate();
+      if (!mounted) {
+        await repository.stopLiveHeartRate();
+        return;
+      }
+      setState(() {
+        _readings.clear();
+        _trace.clear();
+        _result = null;
+        _lastBpm = null;
+      });
+      _session.forward(from: 0);
     } on RingException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error.message)));
-      return;
+    } finally {
+      if (mounted) setState(() => _startingHeart = false);
     }
-    if (!mounted) return;
-    setState(() {
-      _readings.clear();
-      _trace.clear();
-      _result = null;
-      _lastBpm = null;
-    });
-    _session.forward(from: 0);
   }
 
   Future<void> _cancel() async {
@@ -173,7 +198,6 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final repository = ref.watch(ringRepositoryProvider);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final bpm = status.live?.heartRate;
 
@@ -205,22 +229,9 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
         ScreenContent(
           children: [
             if (!status.isConnected)
-              EmptyState(
-                icon: status.isSearching
-                    ? Icons.bluetooth_searching
-                    : Icons.bluetooth_disabled,
-                title: status.isSearching
-                    ? 'Looking for your ring'
-                    : 'Ring not connected',
-                message: status.isSearching
-                    ? 'Keep it nearby — it connects on its own.'
-                    : 'Live readings need an active connection.',
-                action: status.isSearching
-                    ? null
-                    : FilledButton(
-                        onPressed: repository.reconnect,
-                        child: const Text('Connect'),
-                      ),
+              Text(
+                'Connect your ring from the Ring tab to take a live reading.',
+                style: theme.textTheme.bodyMedium,
               )
             else ...[
               // The dial stays a dial here. Everywhere else in the app a
@@ -273,9 +284,15 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.tonal(
-                          onPressed: measuring ? _cancel : _start,
+                          onPressed: _startingHeart
+                              ? null
+                              : measuring
+                              ? _cancel
+                              : _start,
                           child: Text(
-                            measuring
+                            _startingHeart
+                                ? 'Starting…'
+                                : measuring
                                 ? 'Cancel'
                                 : _result != null
                                 ? 'Measure again'
@@ -353,13 +370,19 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen>
                             ),
                             const SizedBox(height: 16),
                             FilledButton.tonal(
-                              onPressed: measuring ? _cancelSpO2 : _startSpO2,
+                              onPressed: _startingOxygen
+                                  ? null
+                                  : measuring
+                                  ? _cancelSpO2
+                                  : _startSpO2,
                               child: Text(
-                                measuring
+                                _startingOxygen
+                                    ? 'Starting…'
+                                    : measuring
                                     ? 'Cancel'
                                     : _spO2Result != null
-                                    ? 'Again'
-                                    : 'Measure',
+                                    ? 'Measure again'
+                                    : 'Start measuring',
                               ),
                             ),
                           ],
@@ -456,7 +479,7 @@ class _MotionSection extends ConsumerWidget {
         const SizedBox(height: 16),
         const Rule(),
         TextButton(
-          onPressed: () => context.push('/gestures'),
+          onPressed: () => context.push(AppRoutes.gestures),
           child: const Text('Open gesture trainer'),
         ),
         Text(

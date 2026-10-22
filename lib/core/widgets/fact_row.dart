@@ -80,14 +80,7 @@ class Fact extends StatelessWidget {
               ),
               const SizedBox(width: 6),
             ],
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
+            Flexible(child: Text(label, style: theme.textTheme.bodySmall)),
           ],
         ),
         const SizedBox(height: 6),
@@ -99,9 +92,7 @@ class Fact extends StatelessWidget {
                 TextSpan(text: ' $unit', style: theme.textTheme.bodySmall),
             ],
           ),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.fade,
+          softWrap: true,
         ),
       ],
     );

@@ -68,6 +68,9 @@ class DayBrief {
       goalMinutes: goalMinutes,
       baseline: baseline,
     );
+    if (!session.hasUsableStages) {
+      return '$length. Stage coverage is too limited to assess wake-ups.';
+    }
     final rest = switch (session.wakeEpisodes) {
       0 => 'and unbroken',
       1 => 'with one wake-up',
@@ -85,7 +88,7 @@ class DayBrief {
   }) {
     if (resting == null) {
       return nightSamples > 0
-          ? 'Signal too unsteady overnight'
+          ? 'Not enough usable overnight data'
           : 'Wear your ring overnight';
     }
     return switch (_heartBand(resting, baseline)) {
@@ -101,16 +104,14 @@ class DayBrief {
     int? resting, {
     MetricBaseline? baseline,
     int nightSamples = 0,
+    String? unavailableReason,
   }) {
     if (resting == null) {
-      // Two different nulls. The ring left on the nightstand needs one
-      // sentence; the ring worn loose enough that the sensor kept losing the
-      // pulse needs another, because showing a figure built from readings that
-      // disagreed with each other is how a resting heart rate reaches 150.
+      if (unavailableReason != null) return unavailableReason;
       return nightSamples > 0
           ? 'Your ring logged $nightSamples readings overnight, but too few '
-                'met the coverage, provenance or quality requirements. Check '
-                'fit, sensor settings and sync status; the cause is unknown.'
+                'were usable for a resting estimate. Check sensor settings '
+                'and sync again.'
           : 'Resting heart rate comes from the ring’s overnight readings. '
                 'Wear it to bed to see yours.';
     }

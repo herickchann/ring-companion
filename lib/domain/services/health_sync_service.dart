@@ -294,7 +294,7 @@ class HealthSyncService {
     final records = <_MirrorRecord>[
       ..._activityRecords(intervals),
       ..._heartRateRecords(heartRate),
-      ..._restingHeartRateRecords(sessions, heartRate),
+      ...await _restingHeartRateRecords(sessions),
       ..._spO2Records(spO2),
       ..._temperatureRecords(temperature),
       ..._sleepRecords(sessions),
@@ -442,21 +442,18 @@ class HealthSyncService {
   /// Resting heart rate is a property of a night, so it is timestamped at the
   /// moment that night ended rather than at an invented hour. Nights the ring
   /// never staged simply have no resting figure to publish.
-  List<_MirrorRecord> _restingHeartRateRecords(
+  Future<List<_MirrorRecord>> _restingHeartRateRecords(
     List<SleepSession> sessions,
-    List<HeartRateSample> heartRate,
-  ) {
+  ) async {
     final records = <_MirrorRecord>[];
-    for (final session in sessions) {
-      final overnight = heartRate
-          .where(
-            (sample) =>
-                !sample.timestamp.isBefore(session.start) &&
-                !sample.timestamp.isAfter(session.end),
-          )
-          .toList();
-      final resting = MetricsRepository.restingHeartRateFrom(overnight);
-      if (resting == null) continue;
+    final metricsRepository = MetricsRepository(_database);
+    for (final night in sessions.map((s) => s.night).toSet()) {
+      // Use the same sleep, provenance and coverage gates as the app. A value
+      // withheld on Heart must not appear as accepted in the health store.
+      final metrics = await metricsRepository.metricsFor(night);
+      final resting = metrics.restingHeartRate;
+      final session = metrics.sleep;
+      if (resting == null || session == null) continue;
       records.add(
         _MirrorRecord(
           HealthDataType.RESTING_HEART_RATE,

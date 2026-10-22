@@ -44,19 +44,25 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
-        path: '/experiments',
+        path: AppRoutes.experiments,
         builder: (context, state) => const ExperimentsScreen(),
       ),
       GoRoute(
-        path: '/habits',
-        builder: (context, state) => const HabitsScreen(),
+        path: AppRoutes.habits,
+        builder: (context, state) => HabitsScreen(
+          initialTab: switch (state.uri.queryParameters['tab']) {
+            'caffeine' => 1,
+            'breathe' => 2,
+            _ => 0,
+          },
+        ),
       ),
       GoRoute(
-        path: '/schedule',
+        path: AppRoutes.schedule,
         builder: (context, state) => const ScheduleScreen(),
       ),
       GoRoute(
-        path: '/diagnostics',
+        path: AppRoutes.diagnostics,
         builder: (context, state) => const DiagnosticsScreen(),
       ),
       GoRoute(
@@ -81,8 +87,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/heart',
-        builder: (context, state) =>
-            HeartScreen(date: AppRoutes.dayFrom(state.uri)),
+        builder: (context, state) => HeartScreen(
+          date: AppRoutes.dayFrom(state.uri),
+          signal: state.uri.queryParameters['signal'],
+        ),
       ),
       GoRoute(
         path: '/activity',
@@ -102,7 +110,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BodyScreen(),
       ),
       GoRoute(
-        path: '/gestures',
+        path: AppRoutes.gestures,
         builder: (context, state) => const GesturesScreen(),
       ),
       GoRoute(
@@ -129,7 +137,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           // one into the other.
           return CustomTransitionPage(
             key: state.pageKey,
-            transitionDuration: Motion.transition,
+            transitionDuration: Motion.scaled(context, Motion.transition),
             child: ScoreDetailScreen(kind: kind, date: date),
             transitionsBuilder: (context, animation, secondary, child) =>
                 FadeTransition(

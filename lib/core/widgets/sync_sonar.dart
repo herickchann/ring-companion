@@ -28,17 +28,23 @@ class _SyncSonarState extends State<SyncSonar>
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.progress.isRunning) _pulse.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updatePulse();
   }
 
   @override
   void didUpdateWidget(covariant SyncSonar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.progress.isRunning && !_pulse.isAnimating) {
-      _pulse.repeat();
-    } else if (!widget.progress.isRunning && _pulse.isAnimating) {
+    _updatePulse();
+  }
+
+  void _updatePulse() {
+    if (widget.progress.isRunning && !Motion.reduced(context)) {
+      if (!_pulse.isAnimating) {
+        _pulse.repeat();
+      }
+    } else {
       _pulse.stop();
       _pulse.value = 0;
     }
@@ -85,7 +91,7 @@ class _SyncSonarState extends State<SyncSonar>
         ),
         const SizedBox(height: 14),
         AnimatedSwitcher(
-          duration: Motion.quick,
+          duration: Motion.scaled(context, Motion.quick),
           child: Text(
             _statusLine(progress),
             key: ValueKey(progress.currentStage?.name ?? 'idle'),

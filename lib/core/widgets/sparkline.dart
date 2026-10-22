@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/motion/motion.dart';
 import 'dart:math' as math;
 
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -31,12 +32,18 @@ class Sparkline extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _SparklinePainter(
-          values: values,
-          color: color,
-          baseline: baseline,
-          gridColor: context.colors.line,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Motion.scaled(context, Motion.scoreDraw),
+        curve: Motion.drawCurve,
+        builder: (context, progress, _) => CustomPaint(
+          painter: _SparklinePainter(
+            progress: progress,
+            values: values,
+            color: color,
+            baseline: baseline,
+            gridColor: context.colors.line,
+          ),
         ),
       ),
     );
@@ -45,6 +52,7 @@ class Sparkline extends StatelessWidget {
 
 class _SparklinePainter extends CustomPainter {
   const _SparklinePainter({
+    required this.progress,
     required this.values,
     required this.color,
     required this.baseline,
@@ -55,6 +63,7 @@ class _SparklinePainter extends CustomPainter {
   final Color color;
   final double? baseline;
   final Color gridColor;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -84,6 +93,10 @@ class _SparklinePainter extends CustomPainter {
       _dashedLine(canvas, size, yFor(baseline!));
     }
 
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(0, -6, size.width * progress, size.height + 12),
+    );
     final line = Path();
     final area = Path();
     var started = false;
@@ -136,7 +149,7 @@ class _SparklinePainter extends CustomPainter {
         ..color = color,
     );
 
-    if (lastPoint != null) {
+    if (lastPoint != null && progress >= 1) {
       canvas
         ..drawCircle(
           lastPoint,
@@ -144,6 +157,27 @@ class _SparklinePainter extends CustomPainter {
           Paint()..color = color.withValues(alpha: 0.25),
         )
         ..drawCircle(lastPoint, 2.6, Paint()..color = color);
+    }
+    canvas.restore();
+    if (progress > 0 && progress < 1) {
+      final position = progress * (values.length - 1);
+      final index = position.floor();
+      final a = values[index];
+      final b = values[math.min(index + 1, values.length - 1)];
+      if (a != null && b != null) {
+        final tip = Offset(
+          size.width * progress,
+          yFor(a + (b - a) * (position - index)),
+        );
+        canvas.drawCircle(
+          tip,
+          5,
+          Paint()
+            ..color = color.withValues(alpha: 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+        );
+        canvas.drawCircle(tip, 2, Paint()..color = color);
+      }
     }
   }
 
@@ -162,5 +196,8 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SparklinePainter old) =>
-      old.values != values || old.color != color || old.baseline != baseline;
+      old.progress != progress ||
+      old.values != values ||
+      old.color != color ||
+      old.baseline != baseline;
 }

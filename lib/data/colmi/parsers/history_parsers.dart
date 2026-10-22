@@ -110,11 +110,8 @@ class HeartRateLogParser {
     for (var i = startIndex; i < packet.length - 1; i++) {
       final bpm = packet[i] & 0xff;
       if (bpm == 0) continue;
-      // A byte outside the sensor's range is not a slow or a racing heart, it
-      // is a slot the ring could not measure: 0xFF padding, or a reading taken
-      // while the optics had no skin contact. Dropped rather than stored —
-      // these are the values that turn a night's resting heart rate into a
-      // number the wearer does not recognise.
+      // Apply the app's supported input bounds. BPM alone cannot establish
+      // whether an excluded value was physiological, optical noise or padding.
       if (bpm < ColmiLimits.minPlausibleBpm ||
           bpm > ColmiLimits.maxPlausibleBpm) {
         continue;

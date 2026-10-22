@@ -106,7 +106,10 @@ class ScoreEngine {
         availability: ScoreAvailability.noData,
         nightsRecorded: nightsRecorded,
         nightsRequired: requiredNights,
-        summary: 'Wear your ring overnight to see a sleep score.',
+        summary: session == null
+            ? 'Wear your ring overnight to see a sleep score.'
+            : 'Sleep is recorded, but too much of its duration is unclassified. '
+                  'Check the recorded times or sync again.',
       );
     }
     if (nightsRecorded < requiredNights) {
@@ -124,8 +127,10 @@ class ScoreEngine {
 
     final contributors = <ScoreContributor>[
       _sleepDuration(session, profile),
-      _sleepEfficiency(session),
-      _sleepRestfulness(session),
+      if (session.hasUsableStages) ...[
+        _sleepEfficiency(session),
+        _sleepRestfulness(session),
+      ],
     ];
 
     final recentStart = DateTime(
@@ -170,6 +175,10 @@ class ScoreEngine {
       summarise: (value) {
         final hours = session.asleepMinutes ~/ 60;
         final minutes = session.asleepMinutes % 60;
+        if (!session.hasUsableStages) {
+          return '${hours}h ${minutes}m recorded. This estimate uses sleep duration '
+              'and timing; stage coverage is too limited to assess restfulness.';
+        }
         if (value >= 85) {
           return '${hours}h ${minutes}m asleep with a settled sleep pattern.';
         }

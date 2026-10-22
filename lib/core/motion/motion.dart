@@ -7,16 +7,16 @@ class Motion {
   Motion._();
 
   /// Score rings and their numerals sweep together.
-  static const scoreDraw = Duration(milliseconds: 900);
+  static const scoreDraw = Duration(milliseconds: 650);
 
   /// Gap between the three rings on the Today screen.
-  static const scoreStagger = Duration(milliseconds: 80);
+  static const scoreStagger = Duration(milliseconds: 45);
 
   /// Screen-to-screen and hero transitions.
-  static const transition = Duration(milliseconds: 380);
+  static const transition = Duration(milliseconds: 280);
 
   /// The hypnogram wipe.
-  static const hypnogram = Duration(milliseconds: 1100);
+  static const hypnogram = Duration(milliseconds: 650);
 
   /// One breath of the sync sonar.
   static const sonar = Duration(milliseconds: 1600);
@@ -26,6 +26,10 @@ class Motion {
 
   /// Chart crosshair catching up to the finger.
   static const scrub = Duration(milliseconds: 120);
+
+  /// Readings settle quickly; ambient loading takes a slower breath.
+  static const sleepCount = Duration(milliseconds: 950);
+  static const loadingBreath = Duration(milliseconds: 2800);
 
   static const skeleton = Duration(milliseconds: 1200);
 

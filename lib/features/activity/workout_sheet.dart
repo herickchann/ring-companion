@@ -1,3 +1,4 @@
+import 'workout_cards.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -128,25 +129,12 @@ class _WorkoutSheet extends ConsumerWidget {
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 10,
-                  children: [
-                    for (final kind in WorkoutKind.pickerOrder)
-                      ChoiceChip(
-                        selected: workout.confirmed && workout.kind == kind,
-                        showCheckmark: false,
-                        avatar: Icon(
-                          kind.icon,
-                          size: 16,
-                          color: workout.confirmed && workout.kind == kind
-                              ? colors.deep
-                              : colors.inkMuted,
-                        ),
-                        label: Text(kind.label),
-                        onSelected: (_) => _label(context, ref, kind),
-                      ),
-                  ],
+                WorkoutKindCards(
+                  selected: workout.confirmed ? workout.kind : null,
+                  allowClear: false,
+                  onChanged: (kind) {
+                    if (kind != null) _label(context, ref, kind);
+                  },
                 ),
                 const SizedBox(height: 14),
                 const Rule(),

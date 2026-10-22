@@ -56,9 +56,39 @@ class _SeriesChartState extends State<SeriesChart>
   late final AnimationController _draw = AnimationController(
     vsync: this,
     duration: Motion.scoreDraw,
-  )..forward();
+  );
 
   int? _selected;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context)) {
+      _draw.value = 1;
+    } else if (_draw.value == 0 &&
+        !_draw.isAnimating &&
+        widget.points.length >= 2) {
+      _draw.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SeriesChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.points.firstOrNull?.time != widget.points.firstOrNull?.time ||
+        (oldWidget.points.length < 2 && widget.points.length >= 2)) {
+      if (Motion.reduced(context)) {
+        _draw.value = 1;
+      } else {
+        _draw.forward(from: 0);
+      }
+    }
+    if (oldWidget.points.length != widget.points.length ||
+        oldWidget.points.firstOrNull?.time != widget.points.firstOrNull?.time ||
+        oldWidget.points.lastOrNull?.time != widget.points.lastOrNull?.time) {
+      _selected = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -67,7 +97,8 @@ class _SeriesChartState extends State<SeriesChart>
   }
 
   void _select(Offset position, double width) {
-    if (widget.points.isEmpty) return;
+    if (widget.points.isEmpty || width <= 0) return;
+    if (_draw.value < 1) _draw.value = 1;
     final index = ((position.dx / width) * (widget.points.length - 1))
         .round()
         .clamp(0, widget.points.length - 1);
@@ -99,8 +130,8 @@ class _SeriesChartState extends State<SeriesChart>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: 20,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 20),
           child: selected == null
               ? (widget.referenceLabel == null
                     ? const SizedBox.shrink()
@@ -126,13 +157,16 @@ class _SeriesChartState extends State<SeriesChart>
               onTapDown: (d) => _select(d.localPosition, width),
               onHorizontalDragUpdate: (d) => _select(d.localPosition, width),
               onHorizontalDragEnd: (_) => setState(() => _selected = null),
+              onHorizontalDragCancel: () => setState(() => _selected = null),
               child: AnimatedBuilder(
                 animation: _draw,
                 builder: (context, _) => CustomPaint(
                   size: Size(width, widget.height),
                   painter: _SeriesPainter(
                     points: widget.points,
-                    progress: Motion.reduced(context) ? 1 : _draw.value,
+                    progress: Motion.reduced(context)
+                        ? 1
+                        : Motion.drawCurve.transform(_draw.value),
                     color: widget.color,
                     gridColor: colors.line,
                     scrubColor: colors.ink,
@@ -197,6 +231,9 @@ class _SeriesPainter extends CustomPainter {
       _dashed(canvas, size, yFor(referenceLine!));
     }
 
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
+
     // Min/max band, drawn first so the mean line sits on top of it.
     final hasBand = points.any((p) => p.low != null && p.high != null);
     if (hasBand) {
@@ -224,9 +261,6 @@ class _SeriesPainter extends CustomPainter {
           : line.lineTo(point.dx, point.dy);
     }
 
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
-
     if (!hasBand) {
       final area = Path.from(line)
         ..lineTo(size.width, size.height)
@@ -253,6 +287,24 @@ class _SeriesPainter extends CustomPainter {
         ..color = color,
     );
     canvas.restore();
+
+    if (progress > 0 && progress < 1 && selected == null) {
+      final position = progress * (points.length - 1);
+      final left = position.floor();
+      final right = math.min(left + 1, points.length - 1);
+      final value =
+          points[left].value +
+          (points[right].value - points[left].value) * (position - left);
+      final tip = Offset(size.width * progress, yFor(value));
+      canvas.drawCircle(
+        tip,
+        5,
+        Paint()
+          ..color = color.withValues(alpha: 0.3)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+      canvas.drawCircle(tip, 2, Paint()..color = color);
+    }
 
     final index = selected;
     if (index != null) {

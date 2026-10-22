@@ -49,19 +49,25 @@ class SleepSegment {
   DateTime get end => start.add(Duration(minutes: minutes));
 }
 
-/// One night, as reported by the ring's own staging.
+/// One night, with ring staging and optional manual time corrections.
 class SleepSession {
   const SleepSession({
     required this.start,
     required this.end,
     required this.segments,
     this.originalStart,
+    this.originalEnd,
+    this.originalSegments,
     this.napConfirmed = false,
   });
 
   final DateTime? originalStart;
+  final DateTime? originalEnd;
+  final List<SleepSegment>? originalSegments;
   final bool napConfirmed;
   DateTime get recordStart => originalStart ?? start;
+  DateTime get recordEnd => originalEnd ?? end;
+  List<SleepSegment> get recordSegments => originalSegments ?? segments;
   final DateTime start;
   final DateTime end;
   final List<SleepSegment> segments;
@@ -77,9 +83,26 @@ class SleepSession {
       .where((segment) => segment.stage == stage)
       .fold(0, (sum, segment) => sum + segment.minutes);
 
-  int get asleepMinutes => segments
+  int get stagedAsleepMinutes => segments
       .where((segment) => segment.stage.isAsleep)
       .fold(0, (sum, segment) => sum + segment.minutes);
+
+  /// User-added time counts toward sleep without inventing a ring stage.
+  /// Unknown gaps within the original recording remain excluded.
+  int get manualSleepMinutes {
+    var minutes = 0;
+    if (start.isBefore(recordStart)) {
+      final until = end.isBefore(recordStart) ? end : recordStart;
+      minutes += until.difference(start).inMinutes;
+    }
+    if (end.isAfter(recordEnd)) {
+      final from = start.isAfter(recordEnd) ? start : recordEnd;
+      minutes += end.difference(from).inMinutes;
+    }
+    return minutes;
+  }
+
+  int get asleepMinutes => stagedAsleepMinutes + manualSleepMinutes;
 
   int get awakeMinutes => minutesIn(SleepStage.awake);
 
@@ -110,7 +133,9 @@ class SleepSession {
     for (final segment in segments) {
       if (segment.stage.isAsleep) {
         seenSleep = true;
-      } else if (seenSleep && segment.minutes > 0) {
+      } else if (seenSleep &&
+          segment.stage == SleepStage.awake &&
+          segment.minutes > 0) {
         episodes++;
       }
     }
@@ -119,21 +144,42 @@ class SleepSession {
 
   double get knownFraction => inBedMinutes <= 0
       ? 0
-      : ((asleepMinutes + awakeMinutes) / inBedMinutes).clamp(0, 1);
+      : ((stagedAsleepMinutes + awakeMinutes) / inBedMinutes).clamp(0, 1);
+
+  /// Stage-based conclusions still require 90% ring-classified coverage.
+  bool get hasUsableStages => knownFraction >= .9;
+
+  /// Explicitly corrected sleep can support duration without invented stages.
+  double get durationKnownFraction => inBedMinutes <= 0
+      ? 0
+      : ((stagedAsleepMinutes + awakeMinutes + manualSleepMinutes) /
+                inBedMinutes)
+            .clamp(0, 1);
+
+  bool isAsleepAt(DateTime time) {
+    if (time.isBefore(start) || !time.isBefore(end)) return false;
+    if (time.isBefore(recordStart) || !time.isBefore(recordEnd)) return true;
+    return segments.any(
+      (s) =>
+          s.stage.isAsleep && !time.isBefore(s.start) && time.isBefore(s.end),
+    );
+  }
+
   bool get isUsable =>
       inBedMinutes > 0 &&
       inBedMinutes <= 1440 &&
-      knownFraction >= .9 &&
+      durationKnownFraction >= .9 &&
       segments.every((s) => !s.start.isBefore(start) && !s.end.isAfter(end));
 
   SleepSession withBounds(DateTime from, DateTime to, {bool? confirmedNap}) {
-    if (!to.isAfter(from) || to.difference(from) > const Duration(hours: 24)) {
+    if (to.difference(from) < const Duration(minutes: 1) ||
+        to.difference(from) > const Duration(hours: 24)) {
       throw ArgumentError('Sleep must last between one minute and 24 hours.');
     }
     final clipped = <SleepSegment>[];
     var cursor = from;
     for (final segment in [
-      ...segments,
+      ...recordSegments,
     ]..sort((a, b) => a.start.compareTo(b.start))) {
       if (!segment.end.isAfter(from) || !segment.start.isBefore(to)) continue;
       final a = segment.start.isBefore(cursor) ? cursor : segment.start;
@@ -167,17 +213,20 @@ class SleepSession {
         ),
       );
     }
+    final corrected = from != recordStart || to != recordEnd;
     return SleepSession(
       start: from,
       end: to,
       segments: clipped,
-      originalStart: from == start && to == end ? originalStart : recordStart,
+      originalStart: corrected ? recordStart : null,
+      originalEnd: corrected ? recordEnd : null,
+      originalSegments: corrected ? recordSegments : null,
       napConfirmed: confirmedNap ?? napConfirmed,
     );
   }
 
   double stageShare(SleepStage stage) {
-    if (asleepMinutes <= 0) return 0;
-    return minutesIn(stage) / asleepMinutes;
+    if (stagedAsleepMinutes <= 0) return 0;
+    return minutesIn(stage) / stagedAsleepMinutes;
   }
 }

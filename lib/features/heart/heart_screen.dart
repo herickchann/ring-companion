@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -8,6 +9,7 @@ import 'package:ring_companion/core/widgets/fact_row.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/more_details.dart';
 import 'package:ring_companion/core/widgets/series_chart.dart';
+import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
@@ -25,9 +27,10 @@ import 'package:go_router/go_router.dart';
 /// screen reachable from Settings. They are one subject, so they are one page,
 /// and the live measurement is the button on it.
 class HeartScreen extends ConsumerStatefulWidget {
-  const HeartScreen({super.key, required this.date});
+  const HeartScreen({super.key, required this.date, this.signal});
 
   final DateTime date;
+  final String? signal;
 
   @override
   ConsumerState<HeartScreen> createState() => _HeartScreenState();
@@ -40,7 +43,8 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
-    final metrics = ref.watch(dailyMetricsProvider(_date)).value;
+    final metricsState = ref.watch(dailyMetricsProvider(_date));
+    final metrics = metricsState.value;
     final baselines = ref.watch(baselinesProvider(_date)).value ?? const {};
     final scores = ref.watch(scoresProvider(_date)).value ?? const [];
     final readiness = scores
@@ -49,82 +53,127 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
     final isToday = _date == startOfDay(DateTime.now());
     final resting = metrics?.restingHeartRate?.round();
 
+    const signalTitles = {
+      'hrv': 'Ring HRV',
+      'oxygen': 'Oxygen ranges',
+      'temperature': 'Skin temperature',
+      'stress': 'Ring stress',
+    };
+    final signal = signalTitles.containsKey(widget.signal)
+        ? widget.signal
+        : null;
+    if (signal != null) {
+      return DetailScreen(
+        title: signalTitles[signal]!,
+        pager: DayPager(
+          date: _date,
+          onChanged: (date) => setState(() => _date = date),
+        ),
+        children: [
+          DataStatus(
+            value: metricsState,
+            label: signalTitles[signal]!.toLowerCase(),
+            onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+          ),
+          if (metrics != null) _BodySignals(metrics: metrics, only: signal),
+        ],
+      );
+    }
+
     return DetailScreen(
-      title: 'Heart',
+      title: 'Heart rate',
       pager: DayPager(
         date: _date,
         onChanged: (date) => setState(() => _date = date),
       ),
       children: [
-        DetailHeadline(
-          eyebrow: 'Resting heart rate',
-          color: colors.alert,
-          figure: HeroFigure.value(
-            resting?.toString(),
-            unit: 'bpm',
-            size: HeroFigure.pageSize,
-          ),
-          sentence: DayBrief.heartSentence(
-            resting,
-            baseline: baselines[BaselineMetric.restingHeartRate],
-            nightSamples: metrics?.nightHeartRateSamples ?? 0,
-          ),
+        DataStatus(
+          value: metricsState,
+          onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+          label: 'heart readings',
         ),
-        const Gap(28),
-        SeriesChart(
-          points: [
-            for (final sample in metrics?.heartRateSamples ?? const [])
-              SeriesPoint(time: sample.timestamp, value: sample.bpm.toDouble()),
-          ],
-          color: colors.alert,
-          unit: ' bpm',
-          height: 140,
-          referenceLine: metrics?.restingHeartRate,
-          referenceLabel: metrics?.restingHeartRate == null
-              ? null
-              : 'Dashed line is your resting rate',
-        ),
-        const Gap(22),
-        FactRow(
-          facts: [
-            _currentReading(status, metrics, isToday: isToday),
-            Fact(
-              label: 'Ring HRV',
-              value: metrics?.averageHrv?.round().toString(),
-              unit: 'units',
+        if (metricsState.hasValue) ...[
+          DetailHeadline(
+            eyebrow: 'Overnight resting heart rate',
+            color: colors.alert,
+            figure: HeroFigure.value(
+              resting?.toString(),
+              unit: 'bpm',
+              size: HeroFigure.pageSize,
             ),
-            Fact(
-              label: 'Oxygen midpoint',
-              value: metrics?.averageSpO2?.round().toString(),
-              unit: '%',
+            sentence: DayBrief.heartSentence(
+              resting,
+              baseline: baselines[BaselineMetric.restingHeartRate],
+              nightSamples: metrics?.nightHeartRateSamples ?? 0,
+              unavailableReason: metrics?.restingHeartRateUnavailableReason,
+            ),
+          ),
+          if (metrics?.nightHeartRateSummary != null) ...[
+            const Gap(12),
+            Text(
+              metrics!.nightHeartRateSummary!,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
-        ),
-        if (isToday && status.isPaired) ...[
-          const Gap(20),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.alert,
-              foregroundColor: colors.ground,
+          const Gap(28),
+          SeriesChart(
+            points: [
+              for (final sample in metrics?.heartRateSamples ?? const [])
+                SeriesPoint(
+                  time: sample.timestamp,
+                  value: sample.bpm.toDouble(),
+                ),
+            ],
+            color: colors.alert,
+            unit: ' bpm',
+            height: 140,
+            referenceLine: metrics?.restingHeartRate,
+            referenceLabel: metrics?.restingHeartRate == null
+                ? null
+                : 'Dashed line is your resting rate',
+          ),
+          const Gap(22),
+          FactRow(
+            facts: [
+              _currentReading(status, metrics, isToday: isToday),
+              Fact(
+                label: 'Ring HRV',
+                value: metrics?.averageHrv?.round().toString(),
+                unit: 'units',
+              ),
+              Fact(
+                label: 'Oxygen midpoint',
+                value: metrics?.averageSpO2?.round().toString(),
+                unit: '%',
+              ),
+            ],
+          ),
+          if (isToday && status.isPaired) ...[
+            const Gap(20),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.alert,
+                foregroundColor: colors.ground,
+              ),
+              onPressed: () => context.push(AppRoutes.vitals),
+              child: const Text('Take a reading'),
             ),
-            onPressed: () => context.push(AppRoutes.vitals),
-            child: const Text('Take a reading'),
+          ],
+          const Gap(8),
+          MoreDetails(
+            summary: 'Readiness, HRV, blood oxygen, temperature and stress',
+            children: [
+              ScoreRow(
+                kind: ScoreKind.readiness,
+                score: readiness,
+                color: colors.readiness,
+                onTap: () =>
+                    context.push(AppRoutes.score(ScoreKind.readiness, _date)),
+              ),
+              if (metrics != null) _BodySignals(metrics: metrics),
+            ],
           ),
         ],
-        const Gap(8),
-        MoreDetails(
-          summary: 'Readiness, HRV, blood oxygen, temperature and stress',
-          children: [
-            ScoreRow(
-              kind: ScoreKind.readiness,
-              score: readiness,
-              color: colors.readiness,
-              onTap: () =>
-                  context.push(AppRoutes.score(ScoreKind.readiness, _date)),
-            ),
-            if (metrics != null) _BodySignals(metrics: metrics),
-          ],
-        ),
       ],
     );
   }
@@ -163,9 +212,10 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
 /// HRV, blood oxygen and temperature are overnight readings; stress runs
 /// through the whole day.
 class _BodySignals extends StatelessWidget {
-  const _BodySignals({required this.metrics});
+  const _BodySignals({required this.metrics, this.only});
 
   final DailyMetrics metrics;
+  final String? only;
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +250,22 @@ class _BodySignals extends StatelessWidget {
         SeriesPoint(time: sample.timestamp, value: sample.value.toDouble()),
     ];
 
-    if ([hrv, spO2, temperature, stress].every((series) => series.length < 2)) {
+    final selectedPoints = switch (only) {
+      'hrv' => hrv,
+      'oxygen' => spO2,
+      'temperature' => temperature,
+      'stress' => stress,
+      _ => null,
+    };
+    if (selectedPoints != null && selectedPoints.isEmpty) {
+      return const EmptyState(
+        icon: Icons.monitor_heart_outlined,
+        title: 'No readings for this day',
+        message:
+            'Choose another day or sync your ring to check for stored readings.',
+      );
+    }
+    if ([hrv, spO2, temperature, stress].every((series) => series.isEmpty)) {
       return Padding(
         padding: const EdgeInsets.only(top: 20),
         child: Text(
@@ -213,7 +278,35 @@ class _BodySignals extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hrv.length >= 2) ...[
+        if (only != null) ...[
+          HeroFigure.value(
+            switch (only) {
+              'hrv' => metrics.averageHrv?.round().toString(),
+              'oxygen' =>
+                '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
+                    '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
+              'temperature' => metrics.skinTemperature?.toStringAsFixed(1),
+              'stress' => metrics.averageStress?.round().toString(),
+              _ => null,
+            },
+            unit: switch (only) {
+              'oxygen' => '%',
+              'temperature' => '°C',
+              _ => 'units',
+            },
+            size: HeroFigure.pageSize,
+          ),
+          const Gap(12),
+          Text(switch (only) {
+            'oxygen' =>
+              'The range across hourly records, not a continuous oxygen measurement.',
+            'temperature' =>
+              'Overnight skin temperature. Compare changes with your own usual range.',
+            _ =>
+              'An index reported by your ring. Compare it with your own usual range.',
+          }, style: theme.textTheme.bodyMedium),
+        ],
+        if ((only == null || only == 'hrv') && hrv.isNotEmpty) ...[
           const Gap(28),
           _ChartBlock(
             title: 'Ring HRV · vendor units',
@@ -225,7 +318,7 @@ class _BodySignals extends StatelessWidget {
             ),
           ),
         ],
-        if (spO2.length >= 2) ...[
+        if ((only == null || only == 'oxygen') && spO2.isNotEmpty) ...[
           const Gap(28),
           _ChartBlock(
             title: 'Hourly oxygen ranges',
@@ -256,7 +349,8 @@ class _BodySignals extends StatelessWidget {
             ],
           ),
         ],
-        if (temperature.length >= 2) ...[
+        if ((only == null || only == 'temperature') &&
+            temperature.isNotEmpty) ...[
           const Gap(28),
           _ChartBlock(
             title: 'Overnight skin temperature',
@@ -275,7 +369,7 @@ class _BodySignals extends StatelessWidget {
         // The ring logs stress every 30 minutes. The shape is the answer to
         // the only question worth asking of it: which part of the day cost
         // you.
-        if (stress.length >= 2) ...[
+        if ((only == null || only == 'stress') && stress.isNotEmpty) ...[
           const Gap(28),
           _ChartBlock(
             title: 'Ring-reported stress',
@@ -328,9 +422,11 @@ class _ChartBlock extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              title.toUpperCase(),
-              style: Theme.of(context).textTheme.labelSmall,
+            Expanded(
+              child: Text(
+                title.toUpperCase(),
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
             ),
           ],
         ),

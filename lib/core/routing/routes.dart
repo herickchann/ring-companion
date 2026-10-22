@@ -10,6 +10,7 @@ class AppRoutes {
 
   static const today = '/';
   static const trends = '/trends';
+  static const guidance = '/guidance';
   static const ring = '/settings';
   static const vitals = '/vitals';
   static const firmware = '/firmware';
@@ -17,13 +18,24 @@ class AppRoutes {
   static const pairing = '/pairing';
   static const workout = '/workout';
   static const training = '/training';
+  static const schedule = '/schedule';
+  static const habits = '/habits';
+  static const experiments = '/experiments';
+  static const diagnostics = '/diagnostics';
+  static const gestures = '/gestures';
+
+  static String habitTab(String tab) =>
+      Uri(path: habits, queryParameters: {'tab': tab}).toString();
 
   /// The last week of overnight signals. Not a day page: it reads seven
   /// nights at once, so it carries no date.
   static const body = '/body';
 
   static String sleep(DateTime night) => '/sleep?date=${isoDay(night)}';
-  static String heart(DateTime day) => '/heart?date=${isoDay(day)}';
+  static String heart(DateTime day, {String? signal}) => Uri(
+    path: '/heart',
+    queryParameters: {'date': isoDay(day), 'signal': ?signal},
+  ).toString();
   static String activity(DateTime day) => '/activity?date=${isoDay(day)}';
 
   static String score(ScoreKind kind, DateTime day) =>

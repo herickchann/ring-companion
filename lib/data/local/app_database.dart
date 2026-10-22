@@ -758,11 +758,11 @@ class AppDatabase extends _$AppDatabase {
             ),
           )
           .toList(),
-    );
+    ).withBounds(row.start, row.end);
     final edit = await document(
       'sleep-edit:${row.start.millisecondsSinceEpoch}',
     );
-    if (edit == null) return original.withBounds(original.start, original.end);
+    if (edit == null) return original;
     return original.withBounds(
       DateTime.parse(edit['start'] as String),
       DateTime.parse(edit['end'] as String),

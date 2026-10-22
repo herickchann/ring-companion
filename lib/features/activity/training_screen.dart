@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -30,7 +31,8 @@ class TrainingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    final report = ref.watch(learningReportProvider).value;
+    final reportState = ref.watch(learningReportProvider);
+    final report = reportState.value;
     final profile = ref.watch(heartRateProfileProvider).value;
     final recent = ref.watch(recentWorkoutsProvider).value ?? const [];
 
@@ -39,63 +41,70 @@ class TrainingScreen extends ConsumerWidget {
     return DetailScreen(
       title: 'Training profile',
       children: [
-        Text(
-          labelled == 0
-              ? 'Not learning yet'
-              : '$labelled ${labelled == 1 ? 'session' : 'sessions'} learned',
-          style: theme.textTheme.headlineSmall,
+        DataStatus(
+          value: reportState,
+          label: 'training profile',
+          onRetry: () => ref.invalidate(learningReportProvider),
         ),
-        const SizedBox(height: 12),
-        _LearningNote(report: report),
-        const Gap(26),
-        if (report != null && report.kinds.isNotEmpty) ...[
-          const SectionHeader('Your activities'),
-          _Activities(report: report, sessions: recent),
-          const Gap.section(),
-        ],
-        if (profile != null) ...[
-          const SectionHeader(
-            'Your heart',
-            subtitle: 'What every session is measured against.',
+        if (reportState.hasValue) ...[
+          Text(
+            labelled == 0
+                ? 'Not learning yet'
+                : '$labelled ${labelled == 1 ? 'session' : 'sessions'} learned',
+            style: theme.textTheme.headlineSmall,
           ),
-          _Heart(profile: profile),
-          const Gap.section(),
-        ],
-        MoreDetails(
-          summary: 'Where the starting values come from',
-          children: [
-            Text(
-              'Until you have labelled sessions of an activity, it is '
-              'recognised from published reference values: how hard the heart '
-              'works, how many steps a minute, and how steady the effort is. '
-              'Each of your own sessions counts for more as they build up, '
-              'and the reference counts for about three sessions’ worth.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const Gap(16),
-            for (final source in ExerciseReferences.sources) ...[
-              Text(source.used, style: theme.textTheme.titleSmall),
-              const SizedBox(height: 2),
-              Text(
-                source.site == null
-                    ? source.citation
-                    : '${source.citation} · ${source.site}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.inkMuted,
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              'Reference values for how steady each activity is, and how many '
-              'steps a minute the ones that are not walking or running take, '
-              'are estimates from how the activity is played — they are not '
-              'published figures, and they are the first thing your own '
-              'sessions replace.',
-              style: theme.textTheme.bodySmall,
-            ),
+          const SizedBox(height: 12),
+          _LearningNote(report: report),
+          const Gap(26),
+          if (report != null && report.kinds.isNotEmpty) ...[
+            const SectionHeader('Your activities'),
+            _Activities(report: report, sessions: recent),
+            const Gap.section(),
           ],
-        ),
+          if (profile != null) ...[
+            const SectionHeader(
+              'Your heart',
+              subtitle: 'What every session is measured against.',
+            ),
+            _Heart(profile: profile),
+            const Gap.section(),
+          ],
+          MoreDetails(
+            summary: 'Where the starting values come from',
+            children: [
+              Text(
+                'Until you have labelled sessions of an activity, it is '
+                'recognised from published reference values: how hard the heart '
+                'works, how many steps a minute, and how steady the effort is. '
+                'Each of your own sessions counts for more as they build up, '
+                'and the reference counts for about three sessions’ worth.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const Gap(16),
+              for (final source in ExerciseReferences.sources) ...[
+                Text(source.used, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  source.site == null
+                      ? source.citation
+                      : '${source.citation} · ${source.site}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Text(
+                'Reference values for how steady each activity is, and how many '
+                'steps a minute the ones that are not walking or running take, '
+                'are estimates from how the activity is played — they are not '
+                'published figures, and they are the first thing your own '
+                'sessions replace.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

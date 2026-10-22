@@ -11,6 +11,8 @@ class DailyMetrics {
     this.overnightHeartRateSamples = const [],
     this.restingHeartRate,
     this.nightHeartRateSamples = 0,
+    this.nightHeartRateSummary,
+    this.restingHeartRateUnavailableReason,
     this.averageHeartRate,
     this.averageHrv,
     this.averageStress,
@@ -40,19 +42,17 @@ class DailyMetrics {
   final List<SleepSession> naps;
   final List<HeartRateSample> overnightHeartRateSamples;
 
-  /// The quietest sustained ten minutes of the night, from the ring's own
-  /// periodic log and after artefact rejection. Null when the night holds too
-  /// few good samples to answer — a dash is honest, a number built from four
-  /// readings is not. See `HeartRateQuality.resting`.
+  /// Lowest supported sampled sleeping rate, using periodic logs only.
+  /// Sparse observations are not a continuous ten-minute measurement.
   final double? restingHeartRate;
 
   /// Readings the ring logged overnight, before any were rejected.
   ///
-  /// The difference between "no resting heart rate because the ring was on the
-  /// nightstand" and "no resting heart rate because it was too loose to read
-  /// through" is the difference between two pieces of advice, so the count is
-  /// carried rather than guessed at from a null.
+  /// Counts and a specific eligibility explanation distinguish absent data,
+  /// source mismatches, sparse coverage and insufficient sleep observations.
   final int nightHeartRateSamples;
+  final String? nightHeartRateSummary;
+  final String? restingHeartRateUnavailableReason;
   final double? averageHeartRate;
   final double? averageHrv;
   final double? averageStress;
@@ -70,9 +70,8 @@ class DailyMetrics {
   /// night's temperature moved, which a single average cannot show.
   final double? temperatureRange;
 
-  /// How far the sleeping heart rate fell below the waking rate of the hours
-  /// before bed, as a percentage of the waking rate. The usual night falls a
-  /// steady amount; one that barely falls is a body still working.
+  /// Sleeping mean versus the low-movement waking mean before bed. Activity
+  /// buckets are a proxy for rest; missing activity leaves this unavailable.
   final double? heartRateDip;
 
   final int steps;
@@ -115,11 +114,16 @@ class DailyMetrics {
     BaselineMetric.stress => averageStress,
     BaselineMetric.sleepDuration =>
       hasSleep ? sleep!.asleepMinutes.toDouble() : null,
-    BaselineMetric.sleepEfficiency => hasSleep ? sleep!.efficiency * 100 : null,
+    BaselineMetric.sleepEfficiency =>
+      sleep?.hasUsableStages == true ? sleep!.efficiency * 100 : null,
     BaselineMetric.remShare =>
-      hasSleep ? sleep!.stageShare(SleepStage.rem) * 100 : null,
+      sleep?.hasUsableStages == true
+          ? sleep!.stageShare(SleepStage.rem) * 100
+          : null,
     BaselineMetric.deepShare =>
-      hasSleep ? sleep!.stageShare(SleepStage.deep) * 100 : null,
+      sleep?.hasUsableStages == true
+          ? sleep!.stageShare(SleepStage.deep) * 100
+          : null,
     BaselineMetric.bedtimeMinutes => _bedtimeMinutes,
     BaselineMetric.steps => activityIntervals.isEmpty ? null : steps.toDouble(),
     BaselineMetric.calories =>

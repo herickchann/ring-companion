@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/domain/models/journal_entry.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +14,8 @@ class ScheduleScreen extends ConsumerWidget {
   const ScheduleScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final schedule = ref.watch(sleepScheduleProvider).value;
+    final scheduleState = ref.watch(sleepScheduleProvider);
+    final schedule = scheduleState.value;
     final settings = ref.watch(routineSettingsProvider).value ?? {};
     final profile = ref.watch(userProfileProvider).value;
     final entries = ref.watch(journalEntriesProvider).value ?? [];
@@ -21,7 +24,7 @@ class ScheduleScreen extends ConsumerWidget {
       for (final e in entries.where((e) => e.kind == JournalKind.dayType))
         e.recordedDay: e.note,
     });
-    String time(DateTime t) => TimeOfDay.fromDateTime(t).format(context);
+    String time(DateTime t) => Format.time(t);
     Future<void> save(String key, Object? value) async {
       await ref.read(appDatabaseProvider).patchDocument('routine-settings', {
         key: value,
@@ -84,11 +87,15 @@ class ScheduleScreen extends ConsumerWidget {
       dataVersion.state++;
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sleep plan')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
+    return DetailScreen(
+      title: 'Sleep plan',
+      children: [
+        DataStatus(
+          value: scheduleState,
+          label: 'sleep plan',
+          onRetry: () => ref.invalidate(sleepScheduleProvider),
+        ),
+        if (scheduleState.hasValue) ...[
           const Text(
             'Choose a wake time and sleep goal. Your plan guides bedtime suggestions and wind-down reminders.',
           ),
@@ -109,24 +116,16 @@ class ScheduleScreen extends ConsumerWidget {
             Text('Wind down around ${time(schedule.windDown)}.'),
           const SizedBox(height: 16),
           ListTile(
+            contentPadding: EdgeInsets.zero,
             title: Text(
               schedule?.learnedWake == true
                   ? 'Learned wake time · tap to set a target'
                   : 'Target wake time',
             ),
             subtitle: Text(
-              TimeOfDay(
-                hour:
-                    (settings['wakeMinutes'] as int? ??
-                        schedule?.wakeMinutes ??
-                        420) ~/
-                    60,
-                minute:
-                    (settings['wakeMinutes'] as int? ??
-                        schedule?.wakeMinutes ??
-                        420) %
-                    60,
-              ).format(context),
+              Format.clockTime(
+                settings['wakeMinutes'] as int? ?? schedule?.wakeMinutes ?? 420,
+              ),
             ),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () => pick(
@@ -135,20 +134,19 @@ class ScheduleScreen extends ConsumerWidget {
             ),
           ),
           ListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Sleep goal'),
             subtitle: Text(Format.duration(profile?.sleepGoalMinutes ?? 480)),
             trailing: const Icon(Icons.edit_outlined),
             onTap: profile == null ? null : pickGoal,
           ),
           ListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Bedtime'),
             subtitle: Text(
               settings['bedtimeMinutes'] == null
                   ? 'Calculated from wake time and your sleep goal'
-                  : TimeOfDay(
-                      hour: (settings['bedtimeMinutes'] as int) ~/ 60,
-                      minute: (settings['bedtimeMinutes'] as int) % 60,
-                    ).format(context),
+                  : Format.clockTime(settings['bedtimeMinutes'] as int),
             ),
             onTap: () => pick(
               'bedtimeMinutes',
@@ -226,7 +224,7 @@ class ScheduleScreen extends ConsumerWidget {
             ],
           ),
         ],
-      ),
+      ],
     );
   }
 }

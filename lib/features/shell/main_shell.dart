@@ -3,6 +3,7 @@ import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/ring_glyph.dart';
 import 'package:ring_companion/features/home/today_screen.dart';
+import 'package:ring_companion/features/routine/guidance_screen.dart';
 import 'package:ring_companion/features/settings/settings_screen.dart';
 import 'package:ring_companion/features/trends/trends_screen.dart';
 import 'package:flutter/material.dart';
@@ -48,6 +49,11 @@ class MainShell extends StatelessWidget {
               label: 'Trends',
             ),
             NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore),
+              label: 'Guidance',
+            ),
+            NavigationDestination(
               icon: RingGlyph(RingGlyphKind.ring),
               selectedIcon: RingGlyph(RingGlyphKind.ring, selected: true),
               label: 'Ring',
@@ -59,18 +65,14 @@ class MainShell extends StatelessWidget {
   }
 }
 
-/// Three tabs: the day, the record over time, and the device.
-///
-/// Sleep and Activity used to be tabs of their own, which put five
-/// destinations at the bottom of every screen and made Today one page among
-/// equals rather than the place the app opens to. They now open from Today's
-/// cards, along with Heart, and the bar holds only what is not a reading.
+/// Readings, trends, guidance and device controls each have a stable home.
 class MainShellBranches {
   MainShellBranches._();
 
   static List<StatefulShellBranch> build() => [
     _branch(AppRoutes.today, const TodayScreen()),
     _branch(AppRoutes.trends, const TrendsScreen()),
+    _branch(AppRoutes.guidance, const GuidanceScreen()),
     _branch(AppRoutes.ring, const SettingsScreen()),
   ];
 

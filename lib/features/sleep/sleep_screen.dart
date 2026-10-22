@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -16,6 +17,7 @@ import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/day_brief.dart';
+import 'package:ring_companion/features/sleep/sleep_time_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,37 +43,31 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
   late DateTime _night = widget.date;
 
   Future<void> _editSleep(SleepSession session) async {
-    Future<DateTime?> pick(DateTime initial, String label) async {
-      final date = await showDatePicker(
-        context: context,
-        initialDate: initial,
-        firstDate: session.recordStart.subtract(const Duration(days: 1)),
-        lastDate: session.end.add(const Duration(days: 1)),
-        helpText: label,
-      );
-      if (date == null || !mounted) return null;
-      final time = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(initial),
-      );
-      return time == null
-          ? null
-          : DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    }
+    final edited = await showModalBottomSheet<SleepSession>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SleepTimeEditor(session: session),
+    );
+    if (edited == null || !mounted) return;
+    await _saveSleepCorrection(session, edited: edited);
+  }
 
-    final from = await pick(session.start, 'Sleep start');
-    if (from == null || !mounted) return;
-    final to = await pick(session.end, 'Sleep end');
-    if (to == null || !mounted) return;
+  Future<void> _saveSleepCorrection(
+    SleepSession session, {
+    SleepSession? edited,
+  }) async {
+    final database = ref.read(appDatabaseProvider);
+    final repository = ref.read(ringRepositoryProvider);
+    final dataVersion = ref.read(dataVersionProvider.notifier);
+    var correctedNight = edited?.night ?? session.night;
     try {
-      await ref.read(appDatabaseProvider).editSleep(session, from, to);
-      await ref
-          .read(ringRepositoryProvider)
-          .recomputeAfterSleepEdit(
-            session.night,
-            DateTime(to.year, to.month, to.day),
-          );
-      ref.read(dataVersionProvider.notifier).state++;
+      if (edited == null) {
+        correctedNight =
+            await database.resetSleepEdit(session) ?? session.night;
+      } else {
+        await database.editSleep(session, edited.start, edited.end);
+      }
     } on ArgumentError {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -82,13 +78,40 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
           ),
         );
       }
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save sleep times. Try again.'),
+          ),
+        );
+      }
+      return;
+    }
+    dataVersion.state++;
+    if (mounted) setState(() => _night = correctedNight);
+    try {
+      await repository.recomputeAfterSleepEdit(session.night, correctedNight);
+      dataVersion.state++;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Sleep times saved. Sync again to refresh your scores.',
+            ),
+          ),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final metrics = ref.watch(dailyMetricsProvider(_night)).value;
+    final metricsState = ref.watch(dailyMetricsProvider(_night));
+    final metrics = metricsState.value;
     final session = metrics?.sleep;
     final baselines = ref.watch(baselinesProvider(_night)).value ?? const {};
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
@@ -103,115 +126,114 @@ class _SleepScreenState extends ConsumerState<SleepScreen> {
         onChanged: (night) => setState(() => _night = night),
       ),
       children: [
-        DetailHeadline(
-          eyebrow: 'Asleep',
-          color: colors.sleep,
-          figure: HeroFigure.duration(
-            session?.asleepMinutes,
-            size: HeroFigure.pageSize,
-          ),
-          sentence: DayBrief.sleepSentence(
-            session,
-            goalMinutes: profile.sleepGoalMinutes,
-            baseline: baselines[BaselineMetric.sleepDuration],
-          ),
+        DataStatus(
+          value: metricsState,
+          onRetry: () => ref.invalidate(dailyMetricsProvider(_night)),
+          label: 'sleep',
         ),
-        if (session != null) ...[
-          TextButton.icon(
-            onPressed: () => _editSleep(session),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Correct sleep times'),
-          ),
-          if (session.originalStart != null)
-            TextButton(
-              onPressed: () async {
-                final originalNight = await ref
-                    .read(appDatabaseProvider)
-                    .resetSleepEdit(session);
-                await ref
-                    .read(ringRepositoryProvider)
-                    .recomputeAfterSleepEdit(
-                      session.night,
-                      originalNight ?? session.night,
-                    );
-                ref.read(dataVersionProvider.notifier).state++;
-              },
-              child: const Text('Use original ring times'),
+        if (metricsState.hasValue) ...[
+          DetailHeadline(
+            eyebrow: 'Asleep',
+            color: colors.sleep,
+            figure: AnimatedSleepDuration(
+              key: ValueKey(_night),
+              minutes: session?.asleepMinutes,
+              size: HeroFigure.pageSize,
             ),
-          const Text(
-            'Stages are ring estimates. Unknown periods remain unclassified.',
+            sentence: DayBrief.sleepSentence(
+              session,
+              goalMinutes: profile.sleepGoalMinutes,
+              baseline: baselines[BaselineMetric.sleepDuration],
+            ),
           ),
-          const Gap(28),
-          // The totals are set as figures in the row below, so the legend
-          // stays a colour key rather than repeating them.
-          Hypnogram(session: session, height: 150, legendDurations: false),
-          const Gap(22),
-          FactRow(
-            facts: [
-              Fact(
-                label: 'Deep',
-                value: Format.duration(session.minutesIn(SleepStage.deep)),
-                color: colors.deep,
+          if (session != null) ...[
+            TextButton.icon(
+              onPressed: () => _editSleep(session),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Correct sleep times'),
+            ),
+            if (session.originalStart != null)
+              TextButton(
+                onPressed: () => _saveSleepCorrection(session),
+                child: const Text('Use original ring times'),
               ),
-              Fact(
-                label: 'REM',
-                value: Format.duration(session.minutesIn(SleepStage.rem)),
-                color: colors.rem,
+            Text(
+              session.manualSleepMinutes > 0
+                  ? 'Includes ${Format.duration(session.manualSleepMinutes)} of manually logged sleep. Stages are ring estimates.'
+                  : 'Stages are ring estimates. Unknown periods remain unclassified.',
+            ),
+            const Gap(28),
+            // The totals are set as figures in the row below, so the legend
+            // stays a colour key rather than repeating them.
+            Hypnogram(session: session, height: 150, legendDurations: false),
+            const Gap(22),
+            FactRow(
+              facts: [
+                Fact(
+                  label: 'Deep',
+                  value: Format.duration(session.minutesIn(SleepStage.deep)),
+                  color: colors.deep,
+                ),
+                Fact(
+                  label: 'REM',
+                  value: Format.duration(session.minutesIn(SleepStage.rem)),
+                  color: colors.rem,
+                ),
+                // Not the wake-up count: the sentence above already says it.
+                Fact(
+                  label: 'Fell asleep in',
+                  value: session.latencyMinutes?.toString(),
+                  unit: 'min',
+                ),
+              ],
+            ),
+          ],
+          TextButton.icon(
+            onPressed: () => context.push(AppRoutes.schedule),
+            icon: const Icon(Icons.bedtime_outlined),
+            label: const Text('Sleep plan and patterns'),
+          ),
+          const Gap(8),
+          MoreDetails(
+            summary: session == null
+                ? 'Naps and bedtime pattern'
+                : 'Score, stages, efficiency, naps and bedtime pattern',
+            children: [
+              if (session != null) ...[
+                ScoreRow(
+                  kind: ScoreKind.sleep,
+                  score: score,
+                  color: colors.sleep,
+                  onTap: () =>
+                      context.push(AppRoutes.score(ScoreKind.sleep, _night)),
+                ),
+                const Rule(),
+                FactList(
+                  rows: [
+                    (
+                      'Recorded window',
+                      '${Format.time(session.start)} – '
+                          '${Format.time(session.end)} · '
+                          '${Format.duration(session.inBedMinutes)}',
+                    ),
+                    ('Woke up', '${session.wakeEpisodes}'),
+                    ('Efficiency', Format.percent(session.efficiency)),
+                  ],
+                ),
+                const Gap.section(),
+                const SectionHeader('Stages'),
+                _StageBreakdown(session: session),
+              ],
+              _Naps(night: _night),
+              const Gap.section(),
+              const SectionHeader(
+                'Bedtime regularity',
+                subtitle: 'Each bar spans 18:00 to noon the next day.',
               ),
-              // Not the wake-up count: the sentence above already says it.
-              Fact(
-                label: 'Fell asleep in',
-                value: session.latencyMinutes?.toString(),
-                unit: 'min',
-              ),
+              const _BedtimeRegularity(),
             ],
           ),
         ],
-        TextButton.icon(
-          onPressed: () => context.push('/schedule'),
-          icon: const Icon(Icons.bedtime_outlined),
-          label: const Text('Sleep plan and patterns'),
-        ),
-        const Gap(8),
-        MoreDetails(
-          summary: session == null
-              ? 'Naps and bedtime pattern'
-              : 'Score, stages, efficiency, naps and bedtime pattern',
-          children: [
-            if (session != null) ...[
-              ScoreRow(
-                kind: ScoreKind.sleep,
-                score: score,
-                color: colors.sleep,
-                onTap: () =>
-                    context.push(AppRoutes.score(ScoreKind.sleep, _night)),
-              ),
-              const Rule(),
-              FactList(
-                rows: [
-                  (
-                    'Recorded window',
-                    '${Format.time(session.start)} – '
-                        '${Format.time(session.end)} · '
-                        '${Format.duration(session.inBedMinutes)}',
-                  ),
-                  ('Woke up', '${session.wakeEpisodes}'),
-                  ('Efficiency', Format.percent(session.efficiency)),
-                ],
-              ),
-              const Gap.section(),
-              const SectionHeader('Stages'),
-              _StageBreakdown(session: session),
-            ],
-            _Naps(night: _night),
-            const Gap.section(),
-            const SectionHeader(
-              'Bedtime regularity',
-              subtitle: 'Each bar spans 18:00 to noon the next day.',
-            ),
-            const _BedtimeRegularity(),
-          ],
-        ),
       ],
     );
   }

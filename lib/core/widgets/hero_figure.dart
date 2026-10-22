@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -107,9 +108,56 @@ class HeroFigure extends StatelessWidget {
           ],
         ],
       ),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.fade,
+      softWrap: true,
+    );
+  }
+}
+
+/// Counts total minutes, so minutes roll naturally into hours. The final
+/// figure reserves its space and is the only value exposed to screen readers.
+class AnimatedSleepDuration extends StatelessWidget {
+  const AnimatedSleepDuration({
+    super.key,
+    required this.minutes,
+    this.size = HeroFigure.cardSize,
+  });
+
+  final int? minutes;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = minutes;
+    if (target == null || target <= 0) {
+      return HeroFigure.duration(null, size: size);
+    }
+    return Semantics(
+      label: '${target ~/ 60} hours ${target % 60} minutes asleep',
+      child: ExcludeSemantics(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: target.toDouble()),
+          duration: Motion.scaled(context, Motion.sleepCount),
+          curve: Motion.drawCurve,
+          builder: (context, value, _) {
+            final count = value.round();
+            return Stack(
+              children: [
+                Opacity(
+                  opacity: 0,
+                  child: HeroFigure.duration(target, size: size),
+                ),
+                HeroFigure(
+                  size: size,
+                  parts: [
+                    if (target >= 60) FigurePart('${count ~/ 60}', 'h', true),
+                    FigurePart('${count % 60}', 'm', true),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
 
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -128,8 +129,7 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
     final templatesAsync = ref.watch(gestureTemplatesProvider);
 
     return templatesAsync.when(
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const Scaffold(body: Center(child: HealthLoading())),
       error: (error, _) => Scaffold(
         appBar: AppBar(title: const Text('Gestures')),
         body: Center(child: Text('Could not load gestures: $error')),
@@ -145,22 +145,9 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
             ScreenContent(
               children: [
                 if (!status.isConnected)
-                  EmptyState(
-                    icon: status.isSearching
-                        ? Icons.bluetooth_searching
-                        : Icons.bluetooth_disabled,
-                    title: status.isSearching
-                        ? 'Looking for your ring'
-                        : 'Ring not connected',
-                    message: status.isSearching
-                        ? 'Keep it nearby — it connects on its own.'
-                        : 'Gesture training needs an active connection.',
-                    action: status.isSearching
-                        ? null
-                        : FilledButton(
-                            onPressed: repository.reconnect,
-                            child: const Text('Connect'),
-                          ),
+                  Text(
+                    'Connect your ring from the Ring tab to train a gesture.',
+                    style: theme.textTheme.bodyMedium,
                   )
                 else ...[
                   const SectionHeader(

@@ -74,6 +74,12 @@ class _RingModelState extends State<RingModel>
       widget.state == RingModelState.syncing;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {

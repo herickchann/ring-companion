@@ -81,10 +81,13 @@ class SectionHeader extends StatelessWidget {
     );
 
     if (onTap == null) return body;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: body,
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: body,
+      ),
     );
   }
 }

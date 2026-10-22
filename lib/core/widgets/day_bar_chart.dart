@@ -42,9 +42,38 @@ class _DayBarChartState extends State<DayBarChart>
   late final AnimationController _grow = AnimationController(
     vsync: this,
     duration: Motion.scoreDraw,
-  )..forward();
+  );
 
   int? _selected;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context)) {
+      _grow.value = 1;
+    } else if (_grow.value == 0 &&
+        !_grow.isAnimating &&
+        widget.intervals.isNotEmpty) {
+      _grow.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DayBarChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date ||
+        (oldWidget.intervals.isEmpty && widget.intervals.isNotEmpty)) {
+      if (Motion.reduced(context)) {
+        _grow.value = 1;
+      } else {
+        _grow.forward(from: 0);
+      }
+    }
+    if (oldWidget.date != widget.date ||
+        oldWidget.intervals.bucketSpan != widget.intervals.bucketSpan) {
+      _selected = null;
+    }
+  }
 
   /// Minutes each bar covers: an hour for an hourly log, otherwise the
   /// quarter-hour the protocol indexes by.
@@ -59,6 +88,7 @@ class _DayBarChartState extends State<DayBarChart>
   }
 
   void _select(Offset position, double width) {
+    if (width <= 0) return;
     final index = ((position.dx / width) * _slotCount).floor().clamp(
       0,
       _slotCount - 1,
@@ -94,8 +124,8 @@ class _DayBarChartState extends State<DayBarChart>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: 20,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 20),
           child: _selected == null
               ? Text(
                   peak == 0
@@ -121,6 +151,7 @@ class _DayBarChartState extends State<DayBarChart>
               onTapDown: (d) => _select(d.localPosition, width),
               onHorizontalDragUpdate: (d) => _select(d.localPosition, width),
               onHorizontalDragEnd: (_) => setState(() => _selected = null),
+              onHorizontalDragCancel: () => setState(() => _selected = null),
               child: Semantics(
                 label:
                     'Activity through the day. '
@@ -134,7 +165,9 @@ class _DayBarChartState extends State<DayBarChart>
                       slotMinutes: slotMinutes,
                       elapsed: elapsed,
                       peak: peak,
-                      grow: Motion.reduced(context) ? 1 : _grow.value,
+                      grow: Motion.reduced(context)
+                          ? 1
+                          : Motion.drawCurve.transform(_grow.value),
                       color: widget.color,
                       idleColor: colors.line,
                       selected: _selected,
@@ -215,7 +248,10 @@ class _DayBarPainter extends CustomPainter {
       }
 
       if (steps <= 0) continue;
-      final height = (steps * scale * grow).clamp(1.5, chartHeight);
+      final delay = (i / buckets.length) * 0.18;
+      final localGrow = ((grow - delay) / (1 - delay)).clamp(0.0, 1.0);
+      if (localGrow == 0) continue;
+      final height = (steps * scale * localGrow).clamp(1.5, chartHeight);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(

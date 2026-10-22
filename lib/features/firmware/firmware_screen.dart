@@ -298,10 +298,8 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
             if (!status.isConnected) ...[
               const Gap(12),
               Text(
-                'Your ring is not connected.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.inkFaint,
-                ),
+                'Connect your ring before installing firmware.',
+                style: theme.textTheme.bodySmall,
               ),
             ],
             if (_outcome != null) ...[

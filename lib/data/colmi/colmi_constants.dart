@@ -183,10 +183,8 @@ class ColmiLimits {
   /// Minutes in a day, the numerator for samples-per-day arithmetic.
   static const minutesPerDay = 1440;
 
-  /// Bounds for a single heart-rate reading, matching the published range of
-  /// this class of optical sensor — Apple documents 30–210 bpm for the same
-  /// hardware category. Outside it a value is a mis-parsed protocol byte or a
-  /// sensor that has lost the pulse, never a heartbeat.
+  /// App input bounds, not verified R09 sensor limits or clinical cutoffs.
+  /// A value outside this range remains unscored; its cause is unknown.
   static const minPlausibleBpm = 30;
   static const maxPlausibleBpm = 210;
 

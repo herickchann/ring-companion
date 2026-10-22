@@ -1,27 +1,22 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
-import 'package:ring_companion/features/routine/insight_card.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
-import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
-import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
-import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
+import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
 import 'package:ring_companion/core/widgets/ring_glyph.dart';
 import 'package:ring_companion/core/widgets/series_chart.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
-import 'package:ring_companion/core/widgets/sync_sonar.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
-import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/battery_report.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
-import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/day_brief.dart';
@@ -30,19 +25,15 @@ import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:ring_companion/features/activity/workout_sheet.dart';
 import 'package:ring_companion/features/body/body_screen.dart';
 import 'package:ring_companion/features/home/pillar_card.dart';
+import 'package:ring_companion/features/home/today_header.dart';
 import 'package:flutter/material.dart';
-import 'readiness_card.dart';
+import 'home_layout.dart';
 import 'connection_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// One sentence on the day, then the ring's three jobs: sleep, heart and
-/// activity, one figure each.
-///
-/// This page used to lead with three derived scores and follow them with a
-/// grid of every live reading, a hypnogram, day tags and the ring's own
-/// status — about fifteen figures before the first scroll. It now holds only
-/// what the ring measures, and each card opens the page with the rest.
+/// Measurements stay visible while the ring syncs. Guidance and device
+/// controls each have their own tab.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key});
 
@@ -50,212 +41,288 @@ class TodayScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    final now = DateTime.now();
-    final today = startOfDay(now);
-
+    final today = ref.watch(todayDateProvider);
+    // Keep freshness labels current even when the screen stays open.
+    ref.watch(minuteClockProvider);
     final repository = ref.watch(ringRepositoryProvider);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
-    final metrics = ref.watch(dailyMetricsProvider(today)).value;
+    final metricsState = ref.watch(dailyMetricsProvider(today));
+    final metrics = metricsState.value;
     final baselines = ref.watch(baselinesProvider(today)).value ?? const {};
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
-    final scoreList = ref.watch(scoresProvider(today)).value ?? const [];
-    final scores = {for (final score in scoreList) score.kind: score};
     final strain = ref.watch(strainReportProvider).value;
     final pendingWorkouts =
         ref.watch(pendingWorkoutsProvider).value ?? const [];
-
+    final activeWorkout = ref.watch(activeWorkoutProvider).value;
+    final layout = ref.watch(homeLayoutProvider).value ?? const HomeLayout();
     final restMode =
         ref.watch(routineSettingsProvider).value?['restMode'] == true;
     final movementGoal =
         ref.watch(movementGoalProvider).value?.steps ?? profile.stepGoal;
     final session = metrics?.sleep;
     final resting = metrics?.restingHeartRate?.round();
+    final latestHeart = metrics?.heartRateSamples.lastOrNull;
     final steps = metrics?.activityIntervals.isNotEmpty == true
         ? metrics?.steps
         : null;
 
-    return AppScreen(
-      title: _greeting(now),
-      onRefresh: () => repository.syncNow(),
-      actions: [
-        IconButton(
-          tooltip: 'Ring',
-          onPressed: () => context.go(AppRoutes.ring),
-          icon: _RingPip(
-            status: status,
-            battery:
-                ref.watch(batteryReportProvider).value ?? const BatteryReport(),
+    Widget card(HomeMetric metric, bool compact) {
+      final size = compact ? 30.0 : 36.0;
+      return switch (metric) {
+        HomeMetric.sleep => PillarCard(
+          compact: compact,
+          glyph: RingGlyphKind.sleep,
+          label: 'Sleep',
+          color: colors.sleep,
+          figure: AnimatedSleepDuration(
+            minutes: session?.asleepMinutes,
+            size: size,
           ),
+          caption: DayBrief.sleepCaption(
+            session,
+            goalMinutes: profile.sleepGoalMinutes,
+            baseline: baselines[BaselineMetric.sleepDuration],
+          ),
+          visual: session == null ? null : _NightStrip(session: session),
+          onTap: () => context.push(AppRoutes.sleep(today)),
         ),
-      ],
-      slivers: [
-        ScreenContent(
-          children: [
-            Text(Format.longDate(today), style: theme.textTheme.bodySmall),
-            const Gap(24),
-            ConnectionCard(status: status, onSync: () => repository.syncNow()),
-            if (status.isPaired) const Gap(24),
-
-            // Sync takes the summary's place while it runs. A sentence about
-            // numbers that are about to change invites reading them.
-            if (status.sync.isRunning)
-              Center(child: SyncSonar(progress: status.sync))
-            else
-              status.isPaired
-                  ? ReadinessCard(
-                      score:
-                          scores[ScoreKind.readiness] ??
-                          DailyScore.unavailable(
-                            kind: ScoreKind.readiness,
-                            date: today,
-                            availability: ScoreAvailability.noData,
-                          ),
-                    )
-                  : _Summary(scores: scores, status: status),
-            const InsightCard(),
-
-            // Only when there is something to say. A standing "all clear"
-            // would be one more line to read past every morning.
-            if (strain != null && strain.isNotable) ...[
-              const Gap(20),
-              Entrance(child: _BodyWatch(report: strain)),
-            ],
-
-            // A session the app found and is not sure about. One at a time:
-            // a stack of questions reads as a chore, and answering the newest
-            // reveals the next.
-            if (pendingWorkouts.isNotEmpty) ...[
-              const Gap(20),
-              Entrance(
-                child: _WorkoutAsk(
-                  workout: pendingWorkouts.first,
-                  more: pendingWorkouts.length - 1,
-                ),
-              ),
-            ],
-
-            const Gap(26),
-            Entrance(
-              child: PillarCard(
-                glyph: RingGlyphKind.sleep,
-                label: 'Sleep',
-                color: colors.sleep,
-                figure: HeroFigure.duration(session?.asleepMinutes),
-                caption: DayBrief.sleepCaption(
-                  session,
-                  goalMinutes: profile.sleepGoalMinutes,
-                  baseline: baselines[BaselineMetric.sleepDuration],
-                ),
-                visual: session == null ? null : _NightStrip(session: session),
-                onTap: () => context.push(AppRoutes.sleep(today)),
-              ),
-            ),
-            const Gap(10),
-            Entrance(
-              delay: Motion.scoreStagger,
-              child: PillarCard(
-                glyph: RingGlyphKind.heart,
-                label: 'Heart',
-                color: colors.alert,
-                figure: HeroFigure.value(
-                  resting?.toString(),
-                  unit: 'bpm resting',
-                ),
-                caption: DayBrief.heartCaption(
+        HomeMetric.heart => PillarCard(
+          compact: compact,
+          glyph: RingGlyphKind.heart,
+          label: 'Heart rate',
+          color: colors.alert,
+          figure: HeroFigure.value(
+            (latestHeart?.bpm ?? resting)?.toString(),
+            unit: 'bpm',
+            size: size,
+          ),
+          caption: latestHeart == null
+              ? DayBrief.heartCaption(
                   resting,
                   baseline: baselines[BaselineMetric.restingHeartRate],
                   nightSamples: metrics?.nightHeartRateSamples ?? 0,
+                )
+              : 'Latest · ${Format.time(latestHeart.timestamp)}'
+                    '${resting == null ? '' : '\n$resting bpm resting'}',
+          visual: _HeartTrace.fits(metrics)
+              ? _HeartTrace(metrics: metrics!)
+              : null,
+          onTap: () => context.push(AppRoutes.heart(today)),
+        ),
+        HomeMetric.activity => PillarCard(
+          compact: compact,
+          glyph: RingGlyphKind.activity,
+          label: 'Activity',
+          color: colors.activity,
+          figure: HeroFigure.value(
+            steps == null ? null : Format.count(steps),
+            unit: compact ? null : 'steps',
+            size: size,
+          ),
+          caption: restMode
+              ? 'Rest mode · no step target'
+              : DayBrief.activityCaption(
+                  steps ?? 0,
+                  goal: movementGoal,
+                  isToday: true,
                 ),
-                visual: _HeartTrace.fits(metrics)
-                    ? _HeartTrace(metrics: metrics!)
-                    : null,
-                onTap: () => context.push(AppRoutes.heart(today)),
-              ),
-            ),
-            const Gap(10),
-            Entrance(
-              delay: Motion.scoreStagger * 2,
-              child: PillarCard(
-                glyph: RingGlyphKind.activity,
-                label: 'Activity',
-                color: colors.activity,
-                figure: HeroFigure.value(
-                  steps == null ? null : Format.count(steps),
-                  unit: 'steps',
+          visual: steps == null || restMode
+              ? null
+              : GoalBar(
+                  progress: movementGoal > 0 ? steps / movementGoal : 0,
+                  color: colors.activity,
+                  height: 6,
                 ),
-                caption: restMode
-                    ? 'Rest mode · tracking without a target'
-                    : DayBrief.activityCaption(
-                        steps ?? 0,
-                        goal: movementGoal,
-                        isToday: true,
-                      ),
-                visual: steps == null || restMode
-                    ? null
-                    : GoalBar(
-                        progress: steps / movementGoal,
-                        color: colors.activity,
-                        height: 6,
-                      ),
-                onTap: () => context.push(AppRoutes.activity(today)),
-              ),
+          action: TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: colors.activity,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 48),
             ),
+            onPressed: () => context.push(AppRoutes.workout),
+            icon: Icon(
+              activeWorkout == null
+                  ? Icons.play_arrow_rounded
+                  : Icons.fitness_center,
+              size: 18,
+            ),
+            label: Text(
+              activeWorkout == null ? 'Start workout' : 'Return to workout',
+            ),
+          ),
+          onTap: () => context.push(AppRoutes.activity(today)),
+        ),
+      };
+    }
+
+    return AppScreen(
+      title: 'Today',
+      compactHeader: true,
+      onRefresh: () => repository.syncNow(),
+      headerSliver: TodayHeader(
+        date: today,
+        status: status,
+        battery:
+            ref.watch(batteryReportProvider).value ?? const BatteryReport(),
+        onCustomize: () => showHomeLayoutSheet(context, layout),
+      ),
+      slivers: [
+        ScreenContent(
+          children: [
+            const Gap(16),
+            if (!status.isPaired) ...[_PairPrompt(), const Gap(16)],
+            // Connection status lives in the global strip; only active sync
+            // progress and sync failures need space within Today.
+            ConnectionCard(status: status),
+            if (status.isPaired &&
+                status.isConnected &&
+                (status.sync.isRunning ||
+                    status.errorMessage != null ||
+                    status.sync.error != null))
+              const Gap(12),
+            DataStatus(
+              value: metricsState,
+              label: 'readings',
+              onRetry: () => ref.invalidate(dailyMetricsProvider(today)),
+            ),
+            if (metricsState.hasValue) ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns =
+                      MediaQuery.textScalerOf(context).scale(1) > 1.2 ||
+                          constraints.maxWidth < 300
+                      ? 1
+                      : constraints.maxWidth >= 720
+                      ? 3
+                      : 2;
+                  // Each row sizes to its tallest card, including wrapped
+                  // captions and missing readings, without fixed card heights.
+                  return Column(
+                    children: [
+                      for (
+                        var start = 0;
+                        start < layout.order.length;
+                        start += columns
+                      ) ...[
+                        if (start > 0) const Gap(12),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (
+                                var i = start;
+                                i < start + columns && i < layout.order.length;
+                                i++
+                              ) ...[
+                                if (i > start) const SizedBox(width: 12),
+                                Expanded(
+                                  key: ValueKey(layout.order[i]),
+                                  child: card(
+                                    layout.order[i],
+                                    columns > 1 &&
+                                        !(columns == 2 &&
+                                            start == layout.order.length - 1),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              if (layout.showBody &&
+                  metrics != null &&
+                  (metrics.skinTemperature != null ||
+                      metrics.averageHrv != null ||
+                      metrics.averageStress != null ||
+                      metrics.spO2Samples.isNotEmpty)) ...[
+                const Gap(28),
+                Text('Body readings', style: theme.textTheme.titleMedium),
+                const Gap(16),
+                StatGrid(
+                  columns: MediaQuery.textScalerOf(context).scale(1) > 1.2
+                      ? 1
+                      : 2,
+                  children: [
+                    if (metrics.skinTemperature != null)
+                      MetricTile(
+                        label: 'Skin temperature',
+                        value: metrics.skinTemperature!.toStringAsFixed(1),
+                        unit: '°C',
+                        detail: 'Overnight average',
+                        onTap: () => context.push(
+                          AppRoutes.heart(today, signal: 'temperature'),
+                        ),
+                      ),
+                    if (metrics.averageHrv != null)
+                      MetricTile(
+                        label: 'Ring HRV',
+                        value: metrics.averageHrv!.round().toString(),
+                        detail: 'Ring-reported index',
+                        onTap: () =>
+                            context.push(AppRoutes.heart(today, signal: 'hrv')),
+                      ),
+                    if (metrics.spO2Samples.isNotEmpty)
+                      MetricTile(
+                        label: 'Oxygen range',
+                        value:
+                            '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
+                            '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
+                        unit: '%',
+                        detail: 'Reported hourly ranges',
+                        onTap: () => context.push(
+                          AppRoutes.heart(today, signal: 'oxygen'),
+                        ),
+                      ),
+                    if (metrics.averageStress != null)
+                      MetricTile(
+                        label: 'Ring stress',
+                        value: metrics.averageStress!.round().toString(),
+                        detail: 'Ring-reported index',
+                        onTap: () => context.push(
+                          AppRoutes.heart(today, signal: 'stress'),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+            if (strain != null && strain.isNotable) ...[
+              const Gap(24),
+              _BodyWatch(report: strain),
+            ],
+            if (pendingWorkouts.isNotEmpty) ...[
+              const Gap(24),
+              _WorkoutAsk(
+                workout: pendingWorkouts.first,
+                more: pendingWorkouts.length - 1,
+              ),
+            ],
           ],
         ),
       ],
     );
   }
-
-  static String _greeting(DateTime now) => switch (now.hour) {
-    >= 5 && < 12 => 'Good morning',
-    >= 12 && < 18 => 'Good afternoon',
-    _ => 'Good evening',
-  };
 }
 
-/// The one sentence on the page that is a conclusion rather than a reading.
-class _Summary extends StatelessWidget {
-  const _Summary({required this.scores, required this.status});
-
-  final Map<ScoreKind, DailyScore> scores;
-  final RingStatus status;
-
+class _PairPrompt extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodyLarge?.copyWith(fontSize: 17.5);
-
-    if (!status.isPaired) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Pair your ring to start recording sleep, heart rate and '
-            'activity.',
-            style: style,
-          ),
-          const Gap(16),
-          FilledButton(
-            onPressed: () => context.push(AppRoutes.pairing),
-            child: const Text('Pair a ring'),
-          ),
-        ],
-      );
-    }
-
-    // Readiness weighs every signal against your baseline and names the
-    // weakest, which makes its sentence the best single summary of the day
-    // even though its number is no longer on this page.
-    final readiness = scores[ScoreKind.readiness];
-    final sleep = scores[ScoreKind.sleep];
-    final message = readiness?.summary.isNotEmpty == true
-        ? readiness!.summary
-        : sleep?.summary.isNotEmpty == true
-        ? sleep!.summary
-        : 'Sync your ring to see how you are doing today.';
-
-    return Text(message, style: style);
-  }
+  Widget build(BuildContext context) => GlassSurface(
+    radius: 16,
+    child: Material(
+      color: Colors.transparent,
+      child: ListTile(
+        leading: const Icon(Icons.add_circle_outline),
+        title: const Text('Pair your ring'),
+        subtitle: const Text('Start recording sleep, heart rate and activity'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(AppRoutes.pairing),
+      ),
+    ),
+  );
 }
 
 /// The strain watch's verdict, set under the summary when the last few
@@ -443,141 +510,6 @@ class _HeartTrace extends StatelessWidget {
         color: context.colors.alert,
         baseline: metrics.restingHeartRate,
         height: 32,
-      ),
-    );
-  }
-}
-
-/// The ring's state in the corner of Today, in one of three unmistakable
-/// forms: the charge when linked, a breathing glyph and "Connecting" while
-/// the app looks for it, and "Offline" when it has stopped looking.
-///
-/// Greying the last charge was the only signal before, and a grey number
-/// reads the same whether the app is about to connect or never will.
-class _RingPip extends StatefulWidget {
-  const _RingPip({required this.status, required this.battery});
-
-  final RingStatus status;
-  final BatteryReport battery;
-
-  @override
-  State<_RingPip> createState() => _RingPipState();
-}
-
-class _RingPipState extends State<_RingPip>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _breath = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  bool get _searching => widget.status.isPaired && widget.status.isSearching;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncBreath();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RingPip old) {
-    super.didUpdateWidget(old);
-    _syncBreath();
-  }
-
-  void _syncBreath() {
-    if (_searching && !Motion.reduced(context)) {
-      if (!_breath.isAnimating) _breath.repeat(reverse: true);
-    } else {
-      _breath.stop();
-      _breath.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _breath.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final status = widget.status;
-    if (!status.isPaired) {
-      return Icon(Icons.add_circle_outline, color: colors.inkMuted);
-    }
-
-    final battery = widget.battery;
-    final (String label, Color color, String semantics) = switch (status) {
-      // A ring holding its post-charge level says nothing: the glyph alone is
-      // the "all is well". Words appear only once the charge starts moving,
-      // which on this firmware is the only moment the number means anything —
-      // it reads 100 until it collapses, so a threshold on the level itself
-      // would never get to speak.
-      _ when status.isConnected => (
-        battery.level == null ? '—' : '${battery.level}%',
-        switch (battery.trend) {
-          BatteryTrend.falling when battery.needsAttention => colors.alert,
-          BatteryTrend.falling => colors.awake,
-          _ => colors.inkMuted,
-        },
-        switch (battery.trend) {
-          BatteryTrend.falling =>
-            'Ring connected, battery at ${battery.level} percent '
-                'and falling.',
-          _ => 'Ring connected.',
-        },
-      ),
-      _ when _searching => (
-        'Connecting',
-        colors.inkMuted,
-        'Connecting to your ring.',
-      ),
-      _ => ('Offline', colors.inkFaint, 'Ring offline.'),
-    };
-
-    final textStyle = AppTheme.numeral(
-      Theme.of(context).textTheme.bodySmall,
-    )?.copyWith(color: color, fontWeight: FontWeight.w600);
-
-    // The glyph breathes only while connecting; everywhere else it holds
-    // still, so motion itself means "working on it".
-    final glyph = FadeTransition(
-      opacity: _breath.drive(
-        Tween<double>(
-          begin: 0.3,
-          end: 1,
-        ).chain(CurveTween(curve: Curves.easeInOut)),
-      ),
-      child: IconTheme(
-        data: IconThemeData(color: color, size: 16),
-        child: RingGlyph(
-          RingGlyphKind.today,
-          // Hollow when offline, filled once there is something to talk to.
-          selected: status.isConnected || _searching,
-        ),
-      ),
-    );
-
-    return Semantics(
-      label: semantics,
-      liveRegion: true,
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          glyph,
-          if (label.isNotEmpty) ...[
-            const SizedBox(width: 5),
-            AnimatedSwitcher(
-              duration: Motion.scaled(context, Motion.quick),
-              transitionBuilder: (child, animation) =>
-                  FadeTransition(opacity: animation, child: child),
-              child: Text(label, key: ValueKey(label), style: textStyle),
-            ),
-          ],
-        ],
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -28,6 +30,7 @@ class TrendsScreen extends ConsumerStatefulWidget {
 
 class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   int _window = 30;
+  int _category = 0;
 
   /// Eight metrics in one flat column gave every one of them the same
   /// weight, which is false: resting heart rate and step count do not answer
@@ -66,98 +69,234 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final history = ref.watch(historyProvider(_window)).value ?? [];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Opaque fills keep the filters distinct over the tinted panel. Deepen
+    // the light-theme teal so white selected labels stay readable.
+    final selectedFill = isDark
+        ? colors.deep
+        : Color.alphaBlend(colors.ink.withValues(alpha: 0.2), colors.deep);
+    final selectedInk = isDark ? colors.ground : colors.surface;
+    final filterOutline = Color.alphaBlend(
+      colors.inkMuted.withValues(alpha: 0.75),
+      colors.surface,
+    );
+    final historyState = ref.watch(historyProvider(_window));
+    final history = historyState.value ?? [];
     final prefs = ref.watch(preferencesProvider).value;
 
+    final group = _groups[_category];
+    final metrics = group.metrics
+        .where((metric) => _hasEnough(metric, history))
+        .toList();
+    final accent = switch (_category) {
+      0 => colors.readiness,
+      1 => colors.sleep,
+      2 => colors.vitals,
+      _ => colors.activity,
+    };
     return AppScreen(
       title: 'Trends',
+      compactHeader: true,
       slivers: [
         ScreenContent(
           children: [
-            SectionHeader(
-              'Your week',
-              rule: false,
-              subtitle:
-                  'The last seven nights against the four weeks before '
-                  'them.',
-              onTap: () => context.push(AppRoutes.body),
-            ),
-            const _WeekReview(),
-            const Gap.section(),
-            // Tagging lives beside the analysis it feeds rather than on
-            // Today, where it was the one block asking for something on a
-            // page otherwise telling you things.
-            const SectionHeader(
-              'Your daily journal',
-              subtitle: 'What happened today, so these trends can weigh it.',
-            ),
-            DayTagBar(date: startOfDay(DateTime.now())),
-            const Gap.section(),
-            // The range picker rides with the content rather than pinned
-            // under the title: it belongs to the charts it changes, and a
-            // control band that never scrolls away costs a screen's worth of
-            // height on every page.
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 7, label: Text('7 days')),
-                  ButtonSegment(value: 30, label: Text('30 days')),
-                  ButtonSegment(value: 90, label: Text('90 days')),
-                ],
-                selected: {_window},
-                showSelectedIcon: false,
-                onSelectionChanged: (selection) {
-                  Haptics.tap();
-                  setState(() => _window = selection.first);
-                },
-              ),
-            ),
-            const Gap(34),
-            if (!history.any((day) => day.hasAnyData))
-              const EmptyState(
-                icon: Icons.show_chart,
-                title: 'Not enough history yet',
-                message:
-                    'Trends need a few days of synced data. Wear the '
-                    'ring and sync each morning.',
-              )
-            else ...[
-              for (var g = 0; g < _groups.length; g++)
-                if (_groups[g].metrics.any((m) => _hasEnough(m, history))) ...[
-                  SectionHeader(_groups[g].title, rule: g > 0),
-                  for (final metric in _groups[g].metrics.where(
-                    (m) => _hasEnough(m, history),
-                  ))
-                    _MetricRow(
-                      metric: metric,
-                      history: history,
-                      color: _colorFor(colors, metric),
-                      first:
-                          metric ==
-                          _groups[g].metrics.firstWhere(
-                            (m) => _hasEnough(m, history),
-                          ),
+            const Gap(8),
+            DashboardPanel(
+              accent: accent,
+              ambient: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your trends',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const Gap(6),
+                  Text(
+                    'Explore how your readings change over time.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const Gap(18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<int>(
+                      style: ButtonStyle(
+                        backgroundColor: WidgetStateProperty.resolveWith(
+                          (states) => states.contains(WidgetState.selected)
+                              ? selectedFill
+                              : colors.surfaceRaised,
+                        ),
+                        foregroundColor: WidgetStateProperty.resolveWith(
+                          (states) => states.contains(WidgetState.selected)
+                              ? selectedInk
+                              : colors.ink,
+                        ),
+                        side: WidgetStatePropertyAll(
+                          BorderSide(color: filterOutline),
+                        ),
+                      ),
+                      segments: const [
+                        ButtonSegment(value: 7, label: Text('7 days')),
+                        ButtonSegment(value: 30, label: Text('30 days')),
+                        ButtonSegment(value: 90, label: Text('90 days')),
+                      ],
+                      selected: {_window},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (selection) {
+                        Haptics.tap();
+                        setState(() => _window = selection.first);
+                      },
                     ),
-                  const Gap.section(),
+                  ),
                 ],
-              const SectionHeader(
-                'Patterns in your data',
-                subtitle:
-                    'Exploratory associations, not proof of cause. At least 14 paired days are needed; other factors may explain a pattern.',
               ),
-              _Correlations(history: history),
-              const Gap.section(),
-              const SectionHeader(
-                'Journal comparisons',
-                subtitle:
-                    'At least five days in each group. Unmarked days may still include the same habit.',
+            ),
+            const Gap(16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < _groups.length; i++)
+                  ChoiceChip(
+                    label: Text(_groups[i].title),
+                    selected: _category == i,
+                    backgroundColor: colors.surfaceRaised,
+                    selectedColor: selectedFill,
+                    side: BorderSide(
+                      color: _category == i ? selectedFill : filterOutline,
+                    ),
+                    labelStyle: TextStyle(
+                      color: _category == i ? selectedInk : colors.ink,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                    showCheckmark: false,
+                    onSelected: (_) {
+                      Haptics.tap();
+                      setState(() => _category = i);
+                    },
+                  ),
+              ],
+            ),
+            const Gap(16),
+            DataStatus(
+              value: historyState,
+              label: 'trends',
+              onRetry: () => ref.invalidate(historyProvider(_window)),
+            ),
+            if (historyState.hasValue) ...[
+              DashboardPanel(
+                key: ValueKey('$_category-$_window'),
+                accent: accent,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Gap(4),
+                    Text(
+                      'Latest reading · compared with this period’s average',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (metrics.isEmpty) ...[
+                      const Gap(20),
+                      Icon(Icons.show_chart_rounded, color: accent),
+                      const Gap(10),
+                      Text(
+                        'A little more history needed',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const Gap(6),
+                      Text(
+                        'Sync at least three days of ${group.title.toLowerCase()} readings in this period to see a trend. Missing readings stay unknown.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ] else
+                      for (var i = 0; i < metrics.length; i++)
+                        _MetricRow(
+                          metric: metrics[i],
+                          history: history,
+                          color: _colorFor(colors, metrics[i]),
+                          first: i == 0,
+                        ),
+                  ],
+                ),
               ),
-              _TagImpact(history: history),
+              const Gap(20),
+              DashboardDisclosure(
+                title: 'Your weekly review',
+                icon: Icons.calendar_view_week_outlined,
+                subtitle: 'Recent nights compared with your usual range',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _WeekReview(),
+                    TextButton.icon(
+                      onPressed: () => context.push(AppRoutes.body),
+                      icon: const Icon(Icons.arrow_forward, size: 18),
+                      label: const Text('Recovery details'),
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(12),
+              DashboardDisclosure(
+                title: 'Day context',
+                icon: Icons.edit_note_rounded,
+                subtitle: 'Add tags to help explain changes',
+                child: DayTagBar(date: ref.watch(todayDateProvider)),
+              ),
+              const Gap(12),
+              DashboardDisclosure(
+                title: 'Patterns & comparisons',
+                icon: Icons.insights_outlined,
+                subtitle: 'Explore relationships in your data',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Patterns in your data',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Gap(6),
+                    Text(
+                      'Exploratory associations, not proof of cause. At least 14 paired days are needed; other factors may explain a pattern.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const Gap(12),
+                    _Correlations(history: history),
+                    const Gap(20),
+                    const Rule(),
+                    const Gap(16),
+                    Text(
+                      'Journal comparisons',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Gap(6),
+                    Text(
+                      'At least five days in each group. Unmarked days may still include the same habit.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const Gap(12),
+                    _TagImpact(history: history),
+                    TextButton.icon(
+                      onPressed: () => context.push(AppRoutes.experiments),
+                      icon: const Icon(Icons.science_outlined, size: 18),
+                      label: const Text('Personal experiments'),
+                    ),
+                  ],
+                ),
+              ),
               if (prefs?.cycleInsights ?? false) ...[
-                const Gap.section(),
-                const SectionHeader('Cycle insights'),
-                const _CycleCard(),
+                const Gap(12),
+                const DashboardDisclosure(
+                  title: 'Cycle insights',
+                  icon: Icons.calendar_month_outlined,
+                  subtitle: 'Descriptive skin-temperature history',
+                  child: _CycleCard(),
+                ),
               ],
             ],
           ],
@@ -179,11 +318,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   };
 }
 
-/// One metric as a row rather than a card.
-///
-/// A card per metric spends a border and a shadow announcing that resting
-/// heart rate is a separate object from HRV, which nobody was confused about.
-/// A row spends that space on the sparkline instead.
+/// Related metrics share a category panel, with an actual sample count and
+/// gaps preserved in each sparkline.
 class _MetricRow extends StatelessWidget {
   const _MetricRow({
     required this.metric,
@@ -218,23 +354,30 @@ class _MetricRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Expanded(
-                    child: Text(
-                      BaselineMetric.labelOf(metric),
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Text(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final title = Text(
+                    BaselineMetric.labelOf(metric),
+                    style: theme.textTheme.titleSmall,
+                  );
+                  final value = Text(
                     _format(metric, latest),
                     style: AppTheme.numeral(theme.textTheme.titleMedium),
-                  ),
-                ],
+                  );
+                  return constraints.maxWidth < 280 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.3
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [title, const Gap(6), value],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: title),
+                            const SizedBox(width: 12),
+                            value,
+                          ],
+                        );
+                },
               ),
               const SizedBox(height: 3),
               Text(
@@ -283,12 +426,9 @@ class _WeekReview extends ConsumerWidget {
     if (week == null) return const SizedBox.shrink();
 
     if (week.review.isEmpty) {
-      return const EmptyState(
-        icon: Icons.calendar_view_week_outlined,
-        title: 'No notable changes to review',
-        message:
-            'A weekly review needs about a week of nights, and a few '
-            'weeks before them to compare against.',
+      return Text(
+        'No weekly findings to show yet. Comparisons need enough recent nights and baseline history.',
+        style: theme.textTheme.bodySmall,
       );
     }
 
@@ -298,10 +438,7 @@ class _WeekReview extends ConsumerWidget {
         Text(
           '${ref.watch(historyProvider(7)).value?.where((d) => d.sleep?.isUsable == true).length ?? 0} of 7 sleeps usable. Missing measurements stay unknown.',
         ),
-        TextButton(
-          onPressed: () => context.push('/experiments'),
-          child: const Text('Try a personal experiment'),
-        ),
+
         for (var i = 0; i < week.review.length; i++) ...[
           if (i > 0) const Rule(),
           Padding(

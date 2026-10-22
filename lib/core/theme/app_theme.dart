@@ -23,6 +23,9 @@ class AppTheme {
   /// past it to the screen edge.
   static const gutter = 22.0;
 
+  /// Padding for tabbed detail views that use a regular ListView.
+  static const contentPadding = EdgeInsets.fromLTRB(gutter, 14, gutter, 52);
+
   /// Re-sets [style] in the numeral face.
   ///
   /// Applied at the call site rather than baked into the display and headline
@@ -196,18 +199,30 @@ class AppTheme {
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          textStyle: const TextStyle(
-            fontFamily: family,
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
-            letterSpacing: -0.1,
-          ),
-        ),
+        style:
+            FilledButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              shadowColor: colors.deep.withValues(alpha: 0.38),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: family,
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                letterSpacing: -0.1,
+              ),
+            ).copyWith(
+              elevation: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.disabled)) return 0;
+                if (states.contains(WidgetState.pressed)) return 1;
+                if (states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.focused)) {
+                  return 5;
+                }
+                return 3;
+              }),
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(

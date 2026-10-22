@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -37,60 +38,68 @@ class BodyScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final report = ref.watch(strainReportProvider).value;
+    final reportState = ref.watch(strainReportProvider);
+    final report = reportState.value;
     final week = ref.watch(bodyWeekProvider).value;
     final signature = ref.watch(illnessSignatureProvider).value;
     final readable = report?.readableNights ?? 0;
 
     return DetailScreen(
-      title: 'Body',
+      title: 'Recovery signals',
       children: [
-        DetailHeadline(
-          eyebrow: report?.headline ?? 'Last seven nights',
-          color: accentFor(colors, report?.level ?? StrainLevel.unknown),
-          figure: HeroFigure.value(
-            readable == 0 ? null : '${report!.strainedNights}',
-            unit: 'of $readable nights strained',
-            size: HeroFigure.pageSize,
+        DataStatus(
+          value: reportState,
+          label: 'recovery signals',
+          onRetry: () => ref.invalidate(strainReportProvider),
+        ),
+        if (reportState.hasValue) ...[
+          DetailHeadline(
+            eyebrow: report?.headline ?? 'Last seven nights',
+            color: accentFor(colors, report?.level ?? StrainLevel.unknown),
+            figure: HeroFigure.value(
+              readable == 0 ? null : '${report!.strainedNights}',
+              unit: 'of $readable nights strained',
+              size: HeroFigure.pageSize,
+            ),
+            sentence: report?.sentence ?? '',
           ),
-          sentence: report?.sentence ?? '',
-        ),
-        const Gap(20),
-        const _UnwellToggle(),
-        if (report != null && readable > 0) ...[
-          const Gap(30),
-          _NightGrid(report: report),
+          const Gap(20),
+          const _UnwellToggle(),
+          if (report != null && readable > 0) ...[
+            const Gap(30),
+            _NightGrid(report: report),
+          ],
+          const Gap.section(),
+          const SectionHeader(
+            'Temperature this week',
+            subtitle:
+                'Each night against your usual. Finger temperature means '
+                'something as a change, never as a value.',
+          ),
+          if (week != null) _TemperatureWeek(week: week),
+          const Gap.section(),
+          const SectionHeader(
+            'The rest of the week',
+            subtitle: 'Each against the four weeks before it.',
+          ),
+          if (week != null) _WeekFacts(week: week),
+          const Gap.section(),
+          const SectionHeader(
+            'Your pattern',
+            subtitle:
+                'What your signals did around the days you marked as '
+                'feeling unwell.',
+          ),
+          if (signature != null) _Pattern(signature: signature),
+          const Gap.section(),
+          Notice(
+            message:
+                'This compares your nights with your own usual. It is not '
+                'a medical assessment, and how you feel always outranks what a '
+                'ring reads.',
+            accent: colors.inkFaint,
+          ),
         ],
-        const Gap.section(),
-        const SectionHeader(
-          'Temperature this week',
-          subtitle:
-              'Each night against your usual. Finger temperature means '
-              'something as a change, never as a value.',
-        ),
-        if (week != null) _TemperatureWeek(week: week),
-        const Gap.section(),
-        const SectionHeader(
-          'The rest of the week',
-          subtitle: 'Each against the four weeks before it.',
-        ),
-        if (week != null) _WeekFacts(week: week),
-        const Gap.section(),
-        const SectionHeader(
-          'Your pattern',
-          subtitle:
-              'What your signals did around the days you marked as '
-              'feeling unwell.',
-        ),
-        if (signature != null) _Pattern(signature: signature),
-        const Gap.section(),
-        Notice(
-          message:
-              'This compares your nights with your own usual. It is not '
-              'a medical assessment, and how you feel always outranks what a '
-              'ring reads.',
-          accent: colors.inkFaint,
-        ),
       ],
     );
   }

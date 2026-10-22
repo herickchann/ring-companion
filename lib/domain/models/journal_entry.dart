@@ -1,4 +1,22 @@
-enum JournalKind { caffeine, meal, period, energy, rested, dayType, breathing }
+enum JournalKind {
+  caffeine,
+  meal,
+  period,
+  energy,
+  rested,
+  dayType,
+  breathing;
+
+  String get label => switch (this) {
+    caffeine => 'Caffeine',
+    meal => 'Meal',
+    period => 'Period start',
+    energy => 'Energy',
+    rested => 'Feeling rested',
+    dayType => 'Day type',
+    breathing => 'Breathing session',
+  };
+}
 
 class JournalEntry {
   const JournalEntry({

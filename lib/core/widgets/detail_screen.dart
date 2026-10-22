@@ -2,6 +2,7 @@ import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:flutter/material.dart';
 
@@ -16,6 +17,7 @@ class DetailScreen extends StatelessWidget {
     super.key,
     required this.title,
     this.pager,
+    this.bottomBar,
     required this.children,
   });
 
@@ -24,19 +26,28 @@ class DetailScreen extends StatelessWidget {
   /// Absent on a page that reads a span of days rather than one.
   final DayPager? pager;
   final List<Widget> children;
+  final Widget? bottomBar;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            title: Text(title),
-            actions: [?pager, const SizedBox(width: 6)],
-          ),
-          ScreenContent(children: [const Gap(14), ...children]),
-        ],
+      extendBody: bottomBar != null,
+      bottomNavigationBar: bottomBar,
+      body: FrostedBackdrop(
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              title: Text(title),
+              actions: [?pager, const SizedBox(width: 6)],
+            ),
+            ScreenContent(children: [const Gap(14), ...children]),
+            if (bottomBar != null)
+              SliverToBoxAdapter(
+                child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+              ),
+          ],
+        ),
       ),
     );
   }

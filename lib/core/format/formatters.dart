@@ -10,12 +10,18 @@ class Format {
   static final _dayMonth = DateFormat('d MMM');
   static final _longDate = DateFormat('EEEE d MMMM');
   static final _weekdayLong = DateFormat('EEEE');
+  static final _date = DateFormat('d MMM y');
 
   static String time(DateTime value) => _time.format(value);
+  static String clockTime(int minutes) =>
+      '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
   static String weekday(DateTime value) => _weekday.format(value);
   static String dayMonth(DateTime value) => _dayMonth.format(value);
   static String longDate(DateTime value) => _longDate.format(value);
   static String weekdayLong(DateTime value) => _weekdayLong.format(value);
+  static String dateTime(DateTime value) =>
+      '${_date.format(value)} · ${time(value)}';
 
   /// `7h 42m`, or `42m` when under an hour.
   static String duration(int minutes) {

@@ -116,10 +116,13 @@ class MetricTile extends StatelessWidget {
     );
 
     if (onTap == null) return body;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: body,
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: body,
+      ),
     );
   }
 }
@@ -145,6 +148,18 @@ class StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+        final fittingColumns = (constraints.maxWidth / (104 * scale))
+            .floor()
+            .clamp(1, columns);
+        return _grid(context, fittingColumns);
+      },
+    );
+  }
+
+  Widget _grid(BuildContext context, int columns) {
     final colors = context.colors;
     if (children.isEmpty) return const SizedBox.shrink();
 

@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'dart:async';
 
 import 'package:ring_companion/core/feedback/haptics.dart';
@@ -5,7 +6,10 @@ import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
-import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/health_loading.dart';
+import 'package:ring_companion/core/widgets/entrance.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'workout_cards.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
@@ -140,9 +144,10 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
 
     return DetailScreen(
       title: 'Workout',
+      bottomBar: _controls(context, active),
       children: active == null
           ? _setup(context, status)
-          : _running(context, active),
+          : _running(context, active, status),
     );
   }
 
@@ -151,45 +156,35 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     final colors = context.colors;
 
     return [
-      Text('What are you about to do?', style: theme.textTheme.titleLarge),
+      Text('Find your rhythm', style: theme.textTheme.titleLarge),
       const SizedBox(height: 6),
       Text(
-        'Naming it is how the app learns what your sessions look like. '
-        'Leave it blank to say afterwards.',
+        'Choose your activity, or start now and name it later.',
         style: theme.textTheme.bodySmall,
       ),
       const Gap(20),
-      _KindPicker(
+      WorkoutKindCards(
         selected: _chosen,
+        enabled: !_busy,
         onChanged: (kind) => setState(() => _chosen = kind),
       ),
-      const Gap(26),
-      Notice(
-        message: status.isConnected
-            ? 'Keep the app open and the ring within reach, and your heart '
-                  'rate and motion are recorded as it happens. That draws on '
-                  'the ring battery.'
-            : 'The ring is not connected, so this will be recorded by its '
-                  'start and end and filled in from the ring’s own log at the '
-                  'next sync.',
-        accent: status.isConnected ? colors.awake : colors.alert,
-        icon: status.isConnected
-            ? Icons.bluetooth_connected
-            : Icons.bluetooth_disabled,
-      ),
-      const Gap(26),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: _busy ? null : _start,
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('Start'),
+      if (status.isConnected) ...[
+        const Gap(20),
+        Notice(
+          message:
+              'Keep the app open and your ring nearby for live heart rate and motion. Live recording uses more ring battery.',
+          accent: colors.activity,
+          icon: Icons.bluetooth_connected,
         ),
-      ),
+      ],
     ];
   }
 
-  List<Widget> _running(BuildContext context, ActiveWorkout active) {
+  List<Widget> _running(
+    BuildContext context,
+    ActiveWorkout active,
+    RingStatus status,
+  ) {
     final theme = Theme.of(context);
     final colors = context.colors;
     final profile = ref.watch(heartRateProfileProvider).value;
@@ -199,78 +194,223 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
         : profile.intensityOf(bpm);
 
     return [
-      Text(
-        active.kind?.label ?? 'Workout in progress',
-        style: theme.textTheme.titleLarge,
-      ),
-      const SizedBox(height: 10),
-      HeroFigure.value(
-        _clock(active.elapsed),
-        unit: 'elapsed',
-        size: HeroFigure.pageSize,
-      ),
-      const Gap(24),
-      FactRow(
-        facts: [
-          Fact(
-            label: 'Heart rate',
-            value: bpm?.toString(),
-            unit: 'bpm',
-            color: colors.alert,
+      Entrance(
+        child: WorkoutSurface(
+          accent: colors.activity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    active.kind?.icon ?? Icons.fitness_center,
+                    color: colors.activity,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      active.kind?.label ?? 'Workout',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  HealthLoading(size: 28, color: colors.activity),
+                  const SizedBox(width: 4),
+                  Text('Recording', style: theme.textTheme.labelSmall),
+                ],
+              ),
+              const Gap(24),
+              Text('ELAPSED TIME', style: theme.textTheme.labelSmall),
+              const Gap(8),
+              HeroFigure.value(
+                _clock(active.elapsed),
+                size: HeroFigure.pageSize,
+              ),
+              const Gap(12),
+              AnimatedSwitcher(
+                duration: Motion.scaled(context, Motion.quick),
+                child: Text(
+                  active.capturingLive
+                      ? 'Ring readings are live'
+                      : 'Timing your session · ring data after sync',
+                  key: ValueKey(active.capturingLive),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
           ),
-          Fact(
-            // The band is the label and the share of reserve the figure: a
-            // band name set as a figure does not fit its column.
-            label: intensity == null
-                ? 'Effort'
-                : '${EffortBand.of(intensity).label} effort',
-            value: intensity == null ? null : '${(intensity * 100).round()}%',
-          ),
-          Fact(
-            label: 'Readings',
-            value: active.capturingLive ? '${active.heartRateReadings}' : null,
-          ),
-        ],
-      ),
-      const Gap(20),
-      Notice(
-        message: active.capturingLive
-            ? 'Recording heart rate and motion from the ring. Keep this app '
-                  'open — once the phone sleeps, the stream stops.'
-            : 'Not streaming from the ring. The session is still recorded by '
-                  'its start and end, and filled in from the ring’s own log at '
-                  'the next sync.',
-        accent: active.capturingLive ? colors.awake : colors.inkMuted,
-        icon: active.capturingLive ? Icons.sensors : Icons.sensors_off_outlined,
-      ),
-      const Gap(26),
-      Text(
-        active.kind == null ? 'What is it?' : 'Change it',
-        style: theme.textTheme.bodySmall,
-      ),
-      const SizedBox(height: 10),
-      _KindPicker(
-        selected: active.kind,
-        onChanged: (kind) => ref.read(workoutRepositoryProvider).setKind(kind),
-      ),
-      const Gap(26),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: _busy ? null : () => _finish(active),
-          icon: const Icon(Icons.stop),
-          label: const Text('Finish'),
         ),
       ),
-      const SizedBox(height: 4),
-      Center(
-        child: TextButton(
-          onPressed: _busy ? null : _discard,
-          style: TextButton.styleFrom(foregroundColor: colors.inkMuted),
-          child: const Text('Discard'),
+      const Gap(12),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.3;
+          final metrics = [
+            WorkoutSurface(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.favorite_outline,
+                        size: 18,
+                        color: colors.alert,
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Heart rate', style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                  const Gap(12),
+                  HeroFigure.value(bpm?.toString(), unit: 'bpm', size: 32),
+                  const Gap(8),
+                  Text(
+                    active.capturingLive
+                        ? '${active.heartRateReadings} readings'
+                        : 'Waiting for ring',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            WorkoutSurface(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_outlined,
+                        size: 18,
+                        color: colors.activity,
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Effort', style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                  const Gap(12),
+                  HeroFigure.value(
+                    intensity == null ? null : '${(intensity * 100).round()}',
+                    unit: '%',
+                    size: 32,
+                  ),
+                  const Gap(8),
+                  Text(
+                    intensity == null
+                        ? 'Waiting for heart rate'
+                        : EffortBand.of(intensity).label,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ];
+          return stacked
+              ? Column(children: [metrics[0], const Gap(12), metrics[1]])
+              : IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: metrics[0]),
+                      const SizedBox(width: 12),
+                      Expanded(child: metrics[1]),
+                    ],
+                  ),
+                );
+        },
+      ),
+      const Gap(20),
+      if (status.isConnected)
+        Notice(
+          message: active.capturingLive
+              ? 'Recording heart rate and motion. Keep this app open for live readings.'
+              : 'Live recording is unavailable. Your session is still being timed; available ring history can fill in readings after sync.',
+          accent: active.capturingLive ? colors.activity : colors.inkMuted,
+          icon: active.capturingLive
+              ? Icons.sensors
+              : Icons.sensors_off_outlined,
+        ),
+      const Gap(26),
+      Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(
+            active.kind == null ? 'Choose activity' : 'Change activity',
+            style: theme.textTheme.titleSmall,
+          ),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          children: [
+            WorkoutKindCards(
+              selected: active.kind,
+              enabled: !_busy,
+              onChanged: (kind) =>
+                  ref.read(workoutRepositoryProvider).setKind(kind),
+            ),
+          ],
         ),
       ),
     ];
+  }
+
+  Widget _controls(BuildContext context, ActiveWorkout? active) {
+    final colors = context.colors;
+    return GlassSurface(
+      radius: 0,
+      blur: true,
+      accent: colors.activity,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(22, 12, 22, 12),
+        child: Row(
+          children: [
+            if (active != null) ...[
+              IconButton(
+                tooltip: 'Discard workout',
+                onPressed: _busy ? null : _discard,
+                icon: const Icon(Icons.delete_outline),
+                color: colors.inkMuted,
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: ActionGlow(
+                color: colors.activity,
+                enabled: !_busy,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    shadowColor: colors.activity.withValues(alpha: 0.25),
+                    backgroundColor: colors.activity,
+                    foregroundColor: colors.ground,
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : active == null
+                      ? _start
+                      : () => _finish(active),
+                  icon: Icon(
+                    active == null
+                        ? Icons.play_arrow_rounded
+                        : Icons.stop_rounded,
+                  ),
+                  label: Text(
+                    _busy
+                        ? (active == null ? 'Starting…' : 'Saving…')
+                        : active != null
+                        ? 'Finish workout'
+                        : _chosen == null
+                        ? 'Start workout'
+                        : 'Start ${_chosen!.label.toLowerCase()}',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   static String _clock(Duration elapsed) {
@@ -281,41 +421,5 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     return hours > 0
         ? '$hours:${two(minutes)}:${two(seconds)}'
         : '${two(minutes)}:${two(seconds)}';
-  }
-}
-
-/// A single choice among the kinds, which can be cleared to mean "decide
-/// later". Tapping the chosen one again clears it.
-class _KindPicker extends StatelessWidget {
-  const _KindPicker({required this.selected, required this.onChanged});
-
-  final WorkoutKind? selected;
-  final ValueChanged<WorkoutKind?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 10,
-      children: [
-        for (final kind in WorkoutKind.pickerOrder)
-          ChoiceChip(
-            selected: selected == kind,
-            showCheckmark: false,
-            avatar: Icon(
-              kind.icon,
-              size: 16,
-              color: selected == kind ? colors.deep : colors.inkMuted,
-            ),
-            label: Text(kind.label),
-            onSelected: (_) {
-              Haptics.tap();
-              onChanged(selected == kind ? null : kind);
-            },
-          ),
-      ],
-    );
   }
 }

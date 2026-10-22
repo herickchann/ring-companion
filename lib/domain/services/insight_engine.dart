@@ -105,7 +105,7 @@ class InsightEngine {
         'Make room for rest',
         'Rest mode is on. Your record is still being collected; movement goals can wait.',
         'Manage rest mode',
-        '/habits',
+        '/activity',
         {'restMode': true},
       );
     }
@@ -168,7 +168,7 @@ class InsightEngine {
           'Check tonight’s caffeine estimate',
           'Your logs project about ${projection.milligrams.round()} mg at your planned bedtime using a ${caffeineHalfLife.toStringAsFixed(1)}-hour half-life. This is a model, not a ring measurement.',
           'Review caffeine logs',
-          '/habits',
+          '/habits?tab=caffeine',
           {
             'projectedMg': projection.milligrams,
             'assumedHalfLifeHours': caffeineHalfLife,

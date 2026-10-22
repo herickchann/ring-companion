@@ -13,10 +13,6 @@ class HeartRateQuality {
   static const minSampleBpm = 30;
   static const maxSampleBpm = 210;
 
-  /// Additional conservative eligibility limits for our resting estimate.
-  static const minRestingBpm = 35;
-  static const maxRestingBpm = 120;
-
   /// Samples either side of a value that the Hampel filter judges it against.
   static const _hampelHalfWindow = 3;
 
@@ -31,26 +27,33 @@ class HeartRateQuality {
   /// of variation. Nothing within 12 bpm of its neighbours is ever discarded.
   static const _hampelFloorBpm = 12.0;
 
-  /// Oura samples resting heart rate every ten minutes. Averaging over at
-  /// least that much time is what stops one bad sample setting the figure.
+  /// Minimum elapsed time for a supported estimate, not continuous sensing.
   static const restingWindowMinutes = 10;
+
+  /// The ring supports periodic logs up to an hour apart. Three hourly
+  /// observations support a sampled estimate, not a sustained ten-minute rate.
+  static const maxRestingSampleGapMinutes = 60;
 
   /// Below this many good samples the night has not been measured, and a
   /// dash is a more honest answer than a number.
-  static const minimumRestingSamples = 6;
+  static const minimumRestingSamples = 3;
 
   static bool isPlausibleSample(int bpm) =>
       bpm >= minSampleBpm && bpm <= maxSampleBpm;
 
   static bool isPlausibleResting(double bpm) =>
-      bpm >= minRestingBpm && bpm <= maxRestingBpm;
+      bpm >= minSampleBpm && bpm <= maxSampleBpm;
 
-  /// Drops values outside the sensor's range, then values that disagree with
-  /// their neighbours. Input need not be sorted; output is, by time.
-  static List<HeartRateSample> clean(Iterable<HeartRateSample> samples) {
+  /// Applies the app's input bounds. A high or low value is not automatically
+  /// an artifact. Optional outlier filtering is reserved for resting data;
+  /// exercise peaks and transitions remain in the general trace.
+  static List<HeartRateSample> clean(
+    Iterable<HeartRateSample> samples, {
+    bool rejectIsolatedOutliers = false,
+  }) {
     final gated = samples.where((s) => isPlausibleSample(s.bpm)).toList()
       ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    return _rejectOutliers(gated);
+    return rejectIsolatedOutliers ? _rejectOutliers(gated) : gated;
   }
 
   /// Hampel filter over a sliding window of [_hampelHalfWindow] samples each
@@ -64,13 +67,40 @@ class HeartRateQuality {
     for (var i = 0; i < sorted.length; i++) {
       final from = math.max(0, i - _hampelHalfWindow);
       final to = math.min(sorted.length, i + _hampelHalfWindow + 1);
-      final window = [for (var j = from; j < to; j++) sorted[j].bpm.toDouble()];
+      final neighbours = [
+        for (var j = from; j < to; j++)
+          if (sorted[j].source == sorted[i].source &&
+              sorted[j].timestamp.difference(sorted[i].timestamp).abs() <=
+                  const Duration(minutes: 30))
+            sorted[j],
+      ];
+      // Sparse readings cannot establish an isolated optical artifact.
+      if (neighbours.length < 2 * _hampelHalfWindow + 1 ||
+          neighbours.first.timestamp == sorted[i].timestamp ||
+          neighbours.last.timestamp == sorted[i].timestamp) {
+        kept.add(sorted[i]);
+        continue;
+      }
+      final window = [for (final sample in neighbours) sample.bpm.toDouble()];
 
       final median = _median(window);
       final mad = _median([for (final v in window) (v - median).abs()]);
       final threshold = math.max(_hampelSigmas * 1.4826 * mad, _hampelFloorBpm);
 
-      if ((sorted[i].bpm - median).abs() <= threshold) kept.add(sorted[i]);
+      final supportedByAdjacent = [i - 1, i + 1].any(
+        (j) =>
+            j >= 0 &&
+            j < sorted.length &&
+            sorted[j].source == sorted[i].source &&
+            sorted[j].timestamp.difference(sorted[i].timestamp).abs() <=
+                const Duration(minutes: 30) &&
+            (sorted[j].bpm - sorted[i].bpm).abs() <= _hampelFloorBpm,
+      );
+      // Preserve a supported change, even when it differs from the local
+      // median. Only an isolated observation is a rejection candidate.
+      if (supportedByAdjacent || (sorted[i].bpm - median).abs() <= threshold) {
+        kept.add(sorted[i]);
+      }
     }
     return kept;
   }
@@ -78,20 +108,19 @@ class HeartRateQuality {
   /// Resting heart rate over a window of samples, or null when the window was
   /// not measured well enough to produce one.
   ///
-  /// [samples] should already be restricted to the night. Only the ring's own
-  /// periodic log is used: live and manual readings are taken while the user
-  /// is awake, holding still and watching a screen, which is a different
-  /// physiological state and a much noisier signal.
+  /// [samples] must already be restricted to the intended resting context.
+  /// Only periodic logs are used; live workout streams and spot checks have
+  /// different sampling contexts and are kept separate from overnight trends.
   static RestingHeartRate? resting(Iterable<HeartRateSample> samples) {
     final logged = samples
         .where((s) => s.source == HeartRateSource.log)
         .toList();
-    final accepted = clean(logged);
+    final accepted = clean(logged, rejectIsolatedOutliers: true);
     if (accepted.length < minimumRestingSamples) return null;
 
     final values = accepted.map((s) => s.bpm.toDouble()).toList();
     final average = values.reduce((a, b) => a + b) / values.length;
-    final lowest = _lowestSustainedMean(accepted);
+    final lowest = _lowestSampledMean(accepted);
     if (lowest == null || !isPlausibleResting(lowest)) return null;
 
     return RestingHeartRate(
@@ -104,38 +133,34 @@ class HeartRateQuality {
     );
   }
 
-  /// The lowest mean of any run of samples spanning at least
-  /// [restingWindowMinutes].
-  ///
-  /// A nightly minimum tracks whichever single sample read lowest, and a bare
-  /// percentile of the whole night is pulled around by how much of the window
-  /// the user actually spent asleep. The quietest sustained ten minutes is
-  /// neither: it needs several samples to agree before it will move.
-  ///
-  /// Runs that only span that long by bridging a gap in the data are skipped —
-  /// two samples an hour apart are not ten minutes of anything.
-  static double? _lowestSustainedMean(List<HeartRateSample> sorted) {
-    if (sorted.isEmpty) return null;
-    if (sorted.length == 1) return sorted.first.bpm.toDouble();
-
+  /// Lowest mean supported by at least three periodic observations spanning
+  /// ten minutes or more, with no gap above the supported hourly cadence.
+  /// Sparse observations are never described as continuous measurement.
+  static double? _lowestSampledMean(List<HeartRateSample> sorted) {
     const window = Duration(minutes: restingWindowMinutes);
-    final maxSpan = window * 3;
+    const maxGap = Duration(minutes: maxRestingSampleGapMinutes);
+    const maxSpan = Duration(minutes: maxRestingSampleGapMinutes * 2);
 
     double? lowest;
     for (var start = 0; start < sorted.length; start++) {
       var sum = 0;
       for (var end = start; end < sorted.length; end++) {
+        if (end > start &&
+            sorted[end].timestamp.difference(sorted[end - 1].timestamp) >
+                maxGap) {
+          break;
+        }
         sum += sorted[end].bpm;
         final span = sorted[end].timestamp.difference(sorted[start].timestamp);
-        if (span < window) continue;
         if (span > maxSpan) break;
+        if (span < window || end - start + 1 < minimumRestingSamples) continue;
         final mean = sum / (end - start + 1);
         if (lowest == null || mean < lowest) lowest = mean;
         break;
       }
     }
 
-    // No sustained qualifying window means the estimate is unavailable.
+    // No supported sampling window means the estimate is unavailable.
     return lowest;
   }
 
@@ -160,7 +185,7 @@ class RestingHeartRate {
     required this.to,
   });
 
-  /// The headline figure: the quietest sustained stretch of the night.
+  /// The headline figure: the lowest supported sampled mean of the night.
   final double bpm;
 
   /// The mean across the whole window, which sits above [bpm] and is what

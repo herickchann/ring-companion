@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
 
 import 'package:ring_companion/core/platform/ble_permissions.dart';
@@ -145,9 +146,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             padding: EdgeInsets.symmetric(horizontal: 18),
             child: Center(
               child: SizedBox(
-                width: 17,
-                height: 17,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: 28,
+                height: 28,
+                child: HealthLoading(size: 24),
               ),
             ),
           )
@@ -314,9 +315,9 @@ class _RingRow extends StatelessWidget {
             ),
             if (connecting)
               const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: 28,
+                height: 28,
+                child: HealthLoading(size: 24),
               )
             else
               Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),

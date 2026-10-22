@@ -10,13 +10,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final container = ProviderContainer();
+
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: RingBuddyApp(initialize: () => _initialize(container)),
+    ),
+  );
+}
+
+Future<void> _initialize(ProviderContainer container) async {
   await FlutterBluePlus.setOptions(restoreState: true);
   await DebugTrace.init();
 
-  final container = ProviderContainer();
-
-  // Restore the paired ring and start listening before the first frame, so
-  // Today has real state to render rather than a flash of empty.
+  // Restore local state behind the splash. Bluetooth reconnect and history
+  // sync continue independently, so opening the app never waits for the ring.
   final repository = container.read(ringRepositoryProvider);
   await repository.initialize();
   await container.read(onboardingCompleteProvider.future);
@@ -31,12 +40,5 @@ Future<void> main() async {
   container.listen(
     localDocumentsProvider,
     (_, _) => unawaited(reminders.runNow()),
-  );
-
-  runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const RingBuddyApp(),
-    ),
   );
 }

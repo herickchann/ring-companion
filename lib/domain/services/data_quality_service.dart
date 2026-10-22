@@ -17,14 +17,22 @@ class DataQualityService {
     DateTime end, {
     required Duration cadence,
   }) {
+    if (cadence <= Duration.zero) {
+      throw ArgumentError.value(cadence, 'cadence', 'Must be positive.');
+    }
     final times =
         timestamps
             .where((t) => !t.isBefore(start) && t.isBefore(end))
             .toSet()
             .toList()
           ..sort();
-    final expected = (end.difference(start).inMinutes / cadence.inMinutes)
-        .ceil();
+    final expected = end.isAfter(start)
+        ? (end.difference(start).inMicroseconds / cadence.inMicroseconds).ceil()
+        : 0;
+    final occupied = {
+      for (final time in times)
+        time.difference(start).inMicroseconds ~/ cadence.inMicroseconds,
+    };
     var gap = 0;
     var previous = start;
     for (final time in [...times, end]) {
@@ -32,6 +40,6 @@ class DataQualityService {
       if (minutes > gap) gap = minutes;
       previous = time;
     }
-    return SignalCoverage(times.length, expected, gap);
+    return SignalCoverage(occupied.length, expected, gap);
   }
 }

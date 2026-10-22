@@ -1,5 +1,7 @@
-import 'package:ring_companion/features/routine/movement_controls.dart';
-import 'package:go_router/go_router.dart';
+import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/data_status.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +11,14 @@ import 'package:ring_companion/domain/models/journal_entry.dart';
 import 'package:ring_companion/domain/services/caffeine_service.dart';
 
 class HabitsScreen extends ConsumerWidget {
-  const HabitsScreen({super.key});
+  const HabitsScreen({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(journalEntriesProvider).value ?? [];
-    final settings = ref.watch(routineSettingsProvider).value ?? {};
+    final entriesState = ref.watch(journalEntriesProvider);
+    final entries = entriesState.value ?? [];
+    final settingsState = ref.watch(routineSettingsProvider);
+    final settings = settingsState.value ?? {};
     final schedule = ref.watch(sleepScheduleProvider).value;
     final now = ref.watch(minuteClockProvider).value ?? DateTime.now();
     final halfLife = (settings['caffeineHalfLife'] as num?)?.toDouble() ?? 5;
@@ -23,11 +28,64 @@ class HabitsScreen extends ConsumerWidget {
       now,
       halfLifeHours: halfLife,
     );
-    Future<void> saveSetting(String key, Object? value) => ref
-        .read(appDatabaseProvider)
-        .patchDocument('routine-settings', {key: value}, healthData: false);
+    Future<void> saveSetting(String key, Object? value) async {
+      try {
+        await ref.read(appDatabaseProvider).patchDocument('routine-settings', {
+          key: value,
+        }, healthData: false);
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not save this setting. Try again.'),
+            ),
+          );
+        }
+      }
+    }
+
+    Future<void> deleteEntry(JournalEntry entry) async {
+      final repository = ref.read(journalRepositoryProvider);
+      try {
+        await repository.delete(entry.id);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Journal entry deleted'),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () async {
+                try {
+                  await repository.save(entry);
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Could not restore the entry. Try again.',
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ),
+        );
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not delete the entry. Try again.'),
+            ),
+          );
+        }
+      }
+    }
+
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTab.clamp(0, 2),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Habits'),
@@ -42,114 +100,128 @@ class HabitsScreen extends ConsumerWidget {
         body: TabBarView(
           children: [
             ListView(
-              padding: const EdgeInsets.all(20),
+              padding: AppTheme.contentPadding,
               children: [
-                const MovementControls(),
-                TextButton(
-                  onPressed: () => context.push('/experiments'),
-                  child: const Text('Personal experiments'),
+                DataStatus(
+                  value: entriesState,
+                  label: 'journal',
+                  onRetry: () => ref.invalidate(journalEntriesProvider),
                 ),
-                FilledButton.icon(
-                  onPressed: () => editJournalEntry(context, ref),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Log an event'),
-                ),
-                const SizedBox(height: 12),
-                if (entries.isEmpty)
-                  const Text(
-                    'Record caffeine, meals, period starts, energy, how rested you feel, or work/free days. Day tags already recorded in Trends remain unchanged.',
+                if (entriesState.hasValue) ...[
+                  FilledButton.icon(
+                    onPressed: () => editJournalEntry(context, ref),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Log an event'),
                   ),
-                for (final entry in entries.take(150))
-                  ListTile(
-                    title: Text(
-                      '${entry.kind.name}${entry.amount == null ? '' : ' · ${entry.amount!.round()}${entry.kind == JournalKind.caffeine ? ' mg' : ''}'}',
+                  const SizedBox(height: 12),
+                  if (entries.isEmpty)
+                    const Text(
+                      'Record caffeine, meals, period starts, energy, how rested you feel, or work and free days.',
                     ),
-                    subtitle: Text(
-                      '${entry.at.toLocal()}${entry.note.isEmpty ? '' : '\n${entry.note}'}',
+                  for (final entry in entries.take(150))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(_entryTitle(entry)),
+                      subtitle: Text(
+                        '${Format.dateTime(entry.at.toLocal())}'
+                        '${entry.note.isEmpty || entry.kind == JournalKind.dayType ? '' : '\n${entry.note}'}',
+                      ),
+                      onTap: () =>
+                          editJournalEntry(context, ref, existing: entry),
+                      trailing: IconButton(
+                        tooltip: 'Delete entry',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => deleteEntry(entry),
+                      ),
                     ),
-                    onTap: () =>
-                        editJournalEntry(context, ref, existing: entry),
-                    trailing: IconButton(
-                      tooltip: 'Delete entry',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () =>
-                          ref.read(journalRepositoryProvider).delete(entry.id),
-                    ),
-                  ),
+                ],
               ],
             ),
             ListView(
-              padding: const EdgeInsets.all(24),
+              padding: AppTheme.contentPadding,
               children: [
-                Text(
-                  entries.any((e) => e.kind == JournalKind.caffeine)
-                      ? 'About ${estimate.milligrams.round()} mg remaining'
-                      : 'No caffeine logged',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                DataStatus(
+                  value: entriesState,
+                  label: 'caffeine logs',
+                  onRetry: () => ref.invalidate(journalEntriesProvider),
                 ),
-                Text(
-                  'Model range: ${estimate.low.round()}–${estimate.high.round()} mg',
+                DataStatus(
+                  value: settingsState,
+                  label: 'caffeine settings',
+                  onRetry: () => ref.invalidate(routineSettingsProvider),
                 ),
-                const Text(
-                  'Estimated from your logs. The ring does not measure caffeine or your metabolism. The range reflects different half-life assumptions, not a personal confidence interval.',
-                ),
-                if (schedule != null) ...[
-                  const SizedBox(height: 18),
+                if (entriesState.hasValue && settingsState.hasValue) ...[
                   Text(
-                    'At bedtime: about ${const CaffeineService().estimate(entries, schedule.bedtime, halfLifeHours: halfLife).milligrams.round()} mg',
+                    entries.any((e) => e.kind == JournalKind.caffeine)
+                        ? 'About ${estimate.milligrams.round()} mg remaining'
+                        : 'No caffeine logged',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   Text(
-                    'Planning cutoff: ${TimeOfDay.fromDateTime(const CaffeineService().cutoff(schedule.bedtime, leadHours: lead)).format(context)}',
+                    'Model range: ${estimate.low.round()}–${estimate.high.round()} mg',
+                  ),
+                  const Text(
+                    'Estimated from your logs. The ring does not measure caffeine or your metabolism. The range reflects different half-life assumptions, not a personal confidence interval.',
+                  ),
+                  if (schedule != null) ...[
+                    const SizedBox(height: 18),
+                    Text(
+                      'At bedtime: about ${const CaffeineService().estimate(entries, schedule.bedtime, halfLifeHours: halfLife).milligrams.round()} mg',
+                    ),
+                    Text(
+                      'Planning cutoff: ${Format.time(const CaffeineService().cutoff(schedule.bedtime, leadHours: lead))}',
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final preset in [
+                        ('Coffee', 100.0),
+                        ('Tea', 40.0),
+                        ('Decaf', 5.0),
+                      ])
+                        ActionChip(
+                          label: Text('${preset.$1} · ${preset.$2.round()} mg'),
+                          onPressed: () => editJournalEntry(
+                            context,
+                            ref,
+                            presetMg: preset.$2,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _CaffeineSlider(
+                    title: 'Assumed half-life',
+                    value: halfLife,
+                    min: 1.5,
+                    max: 9.5,
+                    divisions: 16,
+                    onSave: (value) => saveSetting('caffeineHalfLife', value),
+                  ),
+                  _CaffeineSlider(
+                    title: 'Cutoff lead before bed',
+                    value: lead,
+                    min: 4,
+                    max: 12,
+                    divisions: 16,
+                    onSave: (value) => saveSetting('caffeineLeadHours', value),
+                  ),
+                  SettingSwitch(
+                    title: 'Caffeine cutoff reminder',
+                    value: settings['caffeineReminder'] == true,
+                    onChanged: (v) async {
+                      if (v &&
+                          !await ref
+                              .read(notificationServiceProvider)
+                              .requestPermission()) {
+                        return;
+                      }
+                      await saveSetting('caffeineReminder', v);
+                    },
                   ),
                 ],
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final preset in [
-                      ('Coffee', 100.0),
-                      ('Tea', 40.0),
-                      ('Decaf', 5.0),
-                    ])
-                      ActionChip(
-                        label: Text('${preset.$1} · ${preset.$2.round()} mg'),
-                        onPressed: () =>
-                            editJournalEntry(context, ref, presetMg: preset.$2),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Text('Assumed half-life: ${halfLife.toStringAsFixed(1)} hours'),
-                Slider(
-                  value: halfLife,
-                  min: 1.5,
-                  max: 9.5,
-                  divisions: 16,
-                  onChanged: (v) => saveSetting('caffeineHalfLife', v),
-                ),
-                Text(
-                  'Cutoff lead before bed: ${lead.toStringAsFixed(1)} hours',
-                ),
-                Slider(
-                  value: lead,
-                  min: 4,
-                  max: 12,
-                  divisions: 16,
-                  onChanged: (v) => saveSetting('caffeineLeadHours', v),
-                ),
-                SwitchListTile(
-                  title: const Text('Caffeine cutoff reminder'),
-                  value: settings['caffeineReminder'] == true,
-                  onChanged: (v) async {
-                    if (v &&
-                        !await ref
-                            .read(notificationServiceProvider)
-                            .requestPermission()) {
-                      return;
-                    }
-                    await saveSetting('caffeineReminder', v);
-                  },
-                ),
                 const Text(
                   'A cutoff is an editable planning choice, not a guarantee of unaffected sleep. Scheduled reminders are refreshed when the app runs.',
                 ),
@@ -161,6 +233,26 @@ class HabitsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  static String _entryTitle(JournalEntry entry) {
+    final amount = entry.amount;
+    final detail = switch (entry.kind) {
+      JournalKind.caffeine when amount != null => '${Format.count(amount)} mg',
+      JournalKind.energy ||
+      JournalKind.rested when amount != null => '${amount.round()}/5',
+      JournalKind.breathing when amount != null => Format.duration(
+        (amount / 60).round(),
+      ),
+      JournalKind.dayType => switch (entry.note) {
+        'work' => 'Workday',
+        'free' => 'Free day',
+        'shift' => 'Shift day',
+        _ => '',
+      },
+      _ => '',
+    };
+    return '${entry.kind.label}${detail.isEmpty ? '' : ' · $detail'}';
+  }
 }
 
 Future<void> editJournalEntry(
@@ -168,178 +260,218 @@ Future<void> editJournalEntry(
   WidgetRef ref, {
   JournalEntry? existing,
   double? presetMg,
-}) async {
-  var kind = existing?.kind ?? JournalKind.caffeine;
-  var at = existing?.at.toLocal() ?? DateTime.now();
-  final amount = TextEditingController(
-    text: (existing?.amount ?? presetMg ?? 100).round().toString(),
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _JournalEntryDialog(existing: existing, presetMg: presetMg),
+);
+
+class _JournalEntryDialog extends ConsumerStatefulWidget {
+  const _JournalEntryDialog({this.existing, this.presetMg});
+  final JournalEntry? existing;
+  final double? presetMg;
+  @override
+  ConsumerState<_JournalEntryDialog> createState() =>
+      _JournalEntryDialogState();
+}
+
+class _JournalEntryDialogState extends ConsumerState<_JournalEntryDialog> {
+  late JournalKind kind = widget.existing?.kind ?? JournalKind.caffeine;
+  late DateTime at = widget.existing?.at.toLocal() ?? DateTime.now();
+  late final amount = TextEditingController(
+    text: (widget.existing?.amount ?? widget.presetMg ?? 100)
+        .round()
+        .toString(),
   );
-  final note = TextEditingController(text: existing?.note ?? '');
-  var dayType = ['work', 'free', 'shift'].contains(existing?.note)
-      ? existing!.note
+  late final note = TextEditingController(text: widget.existing?.note ?? '');
+  late String dayType =
+      ['work', 'free', 'shift'].contains(widget.existing?.note)
+      ? widget.existing!.note
       : 'work';
   String? error;
-  try {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(existing == null ? 'Log event' : 'Edit event'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<JournalKind>(
-                  initialValue: kind,
-                  isExpanded: true,
-                  items: [
-                    for (final k in JournalKind.values.where(
-                      (k) =>
-                          k != JournalKind.breathing ||
-                          existing?.kind == JournalKind.breathing,
-                    ))
-                      DropdownMenuItem(value: k, child: Text(k.name)),
-                  ],
-                  onChanged: existing?.kind == JournalKind.breathing
-                      ? null
-                      : (v) => setState(() {
-                          kind = v!;
-                          if (kind == JournalKind.energy ||
-                              kind == JournalKind.rested) {
-                            amount.text = '3';
-                          }
-                        }),
-                ),
-                if ([
-                  JournalKind.caffeine,
-                  JournalKind.energy,
-                  JournalKind.rested,
-                ].contains(kind))
-                  TextField(
-                    controller: amount,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: kind == JournalKind.caffeine
-                          ? 'Caffeine (mg)'
-                          : 'Rating (1–5)',
-                    ),
-                  ),
-                if (kind == JournalKind.dayType)
-                  DropdownButtonFormField<String>(
-                    initialValue: dayType,
-                    items: const [
-                      DropdownMenuItem(value: 'work', child: Text('Workday')),
-                      DropdownMenuItem(value: 'free', child: Text('Free day')),
-                      DropdownMenuItem(
-                        value: 'shift',
-                        child: Text('Shift day'),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => dayType = v!),
-                  )
-                else
-                  TextField(
-                    controller: note,
-                    maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Note (optional)',
-                    ),
-                  ),
-                TextButton(
-                  onPressed: () async {
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: at,
-                      firstDate: DateTime.now().subtract(
-                        const Duration(days: 365),
-                      ),
-                      lastDate: DateTime.now(),
-                    );
-                    if (date == null || !context.mounted) return;
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: TimeOfDay.fromDateTime(at),
-                    );
-                    if (time != null) {
-                      setState(
-                        () => at = DateTime(
-                          date.year,
-                          date.month,
-                          date.day,
-                          time.hour,
-                          time.minute,
-                        ),
-                      );
-                    }
-                  },
-                  child: Text(at.toString().substring(0, 16)),
-                ),
-                if (error != null)
-                  Text(
-                    error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
+  bool saving = false;
+
+  @override
+  void dispose() {
+    amount.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.existing;
+    return AlertDialog(
+      title: Text(existing == null ? 'Log event' : 'Edit event'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<JournalKind>(
+              initialValue: kind,
+              isExpanded: true,
+              items: [
+                for (final k in JournalKind.values.where(
+                  (k) =>
+                      k != JournalKind.breathing ||
+                      existing?.kind == JournalKind.breathing,
+                ))
+                  DropdownMenuItem(value: k, child: Text(k.label)),
               ],
+              onChanged: existing?.kind == JournalKind.breathing
+                  ? null
+                  : (v) => setState(() {
+                      kind = v!;
+                      if (kind == JournalKind.energy ||
+                          kind == JournalKind.rested) {
+                        amount.text = '3';
+                      }
+                    }),
             ),
-          ),
-          actions: [
+            if ([
+              JournalKind.caffeine,
+              JournalKind.energy,
+              JournalKind.rested,
+            ].contains(kind))
+              TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: kind == JournalKind.caffeine
+                      ? 'Caffeine (mg)'
+                      : 'Rating (1–5)',
+                ),
+              ),
+            if (kind == JournalKind.dayType)
+              DropdownButtonFormField<String>(
+                initialValue: dayType,
+                items: const [
+                  DropdownMenuItem(value: 'work', child: Text('Workday')),
+                  DropdownMenuItem(value: 'free', child: Text('Free day')),
+                  DropdownMenuItem(value: 'shift', child: Text('Shift day')),
+                ],
+                onChanged: (v) => setState(() => dayType = v!),
+              )
+            else
+              TextField(
+                controller: note,
+                maxLength: 500,
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
+              ),
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
               onPressed: () async {
-                try {
-                  final needsAmount = [
-                    JournalKind.caffeine,
-                    JournalKind.energy,
-                    JournalKind.rested,
-                  ].contains(kind);
-                  final parsed = needsAmount
-                      ? double.tryParse(amount.text)
-                      : existing?.amount;
-                  if (needsAmount && parsed == null) {
-                    throw ArgumentError('Enter an amount.');
-                  }
-                  if (at.isAfter(DateTime.now())) {
-                    throw ArgumentError(
-                      'Choose a time that has already happened.',
-                    );
-                  }
-                  await ref
-                      .read(journalRepositoryProvider)
-                      .save(
-                        JournalEntry(
-                          id:
-                              existing?.id ??
-                              DateTime.now().microsecondsSinceEpoch.toString(),
-                          kind: kind,
-                          at: at,
-                          amount: parsed,
-                          note: kind == JournalKind.dayType
-                              ? dayType
-                              : note.text.trim(),
-                          utcOffsetMinutes: at.timeZoneOffset.inMinutes,
-                        ),
-                      );
-                  if (context.mounted) Navigator.pop(context);
-                } on ArgumentError catch (e) {
-                  setState(() => error = e.message.toString());
+                final today = DateTime.now();
+                final first = DateTime(
+                  today.year,
+                  today.month,
+                  today.day - 365,
+                );
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: at.isBefore(first)
+                      ? first
+                      : at.isAfter(today)
+                      ? today
+                      : at,
+                  firstDate: first,
+                  lastDate: today,
+                );
+                if (date == null || !context.mounted) return;
+                final time = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay.fromDateTime(at),
+                );
+                if (time != null) {
+                  setState(
+                    () => at = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      time.hour,
+                      time.minute,
+                    ),
+                  );
                 }
               },
-              child: const Text('Save'),
+              child: Text(Format.dateTime(at)),
             ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: saving
+              ? null
+              : () async {
+                  setState(() {
+                    saving = true;
+                    error = null;
+                  });
+                  try {
+                    final needsAmount = [
+                      JournalKind.caffeine,
+                      JournalKind.energy,
+                      JournalKind.rested,
+                    ].contains(kind);
+                    final parsed = needsAmount
+                        ? double.tryParse(amount.text)
+                        : kind == JournalKind.breathing
+                        ? existing?.amount
+                        : null;
+                    if (needsAmount && parsed == null) {
+                      throw ArgumentError('Enter an amount.');
+                    }
+                    if (at.isAfter(DateTime.now())) {
+                      throw ArgumentError(
+                        'Choose a time that has already happened.',
+                      );
+                    }
+                    await ref
+                        .read(journalRepositoryProvider)
+                        .save(
+                          JournalEntry(
+                            id:
+                                existing?.id ??
+                                DateTime.now().microsecondsSinceEpoch
+                                    .toString(),
+                            kind: kind,
+                            at: at,
+                            amount: parsed,
+                            note: kind == JournalKind.dayType
+                                ? dayType
+                                : note.text.trim(),
+                            utcOffsetMinutes: at.timeZoneOffset.inMinutes,
+                          ),
+                        );
+                    if (context.mounted) Navigator.pop(context);
+                  } on ArgumentError catch (e) {
+                    if (context.mounted) {
+                      setState(() => error = e.message.toString());
+                    }
+                  } catch (_) {
+                    if (context.mounted) {
+                      setState(
+                        () => error = 'Could not save this entry. Try again.',
+                      );
+                    }
+                  } finally {
+                    if (context.mounted) setState(() => saving = false);
+                  }
+                },
+          child: Text(saving ? 'Saving…' : 'Save'),
+        ),
+      ],
     );
-  } finally {
-    amount.dispose();
-    note.dispose();
   }
 }
 
@@ -373,19 +505,32 @@ class _BreathingSessionState extends ConsumerState<_BreathingSession> {
       if (_seconds >= 120) {
         timer.cancel();
         _timer = null;
-        final at = DateTime.now();
-        await ref
-            .read(journalRepositoryProvider)
-            .save(
-              JournalEntry(
-                id: at.microsecondsSinceEpoch.toString(),
-                kind: JournalKind.breathing,
-                at: at,
-                amount: 120,
-                utcOffsetMinutes: at.timeZoneOffset.inMinutes,
+        try {
+          final at = DateTime.now();
+          await ref
+              .read(journalRepositoryProvider)
+              .save(
+                JournalEntry(
+                  id: at.microsecondsSinceEpoch.toString(),
+                  kind: JournalKind.breathing,
+                  at: at,
+                  amount: 120,
+                  utcOffsetMinutes: at.timeZoneOffset.inMinutes,
+                ),
+              );
+          if (mounted) setState(() => _completed = true);
+        } catch (_) {
+          if (mounted) {
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Session finished, but the journal entry could not be saved.',
+                ),
               ),
             );
-        if (mounted) setState(() => _completed = true);
+          }
+        }
       }
     });
     setState(() {});
@@ -393,7 +538,7 @@ class _BreathingSessionState extends ConsumerState<_BreathingSession> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: AppTheme.contentPadding,
     children: [
       Text(
         _timer == null
@@ -424,4 +569,63 @@ class _BreathingSessionState extends ConsumerState<_BreathingSession> {
       ),
     ],
   );
+}
+
+/// Keeps a slider responsive while writing its setting once per gesture.
+class _CaffeineSlider extends StatefulWidget {
+  const _CaffeineSlider({
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.onSave,
+  });
+  final String title;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final Future<void> Function(double) onSave;
+
+  @override
+  State<_CaffeineSlider> createState() => _CaffeineSliderState();
+}
+
+class _CaffeineSliderState extends State<_CaffeineSlider> {
+  double? _draft;
+  bool _saving = false;
+  @override
+  Widget build(BuildContext context) {
+    final value = (_draft ?? widget.value).clamp(widget.min, widget.max);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${widget.title}: ${value.toStringAsFixed(1)} hours'),
+        Slider(
+          value: value,
+          min: widget.min,
+          max: widget.max,
+          divisions: widget.divisions,
+          label: '${value.toStringAsFixed(1)} hours',
+          semanticFormatterCallback: (value) =>
+              '${value.toStringAsFixed(1)} hours',
+          onChanged: _saving ? null : (value) => setState(() => _draft = value),
+          onChangeEnd: (value) async {
+            setState(() => _saving = true);
+            try {
+              await widget.onSave(value);
+            } finally {
+              if (mounted) {
+                setState(() {
+                  _draft = null;
+                  _saving = false;
+                });
+              }
+            }
+          },
+        ),
+      ],
+    );
+  }
 }

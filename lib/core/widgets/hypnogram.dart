@@ -36,10 +36,40 @@ class _HypnogramState extends State<Hypnogram>
   late final AnimationController _reveal = AnimationController(
     vsync: this,
     duration: Motion.hypnogram,
-  )..forward();
+  );
 
   double? _scrubFraction;
   SleepSegment? _scrubSegment;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context)) {
+      _reveal.value = 1;
+    } else if (_reveal.value == 0 &&
+        !_reveal.isAnimating &&
+        widget.session.segments.isNotEmpty) {
+      _reveal.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant Hypnogram oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session.start != widget.session.start ||
+        (oldWidget.session.segments.isEmpty &&
+            widget.session.segments.isNotEmpty)) {
+      if (Motion.reduced(context)) {
+        _reveal.value = 1;
+      } else {
+        _reveal.forward(from: 0);
+      }
+    }
+    if (oldWidget.session != widget.session) {
+      _scrubFraction = null;
+      _scrubSegment = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -56,6 +86,7 @@ class _HypnogramState extends State<Hypnogram>
   };
 
   void _updateScrub(Offset localPosition, double width) {
+    if (width <= 0) return;
     final fraction = (localPosition.dx / width).clamp(0.0, 1.0);
     final totalMinutes = widget.session.timeInBed.inMinutes;
     if (totalMinutes <= 0) return;
@@ -101,10 +132,10 @@ class _HypnogramState extends State<Hypnogram>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: 22,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 22),
           child: AnimatedSwitcher(
-            duration: Motion.quick,
+            duration: Motion.scaled(context, Motion.quick),
             child: _scrubSegment == null
                 ? Row(
                     key: const ValueKey('range'),
@@ -171,7 +202,9 @@ class _HypnogramState extends State<Hypnogram>
                     size: Size(width, widget.height),
                     painter: _HypnogramPainter(
                       session: session,
-                      reveal: reduced ? 1 : _reveal.value,
+                      reveal: reduced
+                          ? 1
+                          : Motion.drawCurve.transform(_reveal.value),
                       scrub: _scrubFraction,
                       colorFor: (stage) => _stageColor(colors, stage),
                       gridColor: colors.line,

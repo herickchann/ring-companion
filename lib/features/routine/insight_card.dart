@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -47,8 +49,10 @@ class InsightCard extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Card(
+      padding: const EdgeInsets.only(top: 12),
+      child: DashboardPanel(
+        accent: context.colors.readiness,
+        padding: EdgeInsets.zero,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
           child: Column(

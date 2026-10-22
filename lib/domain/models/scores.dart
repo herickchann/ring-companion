@@ -55,7 +55,7 @@ class DailyScore {
     this.nightsRecorded = 0,
     this.nightsRequired = 0,
     this.summary = '',
-    this.algorithm = 'r09-v2',
+    this.algorithm = 'r09-v3',
   });
 
   final String algorithm;

@@ -51,6 +51,7 @@ class MetricsRepository {
     // window so a night of heart-rate data is not simply discarded.
     final nightStart = session?.start ?? day.subtract(const Duration(hours: 2));
     final nightEnd = session?.end ?? day.add(const Duration(hours: 8));
+    final wakingStart = nightStart.subtract(_wakingWindow);
 
     // Cleaned once, here, so the chart, the day average and anything mirrored
     // into Apple Health all see the same readings. A rejected sample leaves a
@@ -67,7 +68,7 @@ class MetricsRepository {
         (await _database.getActiveDevice())?.firmwareRevision;
     final evidence = activeFirmware == null
         ? const <SampleEvidenceRow>[]
-        : await _database.evidenceBetween(nightStart, nightEnd);
+        : await _database.evidenceBetween(wakingStart, nightEnd);
     final origin = await _database.document('calibration-origin');
     final since = DateTime.tryParse(origin?['since'] as String? ?? '');
     bool compatible(MetricStream stream, DateTime t) =>
@@ -79,9 +80,16 @@ class MetricsRepository {
                   e.timestamp == t &&
                   e.firmware == activeFirmware,
             ));
-    final qualifyingHeart = nightHeartRate
+    final loggedHeart = nightHeartRate
+        .where((s) => s.source == HeartRateSource.log)
+        .toList();
+    final verifiedHeart = loggedHeart
         .where((s) => compatible(MetricStream.heartRate, s.timestamp))
         .toList();
+    final qualifyingHeart = HeartRateQuality.clean(
+      verifiedHeart.where((s) => session?.isAsleepAt(s.timestamp) == true),
+      rejectIsolatedOutliers: true,
+    );
     final qualifyingHrv = nightHrv
         .where((s) => compatible(MetricStream.hrv, s.timestamp))
         .toList();
@@ -99,12 +107,51 @@ class MetricsRepository {
     // Only against a recorded session: the dip is the difference between
     // asleep and awake, and the fallback window is a guess at where that
     // line falls.
-    final beforeBed = session == null
-        ? const <HeartRateSample>[]
-        : await _database.heartRateBetween(
-            session.start.subtract(_wakingWindow),
-            session.start,
-          );
+    final beforeBed = <HeartRateSample>[];
+    if (session != null) {
+      final wakingHeart = await _database.heartRateBetween(
+        wakingStart,
+        session.start,
+      );
+      final wakingActivity = await _database.activityBetween(
+        wakingStart.subtract(const Duration(hours: 1)),
+        session.start,
+      );
+      final wakingWorkouts = await _database.workoutsBetween(
+        wakingStart,
+        session.start,
+      );
+      final otherSleeps = await _database.sleepSessionsBetween(
+        startOfDay(wakingStart),
+        endOfDay(session.start),
+      );
+      final bucketSpan = wakingActivity.bucketSpan;
+      for (final sample in wakingHeart) {
+        if (sample.source != HeartRateSource.log ||
+            !compatible(MetricStream.heartRate, sample.timestamp) ||
+            otherSleeps.any((s) => s.isAsleepAt(sample.timestamp)) ||
+            wakingWorkouts.any(
+              (w) =>
+                  w.confirmed &&
+                  !sample.timestamp.isBefore(w.start) &&
+                  sample.timestamp.isBefore(w.end),
+            )) {
+          continue;
+        }
+        final bucket = wakingActivity
+            .where(
+              (a) =>
+                  !sample.timestamp.isBefore(a.timestamp) &&
+                  sample.timestamp.isBefore(a.timestamp.add(bucketSpan)),
+            )
+            .firstOrNull;
+        // Low movement is only a proxy for awake rest. A missing activity
+        // bucket is unknown, and an exercise period is never the reference.
+        if (bucket != null && bucket.steps / bucketSpan.inMinutes <= 2) {
+          beforeBed.add(sample);
+        }
+      }
+    }
 
     bool covered(Iterable<DateTime> times, int minutes) =>
         session != null &&
@@ -116,12 +163,53 @@ class MetricsRepository {
               cadence: Duration(minutes: minutes),
             )
             .isSufficient;
-    final hrCovered = covered(
-      qualifyingHeart
-          .where((s) => s.source == HeartRateSource.log)
-          .map((s) => s.timestamp),
-      30,
+    // This is hourly presence coverage, not the percentage of scheduled
+    // sensor measurements. It supports the ring's 5–60 minute log settings
+    // without letting a dense burst replace an entire night.
+    final hrCoverage = const DataQualityService().coverage(
+      qualifyingHeart.map((s) => s.timestamp),
+      nightStart,
+      nightEnd,
+      cadence: const Duration(hours: 1),
     );
+    final resting = HeartRateQuality.resting(qualifyingHeart);
+    String? restingUnavailableReason;
+    if (session == null) {
+      restingUnavailableReason =
+          'A recorded sleep window is needed for an overnight resting estimate. '
+          'Sync your ring after sleeping.';
+    } else if (loggedHeart.isEmpty) {
+      restingUnavailableReason =
+          'No periodic heart-rate readings were recorded during this sleep. '
+          'Check automatic heart-rate tracking and sync your ring.';
+    } else if (verifiedHeart.length < HeartRateQuality.minimumRestingSamples &&
+        verifiedHeart.length < loggedHeart.length) {
+      restingUnavailableReason =
+          'Too few overnight readings could be matched to the current ring '
+          'and firmware reference. Raw readings remain available; sync your '
+          'ring to collect matching data.';
+    } else if (qualifyingHeart.length <
+        HeartRateQuality.minimumRestingSamples) {
+      restingUnavailableReason =
+          'Only ${qualifyingHeart.length} usable periodic readings fell within '
+          'recorded sleep. At least ${HeartRateQuality.minimumRestingSamples} '
+          'are needed; awake readings and spot checks are kept separate.';
+    } else if (hrCoverage.largestGapMinutes > 120) {
+      restingUnavailableReason =
+          'The sleep window has a ${hrCoverage.largestGapMinutes}-minute gap '
+          'between usable readings or at its edges. The limit for this '
+          'estimate is 120 minutes.';
+    } else if (!hrCoverage.isSufficient) {
+      restingUnavailableReason =
+          'Usable readings cover ${hrCoverage.observed} of '
+          '${hrCoverage.expected} hourly sleep windows. At least 70% and '
+          'three covered windows are needed for an overnight estimate.';
+    } else if (resting == null) {
+      restingUnavailableReason =
+          'No group of three usable readings spans at least ten minutes '
+          'with gaps of an hour or less. Sparse readings cannot establish '
+          'an overnight resting estimate.';
+    }
     final confirmed = (await _database.workoutsForDay(
       day,
     )).where((w) => w.confirmed);
@@ -137,13 +225,15 @@ class MetricsRepository {
       date: day,
       sleep: session,
       naps: await _database.napSessionsForNight(day),
-      overnightHeartRateSamples: HeartRateQuality.clean(qualifyingHeart),
-      restingHeartRate: hrCovered
-          ? restingHeartRateFrom(qualifyingHeart)
-          : null,
-      nightHeartRateSamples: nightHeartRate
-          .where((s) => s.source == HeartRateSource.log)
-          .length,
+      overnightHeartRateSamples: qualifyingHeart,
+      restingHeartRate: restingUnavailableReason == null ? resting?.bpm : null,
+      nightHeartRateSamples: loggedHeart.length,
+      nightHeartRateSummary: session == null
+          ? null
+          : '${qualifyingHeart.length} of ${loggedHeart.length} overnight log '
+                'readings usable; ${hrCoverage.observed} of '
+                '${hrCoverage.expected} hourly sleep windows covered.',
+      restingHeartRateUnavailableReason: restingUnavailableReason,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
       averageHrv: covered(qualifyingHrv.map((s) => s.timestamp), 60)
           ? _mean(qualifyingHrv.map((s) => s.vendorValue.toDouble()))
@@ -159,7 +249,9 @@ class MetricsRepository {
           ? _mean(qualifyingTemperature.map((s) => s.celsius))
           : null,
       temperatureRange: _temperatureRange(nightTemperature),
-      heartRateDip: _heartRateDip(awake: beforeBed, asleep: nightHeartRate),
+      heartRateDip: restingUnavailableReason == null
+          ? _heartRateDip(awake: beforeBed, asleep: qualifyingHeart)
+          : null,
       steps: steps,
       calories: calories,
       distanceMeters: distance,
@@ -199,18 +291,14 @@ class MetricsRepository {
   /// The night's resting heart rate, or null when the night was not measured
   /// well enough to have one.
   ///
-  /// See [HeartRateQuality.resting] for the method. Two things changed here,
-  /// and both mattered. It used to fall back to live and manual readings when
-  /// the ring's own log was empty, so a night with no log took its "resting"
-  /// figure from whatever spot checks the wearer had taken while awake. And it
-  /// was a bare tenth percentile of every value in the window, which will
-  /// happily report 150 if that is what the window contains — a percentile
-  /// rejects outliers, it does not rescue a window full of them.
+  /// Caller supplies the sleep context; [HeartRateQuality.resting] uses
+  /// periodic logs only. Whole BPM values cannot diagnose an optical artifact
+  /// or establish that an unusually high rate was physiologically impossible.
   static double? restingHeartRateFrom(List<HeartRateSample> samples) =>
       HeartRateQuality.resting(samples)?.bpm;
 
-  /// The percentage by which the sleeping heart rate sat below the waking rate
-  /// before bed, or null when either side has too few clean readings.
+  /// Sleeping mean versus low-movement waking mean before bed. Movement is a
+  /// coarse proxy for awake rest, not a controlled resting measurement.
   ///
   /// Both sides are the ring's own periodic log, cleaned the same way, so a
   /// spot check taken mid-workout cannot inflate the waking side.
@@ -218,18 +306,12 @@ class MetricsRepository {
     required List<HeartRateSample> awake,
     required List<HeartRateSample> asleep,
   }) {
-    List<double> logged(List<HeartRateSample> samples) =>
-        HeartRateQuality.clean(
-          samples.where((s) => s.source == HeartRateSource.log),
-        ).map((s) => s.bpm.toDouble()).toList();
-
-    final waking = logged(awake);
-    final sleeping = logged(asleep);
-    if (waking.length < HeartRateQuality.minimumRestingSamples ||
-        sleeping.length < HeartRateQuality.minimumRestingSamples) {
+    final waking = HeartRateQuality.resting(awake);
+    final sleeping = HeartRateQuality.resting(asleep);
+    if (waking == null || sleeping == null) {
       return null;
     }
-    return (1 - _mean(sleeping)! / _mean(waking)!) * 100;
+    return (1 - sleeping.averageBpm / waking.averageBpm) * 100;
   }
 
   static int? _spO2Dips(List<SpO2Sample> night) {

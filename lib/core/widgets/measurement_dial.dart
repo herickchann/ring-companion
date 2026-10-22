@@ -59,19 +59,26 @@ class _MeasurementDialState extends State<MeasurementDial>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !Motion.reduced(context)) _pulse.repeat();
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
   }
 
   @override
   void didUpdateWidget(covariant MeasurementDial old) {
     super.didUpdateWidget(old);
     if (old.pulseBpm != widget.pulseBpm) {
-      _pulse.duration = _beatPeriod;
-      if (!Motion.reduced(context)) _pulse.repeat();
+      _syncPulse();
+    }
+  }
+
+  void _syncPulse() {
+    _pulse.duration = _beatPeriod;
+    if ((widget.pulseBpm ?? 0) > 0 && !Motion.reduced(context)) {
+      if (!_pulse.isAnimating) _pulse.repeat();
+    } else {
+      _pulse.stop();
+      _pulse.value = 0;
     }
   }
 

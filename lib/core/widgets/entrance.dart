@@ -1,22 +1,20 @@
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:flutter/material.dart';
 
-/// Fades and lifts its child into place once, on a spring.
+/// Settles its child into place once, without hiding readable content.
 ///
 /// Used to stagger a screen's blocks by a beat each. The effect is only worth
 /// having because it is cheap and brief — a page whose content arrives in
 /// sequence reads as composed, while the same page arriving all at once reads
 /// as a dump. Anything longer than this would read as waiting.
 ///
-/// The child is laid out and painted from the first frame either way, so a
-/// screenshot, a reduced-motion setting, or a rebuild mid-flight all show the
-/// finished thing rather than an empty box.
+/// No opacity animation: readings are visible on the first frame.
 class Entrance extends StatefulWidget {
   const Entrance({
     super.key,
     required this.child,
     this.delay = Duration.zero,
-    this.rise = 14,
+    this.rise = 8,
   });
 
   final Widget child;
@@ -61,16 +59,14 @@ class _EntranceState extends State<Entrance>
 
   @override
   Widget build(BuildContext context) {
+    if (Motion.reduced(context)) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
         final t = _controller.value;
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, widget.rise * (1 - t)),
-            child: child,
-          ),
+        return Transform.translate(
+          offset: Offset(0, widget.rise * (1 - t)),
+          child: child,
         );
       },
       child: widget.child,
