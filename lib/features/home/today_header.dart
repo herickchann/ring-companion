@@ -119,10 +119,9 @@ class TodayHeader extends StatelessWidget {
                       (separateDate
                           ? dateSize.height + 8 + pillHeight
                           : math.max(dateSize.height, pillHeight))
-                : math.max(
-                    titleSize.height + 6 + dateSize.height,
-                    math.max(pillHeight, 48.0),
-                  ));
+                : math.max(titleSize.height, math.max(pillHeight, 48.0)) +
+                      6 +
+                      dateSize.height);
 
         return SliverAppBar(
           pinned: true,
@@ -168,23 +167,21 @@ class TodayHeader extends StatelessWidget {
                           ),
                       ],
                     )
-                  : Row(
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              title,
-                              const SizedBox(height: 6),
-                              dateText,
-                            ],
-                          ),
+                        Row(
+                          children: [
+                            Expanded(child: title),
+                            const SizedBox(width: 6),
+                            pill,
+                            const SizedBox(width: 6),
+                            menu,
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        pill,
-                        const SizedBox(width: 6),
-                        menu,
+                        const SizedBox(height: 6),
+                        dateText,
                       ],
                     ),
             ),
