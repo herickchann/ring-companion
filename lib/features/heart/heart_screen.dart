@@ -1,4 +1,5 @@
 import 'package:ring_companion/core/widgets/data_status.dart';
+import 'package:ring_companion/core/widgets/day_history_screen.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -26,70 +27,67 @@ import 'package:go_router/go_router.dart';
 /// vitals at the bottom of Sleep, the stress curve on Activity and a live
 /// screen reachable from Settings. They are one subject, so they are one page,
 /// and the live measurement is the button on it.
-class HeartScreen extends ConsumerStatefulWidget {
-  const HeartScreen({super.key, required this.date, this.signal});
+const _signalTitles = {
+  'hrv': 'Ring HRV',
+  'oxygen': 'Oxygen ranges',
+  'temperature': 'Skin temperature',
+  'stress': 'Ring stress',
+};
 
+class HeartScreen extends StatelessWidget {
+  const HeartScreen({super.key, required this.date, this.signal});
   final DateTime date;
   final String? signal;
 
   @override
-  ConsumerState<HeartScreen> createState() => _HeartScreenState();
+  Widget build(BuildContext context) => DayHistoryScreen(
+    title: _signalTitles[signal] ?? 'Heart rate',
+    initialDate: date,
+    dayBuilder: (context, date, _) => _HeartDay(date: date, signal: signal),
+  );
 }
 
-class _HeartScreenState extends ConsumerState<HeartScreen> {
-  late DateTime _date = widget.date;
+class _HeartDay extends ConsumerWidget {
+  const _HeartDay({required this.date, this.signal});
+  final DateTime date;
+  final String? signal;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
-    final metricsState = ref.watch(dailyMetricsProvider(_date));
+    final metricsState = ref.watch(dailyMetricsProvider(date));
     final metrics = metricsState.value;
-    final baselines = ref.watch(baselinesProvider(_date)).value ?? const {};
-    final scores = ref.watch(scoresProvider(_date)).value ?? const [];
+    final baselines = ref.watch(baselinesProvider(date)).value ?? const {};
+    final scores = ref.watch(scoresProvider(date)).value ?? const [];
     final readiness = scores
         .where((s) => s.kind == ScoreKind.readiness)
         .firstOrNull;
-    final isToday = _date == startOfDay(DateTime.now());
+    final isToday = date == startOfDay(DateTime.now());
     final resting = metrics?.restingHeartRate?.round();
 
-    const signalTitles = {
-      'hrv': 'Ring HRV',
-      'oxygen': 'Oxygen ranges',
-      'temperature': 'Skin temperature',
-      'stress': 'Ring stress',
-    };
-    final signal = signalTitles.containsKey(widget.signal)
-        ? widget.signal
-        : null;
-    if (signal != null) {
-      return DetailScreen(
-        title: signalTitles[signal]!,
-        pager: DayPager(
-          date: _date,
-          onChanged: (date) => setState(() => _date = date),
-        ),
+    final selectedSignal = _signalTitles.containsKey(signal) ? signal : null;
+    if (selectedSignal != null) {
+      return DayHistoryContent(
+        date: date,
         children: [
           DataStatus(
             value: metricsState,
-            label: signalTitles[signal]!.toLowerCase(),
-            onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+            label: _signalTitles[selectedSignal]!.toLowerCase(),
+            onRetry: () => ref.invalidate(dailyMetricsProvider(date)),
           ),
-          if (metrics != null) _BodySignals(metrics: metrics, only: signal),
+          if (metrics != null)
+            _BodySignals(metrics: metrics, only: selectedSignal),
         ],
       );
     }
 
-    return DetailScreen(
-      title: 'Heart rate',
-      pager: DayPager(
-        date: _date,
-        onChanged: (date) => setState(() => _date = date),
-      ),
+    return DayHistoryContent(
+      date: date,
       children: [
         DataStatus(
           value: metricsState,
-          onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+          onRetry: () => ref.invalidate(dailyMetricsProvider(date)),
           label: 'heart readings',
         ),
         if (metricsState.hasValue) ...[
@@ -168,7 +166,7 @@ class _HeartScreenState extends ConsumerState<HeartScreen> {
                 score: readiness,
                 color: colors.readiness,
                 onTap: () =>
-                    context.push(AppRoutes.score(ScoreKind.readiness, _date)),
+                    context.push(AppRoutes.score(ScoreKind.readiness, date)),
               ),
               if (metrics != null) _BodySignals(metrics: metrics),
             ],

@@ -163,6 +163,8 @@ class ScheduleScreen extends ConsumerWidget {
               child: const Text('Use calculated bedtime'),
             ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
             initialValue: settings['scheduleType'] as String? ?? 'regular',
             decoration: const InputDecoration(labelText: 'Schedule'),
             items: const [

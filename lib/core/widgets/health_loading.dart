@@ -50,7 +50,7 @@ class _HealthLoadingState extends State<HealthLoading>
           builder: (context, _) => CustomPaint(
             painter: _HaloPainter(
               phase: _pulse.value,
-              color: widget.color ?? context.colors.sleep,
+              color: widget.color ?? context.colors.accent,
             ),
           ),
         ),

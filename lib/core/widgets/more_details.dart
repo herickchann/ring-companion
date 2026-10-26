@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -43,32 +44,43 @@ class _MoreDetailsState extends State<MoreDetails> {
         Semantics(
           button: true,
           expanded: _open,
-          child: InkWell(
-            onTap: _toggle,
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _open ? 'Fewer details' : 'More details',
-                          style: theme.textTheme.titleMedium,
+          child: GlassSurface(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _toggle,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _open ? 'Fewer details' : 'More details',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.summary,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(widget.summary, style: theme.textTheme.bodySmall),
-                      ],
-                    ),
+                      ),
+                      AnimatedRotation(
+                        turns: _open ? 0.5 : 0,
+                        duration: Motion.scaled(context, Motion.quick),
+                        child: Icon(Icons.expand_more, color: colors.inkMuted),
+                      ),
+                    ],
                   ),
-                  AnimatedRotation(
-                    turns: _open ? 0.5 : 0,
-                    duration: Motion.scaled(context, Motion.quick),
-                    child: Icon(Icons.expand_more, color: colors.inkMuted),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

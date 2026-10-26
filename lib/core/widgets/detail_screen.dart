@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -39,7 +40,20 @@ class DetailScreen extends StatelessWidget {
             SliverAppBar(
               pinned: true,
               title: Text(title),
-              actions: [?pager, const SizedBox(width: 6)],
+              bottom: pager == null
+                  ? null
+                  : PreferredSize(
+                      preferredSize: Size.fromHeight(
+                        52 *
+                            MediaQuery.textScalerOf(
+                              context,
+                            ).scale(1).clamp(1, 2),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: pager!,
+                      ),
+                    ),
             ),
             ScreenContent(children: [const Gap(14), ...children]),
             if (bottomBar != null)
@@ -181,22 +195,26 @@ class DetailHeadline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          eyebrow.toUpperCase(),
-          style: theme.textTheme.labelSmall?.copyWith(color: color),
-        ),
-        const SizedBox(height: 12),
-        figure,
-        if (meter != null) ...[const SizedBox(height: 16), meter!],
-        const SizedBox(height: 14),
-        Text(
-          sentence,
-          style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),
-        ),
-      ],
+    return DashboardPanel(
+      accent: color,
+      ambient: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            eyebrow,
+            style: theme.textTheme.titleSmall?.copyWith(color: color),
+          ),
+          const SizedBox(height: 12),
+          figure,
+          if (meter != null) ...[const SizedBox(height: 16), meter!],
+          const SizedBox(height: 14),
+          Text(
+            sentence,
+            style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15),
+          ),
+        ],
+      ),
     );
   }
 }

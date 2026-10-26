@@ -1,3 +1,12 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/day_bar_chart.dart';
+import 'package:ring_companion/core/routing/app_router.dart';
+import 'dart:async';
+import 'package:ring_companion/core/providers/appearance_provider.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +21,7 @@ import 'package:ring_companion/data/repositories/ring_repository.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:ring_companion/features/onboarding/onboarding_screen.dart';
 import 'package:ring_companion/features/home/readiness_card.dart';
+import 'package:ring_companion/features/home/today_screen.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'support/preview_data.dart';
 import 'package:ring_companion/core/platform/background_link.dart';
@@ -25,6 +35,13 @@ class PreviewBackgroundLink extends BackgroundLink {
 
 void main() {
   setUpAll(() async {
+    PackageInfo.setMockInitialValues(
+      appName: 'RingBuddy',
+      packageName: 'com.anotherbyte.ring_companion',
+      version: '0.2.0',
+      buildNumber: '4',
+      buildSignature: '',
+    );
     for (final family in ['Geist', 'GeistMono']) {
       final loader = FontLoader(family)
         ..addFont(rootBundle.load('assets/fonts/$family-Regular.ttf'));
@@ -120,6 +137,7 @@ void main() {
         late AppDatabase db;
         late RingRepository repo;
         late ProviderContainer container;
+        final statusUpdates = StreamController<RingStatus>();
         await tester.runAsync(() async {
           db = AppDatabase(NativeDatabase.memory());
           await seedPreview(db);
@@ -133,23 +151,33 @@ void main() {
               appDatabaseProvider.overrideWithValue(db),
               ringRepositoryProvider.overrideWithValue(repo),
               themeModeProvider.overrideWithValue(scenario.theme),
-              ringStatusProvider.overrideWith(
-                (ref) => Stream.value(
-                  RingStatus(
-                    connection: RingConnectionState.connected,
-                    deviceId: 'preview',
-                    deviceName: 'COLMI R09 · Sample',
-                    battery: 82,
-                    batteryReadAt: DateTime.now(),
-                    firmwareRevision: 'RT09_3.10.22_260420',
-                    hardwareRevision: 'RT09_V3.1',
-                  ),
-                ),
-              ),
+              ringStatusProvider.overrideWith((ref) => statusUpdates.stream),
             ],
+          );
+          statusUpdates.add(
+            RingStatus(
+              connection: RingConnectionState.connected,
+              deviceId: 'preview',
+              deviceName: 'COLMI R09 · Sample',
+              battery: 82,
+              batteryReadAt: DateTime.now(),
+              firmwareRevision: 'RT09_3.10.22_260420',
+              hardwareRevision: 'RT09_V3.1',
+            ),
           );
           await container.read(onboardingCompleteProvider.future);
         });
+        var disposed = false;
+        Future<void> cleanup() async {
+          if (disposed) return;
+          disposed = true;
+          container.dispose();
+          await statusUpdates.close();
+          await repo.dispose();
+          await db.close();
+        }
+
+        addTearDown(cleanup);
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -163,12 +191,146 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(tester.takeException(), isNull);
-        expect(find.text('YOUR DAILY READINESS'), findsOneWidget);
+        expect(find.text('Your daily overview'), findsOneWidget);
+        expect(find.text('Sleep'), findsOneWidget);
         if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
           await expectLater(
             find.byType(MaterialApp),
             matchesGoldenFile('goldens/today_${scenario.name}.png'),
           );
+        }
+        if (scenario.name == 'dark') {
+          Future<void> settlePage() async {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 500));
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 30)),
+            );
+            await tester.pump();
+          }
+
+          String location() =>
+              container.read(routerProvider).state.matchedLocation;
+          Future<void> swipeTab(bool forward) async {
+            await tester.dragFrom(
+              Offset(scenario.width * (forward ? 0.8 : 0.2), 140),
+              Offset(scenario.width * (forward ? -0.7 : 0.7), 0),
+            );
+            await settlePage();
+          }
+
+          // Swipe through all four tabs, without wrapping at either end.
+          await swipeTab(false);
+          expect(location(), AppRoutes.today);
+          for (final route in [
+            AppRoutes.trends,
+            AppRoutes.guidance,
+            AppRoutes.ring,
+          ]) {
+            await swipeTab(true);
+            expect(location(), route);
+          }
+          await swipeTab(true);
+          expect(location(), AppRoutes.ring);
+          for (final route in [
+            AppRoutes.guidance,
+            AppRoutes.trends,
+            AppRoutes.today,
+          ]) {
+            await swipeTab(false);
+            expect(location(), route);
+          }
+
+          // Keep the same scroll position when swiping away and returning.
+          final todayScroll = find
+              .descendant(
+                of: find.byType(TodayScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          final todayPosition = tester
+              .state<ScrollableState>(todayScroll)
+              .position;
+          final savedOffset = todayPosition.maxScrollExtent / 2;
+          expect(savedOffset, greaterThan(0));
+          todayPosition.jumpTo(savedOffset);
+          await tester.pump();
+          await swipeTab(true);
+          await swipeTab(false);
+          expect(todayPosition.pixels, closeTo(savedOffset, 0.1));
+          todayPosition.jumpTo(0);
+          await tester.pump();
+
+          // Retarget a dock animation before it reaches the next page.
+          await tester.tap(find.text('Ring').last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 40));
+          final animatedPage = tester
+              .widget<PageView>(find.byKey(const ValueKey('main-tab-pages')))
+              .controller!
+              .page!;
+          expect(animatedPage, greaterThan(0));
+          expect(animatedPage, lessThan(3));
+          await tester.tap(find.text('Today').last);
+          await settlePage();
+          expect(location(), AppRoutes.today);
+          final mainPages = tester.widget<PageView>(
+            find.byKey(const ValueKey('main-tab-pages')),
+          );
+          expect(mainPages.controller!.page, closeTo(0, 0.01));
+
+          final today = container.read(todayDateProvider);
+          for (final route in [
+            AppRoutes.activity(today),
+            AppRoutes.heart(today),
+            for (final signal in ['hrv', 'oxygen', 'temperature', 'stress'])
+              AppRoutes.heart(today, signal: signal),
+            AppRoutes.sleep(today),
+          ]) {
+            unawaited(container.read(routerProvider).push(route));
+            await settlePage();
+            DateTime selectedDate() =>
+                tester.widget<DayPager>(find.byType(DayPager)).date;
+            expect(selectedDate(), today);
+            final historyPages = find.byKey(
+              const ValueKey('day-history-pages'),
+            );
+            final top = tester.getTopLeft(historyPages).dy + 45;
+            await tester.dragFrom(
+              Offset(scenario.width * 0.2, top),
+              Offset(scenario.width * 0.7, 0),
+            );
+            await settlePage();
+            expect(
+              selectedDate(),
+              DateTime(today.year, today.month, today.day - 1),
+            );
+            expect(
+              location(),
+              route.split('?').first,
+              reason: 'Detail paging must never switch the main tab',
+            );
+            await tester.tap(
+              find.byTooltip(
+                route.startsWith('/sleep') ? 'Next night' : 'Next day',
+              ),
+            );
+            await settlePage();
+            expect(selectedDate(), today);
+            if (route.startsWith('/activity')) {
+              // Inspecting an activity chart must not navigate to another day.
+              final chart = find.byType(DayBarChart).hitTestable();
+              await tester.ensureVisible(chart);
+              await tester.pump();
+              await tester.drag(chart, const Offset(180, 0));
+              await settlePage();
+              expect(selectedDate(), today);
+            }
+            container.read(routerProvider).pop();
+            await settlePage();
+            expect(location(), AppRoutes.today);
+          }
+          expect(tester.takeException(), isNull);
         }
         await tester.tap(find.text('Trends').last);
         await tester.pump();
@@ -200,13 +362,141 @@ void main() {
             matchesGoldenFile('goldens/ring_${scenario.name}.png'),
           );
         }
+        final ringScroll = find
+            .descendant(
+              of: find.byType(CustomScrollView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Appearance'),
+          300,
+          scrollable: ringScroll,
+        );
+        await tester.pump();
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Appearance')),
+          alignment: 0.2,
+        );
+        await tester.pump();
+        await tester.tap(find.text('Appearance'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.scrollUntilVisible(
+          find.text('Navy'),
+          200,
+          scrollable: ringScroll,
+        );
+        await tester.ensureVisible(find.text('Forest'));
+        await tester.pump();
+        await tester.tap(find.text('Forest'));
+        for (var i = 0; i < 8; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(container.read(appPaletteProvider).value, AppPalette.forest);
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.text('Navy'));
+        await tester.pump();
+        await tester.tap(find.text('Navy'));
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(container.read(appPaletteProvider).value, AppPalette.navy);
+        if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/appearance_${scenario.name}.png'),
+          );
+        }
+        await tester.tap(find.text('Today').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.ensureVisible(find.text('Sleep'));
+        await tester.pump();
+        await tester.tap(find.text('Sleep'));
+        for (var i = 0; i < 8; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Asleep'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/sleep_${scenario.name}.png'),
+          );
+        }
+        statusUpdates.add(
+          const RingStatus(
+            connection: RingConnectionState.disconnected,
+            deviceId: 'preview',
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Ring not connected'), findsNothing);
+        expect(find.text('Asleep'), findsWidgets);
+        await tester.pageBack();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final todayScroll = find
+            .descendant(
+              of: find.byType(CustomScrollView).hitTestable().last,
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Connection paused'),
+          -200,
+          scrollable: todayScroll,
+        );
+        await tester.runAsync(
+          () => db.savePreferences(
+            const PreferencesCompanion(connectionPaused: Value(false)),
+          ),
+        );
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.ensureVisible(find.text('Reconnecting in background'));
+        await tester.pump();
+        expect(find.text('Reconnecting in background'), findsOneWidget);
+        if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/connection_${scenario.name}.png'),
+          );
+        }
+        await tester.tap(find.text('Reconnecting in background'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          container.read(routerProvider).state.matchedLocation,
+          AppRoutes.ring,
+        );
+        statusUpdates.add(
+          const RingStatus(
+            connection: RingConnectionState.connected,
+            deviceId: 'preview',
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Ring not connected'), findsNothing);
+        expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await tester.pump();
-        await tester.runAsync(() async {
-          container.dispose();
-          await repo.dispose();
-          await db.close();
-        });
+        await tester.runAsync(cleanup);
       },
     );
   }

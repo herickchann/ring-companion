@@ -28,6 +28,12 @@ class MemoryJournal extends JournalRepository {
   }
 }
 
+// Ambient decoration keeps painting after content transitions finish.
+Future<void> pumpContent(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   for (final screen in [
     const HabitsScreen(),
@@ -99,11 +105,11 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpContent(tester);
         expect(tester.takeException(), isNull);
         if (screen is HabitsScreen) {
           await tester.tap(find.text('Caffeine').first);
-          await tester.pumpAndSettle();
+          await pumpContent(tester);
           expect(tester.takeException(), isNull);
         }
         await tester.pumpWidget(const SizedBox());
@@ -139,11 +145,11 @@ void main() {
         child: const MaterialApp(home: HabitsScreen()),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.text('Log an event'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     expect(journal.saved.single.amount, 100);
     expect(find.text('Log event'), findsNothing);
     expect(tester.takeException(), isNull);

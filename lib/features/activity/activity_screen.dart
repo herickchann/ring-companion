@@ -1,4 +1,5 @@
 import 'package:ring_companion/core/widgets/data_status.dart';
+import 'package:ring_companion/core/widgets/day_history_screen.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/features/routine/movement_controls.dart';
 import 'package:ring_companion/core/format/formatters.dart';
@@ -33,30 +34,34 @@ import 'package:go_router/go_router.dart';
 /// The score, workouts and the week's volume are under "More details". The
 /// stress curve that used to sit here moved to Heart: it is a reading of the
 /// nervous system, not of movement.
-class ActivityScreen extends ConsumerStatefulWidget {
+class ActivityScreen extends StatelessWidget {
   const ActivityScreen({super.key, required this.date});
-
   final DateTime date;
 
   @override
-  ConsumerState<ActivityScreen> createState() => _ActivityScreenState();
+  Widget build(BuildContext context) => DayHistoryScreen(
+    title: 'Activity',
+    initialDate: date,
+    dayBuilder: (context, date, _) => _ActivityDay(date: date),
+  );
 }
 
-class _ActivityScreenState extends ConsumerState<ActivityScreen> {
-  late DateTime _date = widget.date;
+class _ActivityDay extends ConsumerWidget {
+  const _ActivityDay({required this.date});
+  final DateTime date;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final metricsState = ref.watch(dailyMetricsProvider(_date));
+    final metricsState = ref.watch(dailyMetricsProvider(date));
     final metrics = metricsState.value;
-    final scores = ref.watch(scoresProvider(_date)).value ?? const [];
+    final scores = ref.watch(scoresProvider(date)).value ?? const [];
     final score = scores.where((s) => s.kind == ScoreKind.activity).firstOrNull;
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
-    final workouts = ref.watch(detectedWorkoutsProvider(_date)).value ?? [];
+    final workouts = ref.watch(detectedWorkoutsProvider(date)).value ?? [];
     final history = ref.watch(historyProvider(7)).value ?? [];
-    final isToday = _date == startOfDay(DateTime.now());
+    final isToday = date == startOfDay(DateTime.now());
     final steps = metrics?.activityIntervals.isNotEmpty == true
         ? metrics?.steps
         : null;
@@ -69,16 +74,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
               ? ref.watch(movementGoalProvider).value?.steps ?? profile.stepGoal
               : profile.stepGoal);
 
-    return DetailScreen(
-      title: 'Activity',
-      pager: DayPager(
-        date: _date,
-        onChanged: (date) => setState(() => _date = date),
-      ),
+    return DayHistoryContent(
+      date: date,
       children: [
         DataStatus(
           value: metricsState,
-          onRetry: () => ref.invalidate(dailyMetricsProvider(_date)),
+          onRetry: () => ref.invalidate(dailyMetricsProvider(date)),
           label: 'activity',
         ),
         if (metricsState.hasValue) ...[
@@ -109,7 +110,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           DayBarChart(
             intervals: metrics?.activityIntervals ?? const [],
             color: colors.activity,
-            date: _date,
+            date: date,
           ),
           const Gap(22),
           FactRow(
@@ -157,7 +158,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                 score: score,
                 color: colors.activity,
                 onTap: () =>
-                    context.push(AppRoutes.score(ScoreKind.activity, _date)),
+                    context.push(AppRoutes.score(ScoreKind.activity, date)),
               ),
               if (metrics != null) ...[
                 const Rule(),

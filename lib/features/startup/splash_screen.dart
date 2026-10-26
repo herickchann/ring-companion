@@ -74,7 +74,7 @@ class _SplashScreenState extends State<SplashScreen>
                   center: const Alignment(0.1, -0.25),
                   radius: 0.85,
                   colors: [
-                    colors.deep.withValues(alpha: dark ? 0.10 : 0.07),
+                    colors.accent.withValues(alpha: dark ? 0.10 : 0.07),
                     colors.ground.withValues(alpha: 0),
                   ],
                 ),
@@ -238,8 +238,8 @@ class _WellbeingPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            colors.deep.withValues(alpha: (0.10 + breath * 0.04) * progress),
-            colors.deep.withValues(alpha: 0),
+            colors.accent.withValues(alpha: (0.10 + breath * 0.04) * progress),
+            colors.accent.withValues(alpha: 0),
           ],
         ).createShader(const Rect.fromLTWH(-122, -122, 244, 244)),
     );
@@ -250,7 +250,7 @@ class _WellbeingPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.8
-          ..color = colors.deep.withValues(alpha: 0.10 * progress),
+          ..color = colors.accent.withValues(alpha: 0.10 * progress),
       );
     }
 
@@ -295,7 +295,7 @@ class _WellbeingPainter extends CustomPainter {
         ..strokeWidth = 2.2
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = colors.deep.withValues(
+        ..color = colors.accent.withValues(
           alpha: (0.5 + breath * 0.2) * progress,
         ),
     );

@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -116,7 +117,12 @@ class _SleepTimeEditorState extends State<SleepTimeEditor> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          8,
+          AppTheme.gutter,
+          24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

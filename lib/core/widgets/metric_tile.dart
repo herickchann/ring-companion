@@ -54,8 +54,8 @@ class MetricTile extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          label.toUpperCase(),
-          style: theme.textTheme.labelSmall,
+          label,
+          style: theme.textTheme.bodySmall,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 9),
@@ -97,7 +97,7 @@ class MetricTile extends StatelessWidget {
             delta!,
             style: AppTheme.numeral(
               theme.textTheme.bodySmall,
-            )?.copyWith(fontSize: 11.5),
+            )?.copyWith(fontSize: 12),
           ),
         ],
         if (detail != null) ...[
@@ -107,7 +107,7 @@ class MetricTile extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11.5,
+              fontSize: 12,
               color: colors.inkFaint,
             ),
           ),
@@ -270,13 +270,13 @@ class GoalBar extends StatelessWidget {
               Expanded(
                 child: Text(
                   caption!,
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
                 ),
               ),
               Text(
                 met ? 'Met' : '${(progress * 100).round()}%',
                 style: AppTheme.numeral(theme.textTheme.bodySmall)?.copyWith(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   color: met ? color : colors.inkFaint,
                   fontWeight: met ? FontWeight.w600 : FontWeight.w400,
                 ),

@@ -1,18 +1,31 @@
 import 'package:flutter/material.dart';
 
+enum AppPalette {
+  navy('Navy'),
+  forest('Forest'),
+  plum('Plum'),
+  graphite('Graphite');
+
+  const AppPalette(this.label);
+  final String label;
+
+  static AppPalette fromName(Object? name) =>
+      values.where((palette) => palette.name == name).firstOrNull ??
+      AppPalette.navy;
+}
+
 /// Domain colours, borrowed from hypnogram convention so a hue always means
 /// the same thing: the colour of REM sleep in a chart is the colour of the
 /// sleep score ring and the sleep tab.
 ///
-/// The neutrals are warm rather than blue. A health app is read last thing at
-/// night and first thing in the morning, and a cold navy at both ends of the
-/// day reads as a dashboard; paper and ink read as something you sit with.
-/// The domain hues are held one step back from full saturation for the same
-/// reason — they have to survive being the only colour on a page of type.
+/// Navy is the default interface palette. Alternative palettes keep the same
+/// health colours, so a reading never changes meaning with appearance.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
     required this.ground,
+    required this.accent,
+    required this.onAccent,
     required this.surface,
     required this.surfaceRaised,
     required this.line,
@@ -27,6 +40,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.alert,
   });
 
+  /// Interface identity, independent of health and sleep-stage colours.
+  final Color accent;
+  final Color onAccent;
   final Color ground;
   final Color surface;
   final Color surfaceRaised;
@@ -62,14 +78,16 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get vitals => light;
 
   static const dark = AppColors(
-    ground: Color(0xFF0D0D0F),
-    surface: Color(0xFF16161A),
-    surfaceRaised: Color(0xFF1E1E23),
-    line: Color(0xFF26262C),
-    lineStrong: Color(0xFF33333B),
-    ink: Color(0xFFF0EFEC),
-    inkMuted: Color(0xFFA09E99),
-    inkFaint: Color(0xFF96938E),
+    ground: Color(0xFF0C1424),
+    accent: Color(0xFF9DBDFF),
+    onAccent: Color(0xFF10213F),
+    surface: Color(0xFF162238),
+    surfaceRaised: Color(0xFF20304B),
+    line: Color(0xFF263650),
+    lineStrong: Color(0xFF3B4E6B),
+    ink: Color(0xFFF0F4FC),
+    inkMuted: Color(0xFFB0BED3),
+    inkFaint: Color(0xFFA2B1CA),
     deep: Color(0xFF4FC6A4),
     rem: Color(0xFF8B7FE0),
     light: Color(0xFF5E93D6),
@@ -78,14 +96,16 @@ class AppColors extends ThemeExtension<AppColors> {
   );
 
   static const lightTheme = AppColors(
-    ground: Color(0xFFFBFAF7),
+    ground: Color(0xFFF2F5FA),
+    accent: Color(0xFF31568F),
+    onAccent: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
-    surfaceRaised: Color(0xFFF1EFE9),
-    line: Color(0xFFE5E2DA),
-    lineStrong: Color(0xFFD3CFC4),
-    ink: Color(0xFF171614),
-    inkMuted: Color(0xFF55524C),
-    inkFaint: Color(0xFF716D65),
+    surfaceRaised: Color(0xFFE7EDF6),
+    line: Color(0xFFDEE5F0),
+    lineStrong: Color(0xFFBECBE0),
+    ink: Color(0xFF16243B),
+    inkMuted: Color(0xFF52627A),
+    inkFaint: Color(0xFF576780),
     // Darkened for contrast on paper rather than reused from the dark set.
     deep: Color(0xFF0E8F76),
     rem: Color(0xFF5F4FCC),
@@ -94,9 +114,48 @@ class AppColors extends ThemeExtension<AppColors> {
     alert: Color(0xFFC4485A),
   );
 
+  /// Each palette changes the interface only. Metric colours keep their meaning.
+  static AppColors forPalette(AppPalette palette, Brightness brightness) {
+    final darkMode = brightness == Brightness.dark;
+    final base = darkMode ? dark : lightTheme;
+    if (palette == AppPalette.navy) return base;
+    final hue = switch (palette) {
+      AppPalette.navy => 218.0,
+      AppPalette.forest => 155.0,
+      AppPalette.plum => 276.0,
+      AppPalette.graphite => 220.0,
+    };
+    final saturation = palette == AppPalette.graphite ? 0.04 : 0.20;
+    Color neutral(double lightness) =>
+        HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+    final accent = switch (palette) {
+      AppPalette.navy => base.accent,
+      AppPalette.forest =>
+        darkMode ? const Color(0xFF88DDB5) : const Color(0xFF236448),
+      AppPalette.plum =>
+        darkMode ? const Color(0xFFD3B1F4) : const Color(0xFF714497),
+      AppPalette.graphite =>
+        darkMode ? const Color(0xFFCBD4E4) : const Color(0xFF475569),
+    };
+    return base.copyWith(
+      ground: neutral(darkMode ? 0.075 : 0.96),
+      surface: darkMode ? neutral(0.12) : const Color(0xFFFFFFFF),
+      surfaceRaised: neutral(darkMode ? 0.18 : 0.92),
+      line: neutral(darkMode ? 0.21 : 0.87),
+      lineStrong: neutral(darkMode ? 0.30 : 0.76),
+      ink: neutral(darkMode ? 0.95 : 0.13),
+      inkMuted: neutral(darkMode ? 0.73 : 0.36),
+      inkFaint: neutral(darkMode ? 0.67 : 0.36),
+      accent: accent,
+      onAccent: darkMode ? neutral(0.10) : const Color(0xFFFFFFFF),
+    );
+  }
+
   @override
   AppColors copyWith({
     Color? ground,
+    Color? accent,
+    Color? onAccent,
     Color? surface,
     Color? surfaceRaised,
     Color? line,
@@ -112,6 +171,8 @@ class AppColors extends ThemeExtension<AppColors> {
   }) {
     return AppColors(
       ground: ground ?? this.ground,
+      accent: accent ?? this.accent,
+      onAccent: onAccent ?? this.onAccent,
       surface: surface ?? this.surface,
       surfaceRaised: surfaceRaised ?? this.surfaceRaised,
       line: line ?? this.line,
@@ -132,6 +193,8 @@ class AppColors extends ThemeExtension<AppColors> {
     if (other is! AppColors) return this;
     return AppColors(
       ground: Color.lerp(ground, other.ground, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
       line: Color.lerp(line, other.line, t)!,

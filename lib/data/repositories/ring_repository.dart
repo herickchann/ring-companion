@@ -40,7 +40,9 @@ class RingRepository implements SyncSink {
     WorkoutDetector workoutDetector = const WorkoutDetector(),
     BackgroundLink backgroundLink = const BackgroundLink(),
     this.onDataSettled,
-  }) : _client = client ?? ColmiBleClient(),
+    Timer Function(Duration, void Function())? recoveryTimer,
+  }) : _recoveryTimer = recoveryTimer ?? Timer.new,
+       _client = client ?? ColmiBleClient(),
        // ignore: prefer_initializing_formals
        _backgroundLink = backgroundLink,
        _scores = scoreEngine,
@@ -67,6 +69,8 @@ class RingRepository implements SyncSink {
       );
       switch (state) {
         case RingConnectionState.connected:
+          _watchRetry?.cancel();
+          _recoveryAttempt = 0;
           // Fires for every link-up, including the ones the operating system
           // re-establishes on its own — which is exactly when nobody else
           // would think to set the clock or catch up on history.
@@ -90,6 +94,7 @@ class RingRepository implements SyncSink {
               rawSensorActive: false,
             ),
           );
+          _scheduleWatchRecovery();
         case RingConnectionState.connecting || RingConnectionState.scanning:
           break;
       }
@@ -178,6 +183,7 @@ class RingRepository implements SyncSink {
   StreamSubscription<bool>? _keepConnectedSubscription;
   Timer? _liveKeepAlive;
   Timer? _refreshDebounce;
+  final Timer Function(Duration, void Function()) _recoveryTimer;
   Timer? _watchRetry;
   int _liveHrPacketCount = 0;
   Timer? _liveHrFallback;
@@ -187,7 +193,7 @@ class RingRepository implements SyncSink {
   bool _manualDisconnect = false;
   bool _disposed = false;
   bool _appInBackground = false;
-  int _watchFailures = 0;
+  int _recoveryAttempt = 0;
   Future<void>? _watchInFlight;
 
   /// Set while firmware is being written. Everything else that talks to the
@@ -298,6 +304,8 @@ class RingRepository implements SyncSink {
 
   /// Resumes the standing connection after a manual disconnect.
   Future<void> reconnect() async {
+    _watchRetry?.cancel();
+    _recoveryAttempt = 0;
     _manualDisconnect = false;
     await database.savePreferences(
       const PreferencesCompanion(connectionPaused: Value(false)),
@@ -309,49 +317,66 @@ class RingRepository implements SyncSink {
   /// disconnected it on purpose.
   Future<void> ensureConnected() async {
     if (!_status.isPaired || _manualDisconnect) return;
-    if (_client.isConnected) return;
+    if (_client.isConnected || (_watchRetry?.isActive ?? false)) {
+      return;
+    }
     await _watchPairedRing();
   }
 
-  /// Hands the paired ring to the operating system's auto-connect.
-  ///
-  /// This replaces a timer that retried a 20-second direct connect with
-  /// back-off. That loop spent most of its life between attempts, showing
-  /// "Not connected" and the last failure in red, which invited pressing
-  /// Connect on every launch; a direct connect to a ring that had not
-  /// started advertising yet simply timed out. A pending OS connection has no
-  /// timeout and completes the moment the ring is in range. The only retry
-  /// left is for arming itself — Bluetooth off, or permission not yet given.
+  /// OS auto-connect remains the primary connection mechanism. Sparse checks
+  /// only re-arm a missing watch; they never cancel a healthy pending request.
   Future<void> _watchPairedRing() => _watchInFlight ??= _armPairedRing()
       .whenComplete(() => _watchInFlight = null);
 
   Future<void> _armPairedRing() async {
-    if (_disposed || _manualDisconnect || !_status.isPaired) return;
+    if (_disposed ||
+        _manualDisconnect ||
+        !_status.isPaired ||
+        _client.isConnected ||
+        _firmwareUpdateActive) {
+      return;
+    }
     _watchRetry?.cancel();
-    final saved = await database.getActiveDevice();
-    if (saved == null) return;
     try {
+      final saved = await database.getActiveDevice();
+      if (saved == null || saved.deviceId != _status.deviceId) return;
       await _client.ensureBluetoothReady();
-      if (_disposed || _manualDisconnect) return;
+      if (_disposed ||
+          _manualDisconnect ||
+          saved.deviceId != _status.deviceId) {
+        return;
+      }
       await _client.watch(BluetoothDevice.fromId(saved.deviceId));
-      _watchFailures = 0;
       _update(_status.copyWith(clearError: true));
       unawaited(_syncBackgroundLink());
     } on Exception catch (error) {
       // Logged as well as surfaced: the status field shows the user one
       // sentence, which is right for them and useless for working out why a
       // particular ring will not come back.
-      debugPrint('Watching ${saved.deviceId} failed: $error');
+      debugPrint('Watching paired ring failed: $error');
       _update(_status.copyWith(errorMessage: _describe(error)));
-      if (_disposed || _manualDisconnect) return;
-      _watchFailures = (_watchFailures + 1).clamp(1, 5);
-      final delay = _appInBackground
-          ? Duration(seconds: (15 * (1 << _watchFailures)).clamp(30, 300))
-          : const Duration(seconds: 15);
-      _watchRetry = Timer(delay, () {
-        unawaited(_watchPairedRing());
-      });
     }
+    _scheduleWatchRecovery();
+  }
+
+  void _scheduleWatchRecovery() {
+    if (_disposed ||
+        _manualDisconnect ||
+        !_status.isPaired ||
+        _client.isConnected ||
+        _firmwareUpdateActive ||
+        (_watchRetry?.isActive ?? false)) {
+      return;
+    }
+    final seconds = (15 * (1 << _recoveryAttempt)).clamp(
+      _appInBackground ? 60 : 15,
+      300,
+    );
+    _recoveryAttempt = (_recoveryAttempt + 1).clamp(0, 5);
+    _watchRetry = _recoveryTimer(Duration(seconds: seconds), () {
+      _watchRetry = null;
+      unawaited(_watchPairedRing());
+    });
   }
 
   /// Starts or stops the foreground service to match whether a ring is wanted.

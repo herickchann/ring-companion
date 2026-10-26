@@ -1,6 +1,5 @@
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
-import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:flutter/material.dart';
 
@@ -51,7 +50,7 @@ class SettingGroup extends StatelessWidget {
           Text(
             footer!,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11.5,
+              fontSize: 12,
               color: colors.inkFaint,
             ),
           ),
@@ -108,8 +107,9 @@ class SettingRow extends StatelessWidget {
                 onTap!();
               }
             : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 15),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
               if (icon != null) ...[
@@ -145,9 +145,9 @@ class SettingRow extends StatelessWidget {
                   child: Text(
                     value!,
                     textAlign: TextAlign.right,
-                    style: AppTheme.numeral(
-                      theme.textTheme.bodyMedium,
-                    )?.copyWith(color: colors.inkMuted),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.inkMuted,
+                    ),
                   ),
                 ),
               ],

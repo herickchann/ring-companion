@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
 import 'package:ring_companion/domain/models/workout_kind.dart';
@@ -108,11 +109,11 @@ class _KindCardState extends State<_KindCard> {
               onTapUp: (_) => setState(() => _pressed = false),
               onTapCancel: () => setState(() => _pressed = false),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 80),
+                constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 16,
+                    vertical: 10,
                   ),
                   child: Row(
                     children: [
@@ -173,7 +174,7 @@ class WorkoutSurface extends StatelessWidget {
     return GlassSurface(
       accent: accent,
       glow: accent != null,
-      padding: const EdgeInsets.all(20),
+      padding: AppTheme.cardPadding,
       child: SizedBox(width: double.infinity, child: child),
     );
   }

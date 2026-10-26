@@ -54,7 +54,7 @@ class InsightCard extends ConsumerWidget {
         accent: context.colors.readiness,
         padding: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,7 +93,7 @@ class InsightCard extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(insight.detail),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               TextButton.icon(
                 onPressed: () => context.push(insight.route),
                 icon: const Icon(Icons.arrow_forward, size: 18),

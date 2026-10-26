@@ -3,15 +3,16 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/ambient_particles.dart';
 
-/// A clipped frost layer shared by cards. Sibling surfaces can share the
-/// backdrop pass; high-contrast mode keeps an opaque, unfiltered surface.
+/// Shared ice-glass surface. Cards share a backdrop pass; high-contrast mode
+/// keeps an opaque, unfiltered surface with a stronger edge.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
     required this.child,
     this.accent,
-    this.radius = 24,
+    this.radius = 22,
     this.blur = true,
     this.glow = false,
     this.padding = EdgeInsets.zero,
@@ -31,11 +32,7 @@ class GlassSurface extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final tint = accent ?? colors.inkMuted;
     final shape = BorderRadius.circular(radius);
-    final opacity = highContrast
-        ? 1.0
-        : blur
-        ? (dark ? 0.62 : 0.68)
-        : 0.9;
+    final frosted = blur && !highContrast;
     return AnimatedContainer(
       duration: Motion.scaled(context, Motion.quick),
       curve: Motion.drawCurve,
@@ -45,10 +42,10 @@ class GlassSurface extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: context.shadowInk.withValues(
-                    alpha: dark ? 0.12 : 0.04,
+                    alpha: dark ? 0.045 : 0.025,
                   ),
                   blurRadius: 20,
-                  offset: const Offset(0, 6),
+                  offset: const Offset(0, 5),
                 ),
                 if (glow)
                   BoxShadow(
@@ -62,25 +59,29 @@ class GlassSurface extends StatelessWidget {
       child: ClipRRect(
         borderRadius: shape,
         child: BackdropFilter.grouped(
-          enabled: blur && !highContrast,
-          filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          enabled: frosted,
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: shape,
               border: Border.all(
                 color: glow
-                    ? tint.withValues(alpha: 0.65)
-                    : colors.lineStrong.withValues(alpha: 0.75),
+                    ? tint.withValues(alpha: 0.25)
+                    : highContrast
+                    ? colors.inkMuted
+                    : colors.ink.withValues(alpha: dark ? 0.09 : 0.07),
               ),
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
                   Color.alphaBlend(
-                    tint.withValues(alpha: highContrast ? 0 : 0.05),
-                    colors.surface.withValues(alpha: opacity),
+                    tint.withValues(
+                      alpha: highContrast || accent == null ? 0 : 0.018,
+                    ),
+                    colors.surface.withValues(alpha: frosted ? 0.72 : 1),
                   ),
-                  colors.surface.withValues(alpha: opacity),
+                  colors.surface.withValues(alpha: frosted ? 0.56 : 1),
                 ],
               ),
             ),
@@ -96,8 +97,8 @@ class GlassSurface extends StatelessWidget {
                       alpha: highContrast
                           ? 0
                           : dark
-                          ? 0.08
-                          : 0.38,
+                          ? 0.055
+                          : 0.26,
                     ),
                     Colors.transparent,
                     Colors.transparent,
@@ -113,9 +114,8 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// Quiet pools of colour give translucent cards something to soften. The
-/// background stays still while content scrolls; no extra animation or blur
-/// is needed for the backdrop itself.
+/// Stationary colour pools and drifting light give translucent cards depth.
+/// The decoration never scrolls with the page or receives touch events.
 class FrostedBackdrop extends StatelessWidget {
   const FrostedBackdrop({super.key, required this.child});
 
@@ -125,7 +125,7 @@ class FrostedBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return ColoredBox(
+    return Material(
       color: colors.ground,
       child: Stack(
         fit: StackFit.expand,
@@ -140,10 +140,8 @@ class FrostedBackdrop extends StatelessWidget {
                         center: const Alignment(0.9, -0.85),
                         radius: 1.3,
                         colors: [
-                          colors.readiness.withValues(
-                            alpha: dark ? 0.12 : 0.08,
-                          ),
-                          colors.readiness.withValues(alpha: 0),
+                          colors.accent.withValues(alpha: dark ? 0.11 : 0.055),
+                          colors.accent.withValues(alpha: 0),
                         ],
                       ),
                     ),
@@ -153,8 +151,10 @@ class FrostedBackdrop extends StatelessWidget {
                           center: const Alignment(-1, 0.65),
                           radius: 1.1,
                           colors: [
-                            colors.sleep.withValues(alpha: dark ? 0.09 : 0.06),
-                            colors.sleep.withValues(alpha: 0),
+                            colors.accent.withValues(
+                              alpha: dark ? 0.065 : 0.035,
+                            ),
+                            colors.accent.withValues(alpha: 0),
                           ],
                         ),
                       ),
@@ -163,7 +163,11 @@ class FrostedBackdrop extends StatelessWidget {
                 ),
               ),
             ),
-          BackdropGroup(child: child),
+          if (!MediaQuery.highContrastOf(context))
+            const Positioned.fill(child: AmbientParticles()),
+          BackdropGroup(
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
         ],
       ),
     );
@@ -193,10 +197,10 @@ class ActionGlow extends StatelessWidget {
               BoxShadow(
                 color: color.withValues(
                   alpha: Theme.of(context).brightness == Brightness.dark
-                      ? 0.25
-                      : 0.13,
+                      ? 0.09
+                      : 0.05,
                 ),
-                blurRadius: 20,
+                blurRadius: 16,
                 spreadRadius: 1,
                 offset: const Offset(0, 3),
               ),

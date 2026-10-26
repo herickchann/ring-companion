@@ -2,6 +2,7 @@ import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/score_ring.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/domain/models/scores.dart';
@@ -31,7 +32,7 @@ class ReadinessCard extends StatelessWidget {
             onTap: () =>
                 context.push(AppRoutes.score(ScoreKind.readiness, score.date)),
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: AppTheme.cardPadding,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final text = Column(
@@ -43,21 +44,21 @@ class ReadinessCard extends StatelessWidget {
                           color: colors.readiness,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Text(switch (score.availability) {
                         ScoreAvailability.ready => 'Your recovery today',
                         ScoreAvailability.buildingBaseline =>
                           'Learning your baseline',
                         ScoreAvailability.noData => 'No readiness yet',
                       }, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       Text(
                         score.summary.isNotEmpty
                             ? score.summary
                             : 'Wear your ring overnight. Your personal baseline builds with seven nights of sleep.',
                         style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       Text(
                         'View recovery details  →',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -81,7 +82,7 @@ class ReadinessCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         text,
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 12),
                         Center(child: dial),
                       ],
                     );
@@ -89,7 +90,7 @@ class ReadinessCard extends StatelessWidget {
                   return Row(
                     children: [
                       Expanded(child: text),
-                      const SizedBox(width: 20),
+                      const SizedBox(width: 12),
                       dial,
                     ],
                   );

@@ -1,4 +1,5 @@
 import 'package:ring_companion/core/widgets/health_loading.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
@@ -169,7 +170,7 @@ class ExperimentsScreen extends ConsumerWidget {
                 child: Material(
                   color: Colors.transparent,
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: AppTheme.cardPadding,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

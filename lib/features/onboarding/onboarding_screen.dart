@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/platform/ble_permissions.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -89,7 +90,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         margin: const EdgeInsets.symmetric(horizontal: 3),
                         decoration: BoxDecoration(
                           color: i <= _page
-                              ? context.colors.deep
+                              ? context.colors.accent
                               : context.colors.line,
                           borderRadius: BorderRadius.circular(2),
                         ),
@@ -208,7 +209,7 @@ class _Point extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 17, color: context.colors.deep),
+          Icon(icon, size: 17, color: context.colors.accent),
           const SizedBox(width: 13),
           Expanded(
             child: Text(
@@ -299,13 +300,13 @@ class _ProfileStep extends StatelessWidget {
           const SizedBox(height: 12),
           Text('Sex', style: theme.textTheme.labelSmall),
           const SizedBox(height: 8),
-          SegmentedButton<BiologicalSex>(
+          AppSegmentedControl<BiologicalSex>(
             segments: const [
               ButtonSegment(value: BiologicalSex.female, label: Text('Female')),
               ButtonSegment(value: BiologicalSex.male, label: Text('Male')),
             ],
             selected: {sex},
-            showSelectedIcon: false,
+
             onSelectionChanged: (selection) => onSex(selection.first),
           ),
           const Spacer(),

@@ -307,8 +307,9 @@ class _JournalEntryDialogState extends ConsumerState<_JournalEntryDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<JournalKind>(
-              initialValue: kind,
               isExpanded: true,
+              itemHeight: null,
+              initialValue: kind,
               items: [
                 for (final k in JournalKind.values.where(
                   (k) =>
@@ -345,6 +346,8 @@ class _JournalEntryDialogState extends ConsumerState<_JournalEntryDialog> {
               ),
             if (kind == JournalKind.dayType)
               DropdownButtonFormField<String>(
+                isExpanded: true,
+                itemHeight: null,
                 initialValue: dayType,
                 items: const [
                   DropdownMenuItem(value: 'work', child: Text('Workday')),

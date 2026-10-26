@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
 import 'package:ring_companion/domain/services/reminder_scheduler.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/metrics_repository.dart';
@@ -181,6 +182,17 @@ final ringStatusProvider = StreamProvider<RingStatus>((ref) {
   });
 });
 
+/// Saved sleep remains readable while the ring's sleep transfer is pending.
+/// Other history streams may continue syncing after sleep is up to date.
+final sleepSyncPendingProvider = Provider<bool>((ref) {
+  final sync = ref.watch(
+    ringStatusProvider.select((value) => value.value?.sync),
+  );
+  if (sync == null || !sync.isRunning) return false;
+  final stage = sync.statusOf(SyncStage.sleep);
+  return stage == SyncStageStatus.pending || stage == SyncStageStatus.running;
+});
+
 final preferencesProvider = StreamProvider<PreferenceRow>(
   (ref) => ref.watch(appDatabaseProvider).watchPreferences(),
 );
@@ -214,6 +226,11 @@ final dailyMetricsProvider = FutureProvider.family<DailyMetrics, DateTime>((
   date,
 ) {
   ref.watch(dataVersionProvider);
+  // Sleep can finish well before the rest of history and score recomputation.
+  // Refresh every day view as soon as the newly saved sleep is available.
+  ref.watch(
+    syncStatesProvider.select((value) => value.value?[MetricStream.sleep]),
+  );
   return ref.watch(metricsRepositoryProvider).metricsFor(date);
 });
 

@@ -77,13 +77,16 @@ class _TagSheet extends ConsumerWidget {
                 for (final kind in DayTagKind.values)
                   FilterChip(
                     selected: byKind.containsKey(kind.id),
+                    labelStyle: byKind.containsKey(kind.id)
+                        ? theme.chipTheme.secondaryLabelStyle
+                        : null,
                     onSelected: (_) => toggle(kind),
                     showCheckmark: false,
                     avatar: Icon(
                       kind.icon,
                       size: 16,
                       color: byKind.containsKey(kind.id)
-                          ? colors.deep
+                          ? colors.onAccent
                           : colors.inkMuted,
                     ),
                     label: Text(kind.label),

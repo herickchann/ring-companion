@@ -14,7 +14,7 @@ class SectionHeader extends StatelessWidget {
     super.key,
     this.trailing,
     this.subtitle,
-    this.rule = true,
+    this.rule = false,
     this.onTap,
   });
 

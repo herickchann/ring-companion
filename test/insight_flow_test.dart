@@ -40,7 +40,13 @@ Future<void> flushWrites(WidgetTester tester) async {
     );
     await tester.pump();
   }
-  await tester.pumpAndSettle();
+  await pumpContent(tester);
+}
+
+// Ambient decoration keeps painting after content transitions finish.
+Future<void> pumpContent(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
 }
 
 void main() {
@@ -156,7 +162,7 @@ void main() {
       );
       await tester.ensureVisible(find.text('Sleep goal'));
       await tester.tap(find.text('Sleep goal'));
-      await tester.pumpAndSettle();
+      await pumpContent(tester);
       tester.widget<Slider>(find.byType(Slider)).onChanged!(450);
       await tester.pump();
       await tester.tap(find.text('Save'));
@@ -172,7 +178,7 @@ void main() {
       expect(tester.takeException(), isNull);
       if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
         await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
-        await tester.pumpAndSettle();
+        await pumpContent(tester);
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/sleep_plan_large_text.png'),
@@ -218,7 +224,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
       await expectLater(
         find.byType(MaterialApp),
@@ -226,15 +232,15 @@ void main() {
       );
     }
     await tester.tap(find.byTooltip('Suggestion options'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.text('Why this suggestion'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     expect(find.text(insight.explanation), findsOneWidget);
     expect(find.textContaining('ruleVersion'), findsNothing);
     await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.byTooltip('Suggestion options'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.text('Hide for 2 hours'));
     await flushWrites(tester);
     await tester.runAsync(() async {
@@ -246,7 +252,7 @@ void main() {
       );
     });
     await tester.tap(find.byTooltip('Suggestion options'));
-    await tester.pumpAndSettle();
+    await pumpContent(tester);
     await tester.tap(find.text('Hide for today'));
     await flushWrites(tester);
     await tester.runAsync(() async {

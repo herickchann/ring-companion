@@ -1,3 +1,7 @@
+import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
+import 'package:ring_companion/core/widgets/entrance.dart';
+import 'package:ring_companion/core/widgets/page_heading.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
@@ -15,7 +19,6 @@ import 'package:ring_companion/core/widgets/series_chart.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
-import 'package:ring_companion/domain/models/battery_report.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
@@ -25,7 +28,6 @@ import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:ring_companion/features/activity/workout_sheet.dart';
 import 'package:ring_companion/features/body/body_screen.dart';
 import 'package:ring_companion/features/home/pillar_card.dart';
-import 'package:ring_companion/features/home/today_header.dart';
 import 'package:flutter/material.dart';
 import 'home_layout.dart';
 import 'connection_card.dart';
@@ -60,6 +62,7 @@ class TodayScreen extends ConsumerWidget {
     final movementGoal =
         ref.watch(movementGoalProvider).value?.steps ?? profile.stepGoal;
     final session = metrics?.sleep;
+    final sleepSyncPending = ref.watch(sleepSyncPendingProvider);
     final resting = metrics?.restingHeartRate?.round();
     final latestHeart = metrics?.heartRateSamples.lastOrNull;
     final steps = metrics?.activityIntervals.isNotEmpty == true
@@ -78,11 +81,15 @@ class TodayScreen extends ConsumerWidget {
             minutes: session?.asleepMinutes,
             size: size,
           ),
-          caption: DayBrief.sleepCaption(
-            session,
-            goalMinutes: profile.sleepGoalMinutes,
-            baseline: baselines[BaselineMetric.sleepDuration],
-          ),
+          caption: sleepSyncPending
+              ? session == null
+                    ? 'Checking ring for sleep…'
+                    : 'Saved sleep · updating from ring…'
+              : DayBrief.sleepCaption(
+                  session,
+                  goalMinutes: profile.sleepGoalMinutes,
+                  baseline: baselines[BaselineMetric.sleepDuration],
+                ),
           visual: session == null ? null : _NightStrip(session: session),
           onTap: () => context.push(AppRoutes.sleep(today)),
         ),
@@ -157,22 +164,23 @@ class TodayScreen extends ConsumerWidget {
 
     return AppScreen(
       title: 'Today',
-      compactHeader: true,
+      showHeader: false,
       onRefresh: () => repository.syncNow(),
-      headerSliver: TodayHeader(
-        date: today,
-        status: status,
-        battery:
-            ref.watch(batteryReportProvider).value ?? const BatteryReport(),
-        onCustomize: () => showHomeLayoutSheet(context, layout),
-      ),
       slivers: [
         ScreenContent(
           children: [
-            const Gap(16),
+            PageHeading(
+              'Today',
+              subtitle: '${Format.weekday(today)}, ${Format.dayMonth(today)}',
+              trailing: IconButton(
+                tooltip: 'Customize Today',
+                onPressed: () => showHomeLayoutSheet(context, layout),
+                icon: const Icon(Icons.tune_rounded),
+              ),
+            ),
             if (!status.isPaired) ...[_PairPrompt(), const Gap(16)],
-            // Connection status lives in the global strip; only active sync
-            // progress and sync failures need space within Today.
+            // Offline status stays in the page flow, separate from sync progress.
+            const RingConnectionStatus(),
             ConnectionCard(status: status),
             if (status.isPaired &&
                 status.isConnected &&
@@ -186,6 +194,49 @@ class TodayScreen extends ConsumerWidget {
               onRetry: () => ref.invalidate(dailyMetricsProvider(today)),
             ),
             if (metricsState.hasValue) ...[
+              if (session != null) ...[
+                Entrance(
+                  child: DashboardPanel(
+                    accent: colors.accent,
+                    ambient: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your daily overview',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.accent,
+                          ),
+                        ),
+                        const Gap(10),
+                        Text(
+                          'Last night’s sleep',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const Gap(6),
+                        Text(
+                          DayBrief.sleepSentence(
+                            session,
+                            goalMinutes: profile.sleepGoalMinutes,
+                            baseline: baselines[BaselineMetric.sleepDuration],
+                          ),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.inkMuted,
+                          ),
+                        ),
+                        if (status.sync.finishedAt != null) ...[
+                          const Gap(14),
+                          Text(
+                            'Last synced ${Format.time(status.sync.finishedAt!)}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const Gap(12),
+              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final columns =
@@ -242,51 +293,54 @@ class TodayScreen extends ConsumerWidget {
                 const Gap(28),
                 Text('Body readings', style: theme.textTheme.titleMedium),
                 const Gap(16),
-                StatGrid(
-                  columns: MediaQuery.textScalerOf(context).scale(1) > 1.2
-                      ? 1
-                      : 2,
-                  children: [
-                    if (metrics.skinTemperature != null)
-                      MetricTile(
-                        label: 'Skin temperature',
-                        value: metrics.skinTemperature!.toStringAsFixed(1),
-                        unit: '°C',
-                        detail: 'Overnight average',
-                        onTap: () => context.push(
-                          AppRoutes.heart(today, signal: 'temperature'),
+                DashboardPanel(
+                  child: StatGrid(
+                    columns: MediaQuery.textScalerOf(context).scale(1) > 1.2
+                        ? 1
+                        : 2,
+                    children: [
+                      if (metrics.skinTemperature != null)
+                        MetricTile(
+                          label: 'Skin temperature',
+                          value: metrics.skinTemperature!.toStringAsFixed(1),
+                          unit: '°C',
+                          detail: 'Overnight average',
+                          onTap: () => context.push(
+                            AppRoutes.heart(today, signal: 'temperature'),
+                          ),
                         ),
-                      ),
-                    if (metrics.averageHrv != null)
-                      MetricTile(
-                        label: 'Ring HRV',
-                        value: metrics.averageHrv!.round().toString(),
-                        detail: 'Ring-reported index',
-                        onTap: () =>
-                            context.push(AppRoutes.heart(today, signal: 'hrv')),
-                      ),
-                    if (metrics.spO2Samples.isNotEmpty)
-                      MetricTile(
-                        label: 'Oxygen range',
-                        value:
-                            '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
-                            '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
-                        unit: '%',
-                        detail: 'Reported hourly ranges',
-                        onTap: () => context.push(
-                          AppRoutes.heart(today, signal: 'oxygen'),
+                      if (metrics.averageHrv != null)
+                        MetricTile(
+                          label: 'Ring HRV',
+                          value: metrics.averageHrv!.round().toString(),
+                          detail: 'Ring-reported index',
+                          onTap: () => context.push(
+                            AppRoutes.heart(today, signal: 'hrv'),
+                          ),
                         ),
-                      ),
-                    if (metrics.averageStress != null)
-                      MetricTile(
-                        label: 'Ring stress',
-                        value: metrics.averageStress!.round().toString(),
-                        detail: 'Ring-reported index',
-                        onTap: () => context.push(
-                          AppRoutes.heart(today, signal: 'stress'),
+                      if (metrics.spO2Samples.isNotEmpty)
+                        MetricTile(
+                          label: 'Oxygen range',
+                          value:
+                              '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
+                              '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
+                          unit: '%',
+                          detail: 'Reported hourly ranges',
+                          onTap: () => context.push(
+                            AppRoutes.heart(today, signal: 'oxygen'),
+                          ),
                         ),
-                      ),
-                  ],
+                      if (metrics.averageStress != null)
+                        MetricTile(
+                          label: 'Ring stress',
+                          value: metrics.averageStress!.round().toString(),
+                          detail: 'Ring-reported index',
+                          onTap: () => context.push(
+                            AppRoutes.heart(today, signal: 'stress'),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ],

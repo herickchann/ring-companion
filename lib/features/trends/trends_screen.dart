@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/page_heading.dart';
+import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
@@ -69,17 +71,6 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Opaque fills keep the filters distinct over the tinted panel. Deepen
-    // the light-theme teal so white selected labels stay readable.
-    final selectedFill = isDark
-        ? colors.deep
-        : Color.alphaBlend(colors.ink.withValues(alpha: 0.2), colors.deep);
-    final selectedInk = isDark ? colors.ground : colors.surface;
-    final filterOutline = Color.alphaBlend(
-      colors.inkMuted.withValues(alpha: 0.75),
-      colors.surface,
-    );
     final historyState = ref.watch(historyProvider(_window));
     final history = historyState.value ?? [];
     final prefs = ref.watch(preferencesProvider).value;
@@ -96,52 +87,37 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     };
     return AppScreen(
       title: 'Trends',
-      compactHeader: true,
+      showHeader: false,
       slivers: [
         ScreenContent(
           children: [
-            const Gap(8),
+            const PageHeading('Trends', subtitle: 'Patterns over time'),
             DashboardPanel(
               accent: accent,
-              ambient: true,
+              ambient: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Your trends',
-                    style: Theme.of(context).textTheme.titleLarge,
+                    'Time range',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const Gap(6),
                   Text(
                     'Explore how your readings change over time.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const Gap(18),
+                  const Gap(12),
                   SizedBox(
                     width: double.infinity,
-                    child: SegmentedButton<int>(
-                      style: ButtonStyle(
-                        backgroundColor: WidgetStateProperty.resolveWith(
-                          (states) => states.contains(WidgetState.selected)
-                              ? selectedFill
-                              : colors.surfaceRaised,
-                        ),
-                        foregroundColor: WidgetStateProperty.resolveWith(
-                          (states) => states.contains(WidgetState.selected)
-                              ? selectedInk
-                              : colors.ink,
-                        ),
-                        side: WidgetStatePropertyAll(
-                          BorderSide(color: filterOutline),
-                        ),
-                      ),
+                    child: AppSegmentedControl<int>(
                       segments: const [
                         ButtonSegment(value: 7, label: Text('7 days')),
                         ButtonSegment(value: 30, label: Text('30 days')),
                         ButtonSegment(value: 90, label: Text('90 days')),
                       ],
                       selected: {_window},
-                      showSelectedIcon: false,
+
                       onSelectionChanged: (selection) {
                         Haptics.tap();
                         setState(() => _window = selection.first);
@@ -151,7 +127,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                 ],
               ),
             ),
-            const Gap(16),
+            const Gap(12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -160,16 +136,6 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   ChoiceChip(
                     label: Text(_groups[i].title),
                     selected: _category == i,
-                    backgroundColor: colors.surfaceRaised,
-                    selectedColor: selectedFill,
-                    side: BorderSide(
-                      color: _category == i ? selectedFill : filterOutline,
-                    ),
-                    labelStyle: TextStyle(
-                      color: _category == i ? selectedInk : colors.ink,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
                     showCheckmark: false,
                     onSelected: (_) {
                       Haptics.tap();
@@ -178,7 +144,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   ),
               ],
             ),
-            const Gap(16),
+            const Gap(12),
             DataStatus(
               value: historyState,
               label: 'trends',
@@ -201,7 +167,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (metrics.isEmpty) ...[
-                      const Gap(20),
+                      const Gap(12),
                       Icon(Icons.show_chart_rounded, color: accent),
                       const Gap(10),
                       Text(
@@ -224,7 +190,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   ],
                 ),
               ),
-              const Gap(20),
+              const Gap(12),
               DashboardDisclosure(
                 title: 'Your weekly review',
                 icon: Icons.calendar_view_week_outlined,
@@ -267,9 +233,9 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     ),
                     const Gap(12),
                     _Correlations(history: history),
-                    const Gap(20),
+                    const Gap(12),
                     const Rule(),
-                    const Gap(16),
+                    const Gap(12),
                     Text(
                       'Journal comparisons',
                       style: Theme.of(context).textTheme.titleSmall,
@@ -350,7 +316,7 @@ class _MetricRow extends StatelessWidget {
       children: [
         if (!first) const Rule(),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

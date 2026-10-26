@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/page_heading.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
@@ -32,11 +33,11 @@ class GuidanceScreen extends ConsumerWidget {
 
     return AppScreen(
       title: 'Guidance',
-      compactHeader: true,
+      showHeader: false,
       slivers: [
         ScreenContent(
           children: [
-            const Gap(8),
+            const PageHeading('Guidance', subtitle: 'Your next small step'),
             if (!status.isPaired)
               EmptyState(
                 icon: Icons.add_circle_outline,
@@ -71,7 +72,7 @@ class GuidanceScreen extends ConsumerWidget {
               ),
               const InsightCard(),
               if (insight.hasValue && insight.value == null) ...[
-                const Gap(20),
+                const Gap(12),
                 Text(
                   'No new suggestion right now. Your readings are on Today, '
                   'and your plans are always here.',
@@ -79,7 +80,7 @@ class GuidanceScreen extends ConsumerWidget {
                 ),
               ],
             ],
-            const Gap(20),
+            const Gap(12),
             DashboardPanel(
               accent: context.colors.sleep,
               child: Column(
@@ -89,7 +90,7 @@ class GuidanceScreen extends ConsumerWidget {
                     'Your routines',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const Gap(8),
+                  const Gap(4),
                   SettingRow(
                     icon: Icons.bedtime_outlined,
                     title: 'Sleep plan',
@@ -124,7 +125,7 @@ class GuidanceScreen extends ConsumerWidget {
             const Gap(12),
             DashboardPanel(
               accent: context.colors.readiness,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
               child: SettingRow(
                 icon: Icons.monitor_heart_outlined,
                 title: 'Recovery signals',

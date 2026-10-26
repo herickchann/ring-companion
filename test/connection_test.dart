@@ -22,6 +22,7 @@ class QuietBackground extends BackgroundLink {
 class ConnectionClient extends ColmiBleClient {
   int watches = 0;
   bool connected = false;
+  bool failWatch = false;
   final sent = <int>[];
   @override
   bool get isConnected => connected;
@@ -36,6 +37,25 @@ class ConnectionClient extends ColmiBleClient {
   @override
   Future<void> watch(BluetoothDevice device) async {
     watches++;
+    if (failWatch) throw const RingException('Bluetooth unavailable');
+  }
+}
+
+class RecoveryTimer implements Timer {
+  RecoveryTimer(this.delay, this.callback);
+  final Duration delay;
+  final void Function() callback;
+  bool active = true;
+  @override
+  bool get isActive => active;
+  @override
+  int get tick => active ? 0 : 1;
+  @override
+  void cancel() => active = false;
+  void fire() {
+    if (!active) return;
+    active = false;
+    callback();
   }
 }
 
@@ -45,8 +65,10 @@ void main() {
   late ConnectionClient client;
   late RingRepository repository;
   var repositoryDisposed = false;
+  final recoveryTimers = <RecoveryTimer>[];
   setUp(() async {
     repositoryDisposed = false;
+    recoveryTimers.clear();
     db = AppDatabase(NativeDatabase.memory());
     await db.savePairedDevice(deviceId: 'AA:BB:CC:DD:EE:FF', name: 'COLMI R09');
     client = ConnectionClient();
@@ -54,6 +76,11 @@ void main() {
       database: db,
       client: client,
       backgroundLink: QuietBackground(),
+      recoveryTimer: (delay, callback) {
+        final timer = RecoveryTimer(delay, callback);
+        recoveryTimers.add(timer);
+        return timer;
+      },
     );
   });
   tearDown(() async {
@@ -101,6 +128,69 @@ void main() {
     expect(client.watches, 1);
     expect((await db.getPreferences()).connectionPaused, isFalse);
   });
+  test(
+    'Recovery checks back off and ordinary resumes respect the cooldown',
+    () async {
+      client.failWatch = true;
+      await repository.initialize();
+      await repository.ensureConnected();
+      expect(client.watches, 1);
+      expect(recoveryTimers.last.delay, const Duration(seconds: 15));
+      await repository.ensureConnected();
+      await repository.onAppResumed();
+      expect(client.watches, 1);
+      for (final seconds in [30, 60, 120, 240, 300, 300]) {
+        recoveryTimers.last.fire();
+        await repository.ensureConnected();
+        expect(recoveryTimers.last.delay, Duration(seconds: seconds));
+      }
+      await repository.disconnect();
+      expect(recoveryTimers.where((timer) => timer.isActive), isEmpty);
+    },
+  );
+
+  test(
+    'A pending OS watch is checked sparsely, and a ready link stops checks',
+    () async {
+      await repository.initialize();
+      await repository.ensureConnected();
+      expect(client.watches, 1);
+      recoveryTimers.last.fire();
+      await repository.ensureConnected();
+      expect(client.watches, 2);
+      expect(recoveryTimers.last.delay, const Duration(seconds: 30));
+      client.connected = true;
+      recoveryTimers.last.fire();
+      await repository.ensureConnected();
+      expect(client.watches, 2);
+      expect(recoveryTimers.where((timer) => timer.isActive), isEmpty);
+    },
+  );
+
+  test('Explicit retry bypasses cooldown and resets backoff', () async {
+    client.failWatch = true;
+    await repository.initialize();
+    await repository.ensureConnected();
+    final previous = recoveryTimers.last;
+    await repository.reconnect();
+    expect(previous.isActive, isFalse);
+    expect(client.watches, 2);
+    expect(recoveryTimers.last.delay, const Duration(seconds: 15));
+  });
+
+  test('Background recovery waits at least one minute', () async {
+    await db.savePreferences(
+      const PreferencesCompanion(connectionPaused: Value(true)),
+    );
+    await repository.initialize();
+    await repository.onAppPaused();
+    await repository.reconnect();
+    expect(recoveryTimers.last.delay, const Duration(minutes: 1));
+    await repository.dispose();
+    repositoryDisposed = true;
+    expect(recoveryTimers.where((timer) => timer.isActive), isEmpty);
+  });
+
   test(
     'New screen receives restored battery and original reading time',
     () async {

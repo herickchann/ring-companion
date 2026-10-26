@@ -1,15 +1,8 @@
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
-/// Two complete themes rather than one inverted.
-///
-/// The scale is editorial: one large figure per section, a confident
-/// sentence-case title above it, and a great deal of air. Borders and fills
-/// are spent sparingly — a page holds together through rules and rhythm, not
-/// through putting every paragraph in a box.
-///
-/// Numerals are tabular everywhere — a score that animates from 0 to 84 must
-/// not jitter as the digits change width.
+/// Shared type, spacing, surfaces and controls for the Soft layers design.
+/// Health colours are semantic; interface accents come from the chosen palette.
 class AppTheme {
   AppTheme._();
 
@@ -17,11 +10,17 @@ class AppTheme {
   static const family = 'Geist';
 
   /// The face for figures that are read as measurements.
-  static const numeralFamily = 'GeistMono';
+  static const numeralFamily = family;
 
   /// The page gutter. Every screen's text starts here; charts are free to run
   /// past it to the screen edge.
-  static const gutter = 22.0;
+  static const gutter = 20.0;
+  static const cardRadius = 22.0;
+  static const controlRadius = 12.0;
+  static const sheetRadius = 28.0;
+
+  /// Shared insets for frosted cards, inside the page gutter.
+  static const cardPadding = EdgeInsets.all(18);
 
   /// Padding for tabbed detail views that use a regular ListView.
   static const contentPadding = EdgeInsets.fromLTRB(gutter, 14, gutter, 52);
@@ -32,11 +31,16 @@ class AppTheme {
   /// steps, because those same steps also carry prose — onboarding's headings
   /// sit on them, and a monospaced sentence reads as a mistake. Anything that
   /// is a quantity uses this; anything that is a sentence does not.
-  static TextStyle? numeral(TextStyle? style) =>
-      style?.copyWith(fontFamily: numeralFamily);
+  static TextStyle? numeral(TextStyle? style) => style?.copyWith(
+    fontFamily: numeralFamily,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
 
   static ThemeData get dark => _build(Brightness.dark, AppColors.dark);
   static ThemeData get light => _build(Brightness.light, AppColors.lightTheme);
+
+  static ThemeData forPalette(AppPalette palette, Brightness brightness) =>
+      _build(brightness, AppColors.forPalette(palette, brightness));
 
   static ThemeData _build(Brightness brightness, AppColors colors) {
     final isDark = brightness == Brightness.dark;
@@ -48,10 +52,10 @@ class AppTheme {
       scaffoldBackgroundColor: colors.ground,
       colorScheme: ColorScheme(
         brightness: brightness,
-        primary: colors.deep,
-        onPrimary: isDark ? const Color(0xFF05231C) : Colors.white,
-        secondary: colors.rem,
-        onSecondary: Colors.white,
+        primary: colors.accent,
+        onPrimary: colors.onAccent,
+        secondary: colors.accent,
+        onSecondary: colors.onAccent,
         error: colors.alert,
         onError: Colors.white,
         surface: colors.surface,
@@ -65,10 +69,10 @@ class AppTheme {
         // else in it. Blended rather than translucent so the fill stays
         // constant over whichever surface it lands on.
         secondaryContainer: Color.alphaBlend(
-          colors.deep.withValues(alpha: isDark ? 0.16 : 0.12),
+          colors.accent.withValues(alpha: isDark ? 0.16 : 0.12),
           colors.surface,
         ),
-        onSecondaryContainer: colors.deep,
+        onSecondaryContainer: colors.accent,
       ),
     );
 
@@ -87,14 +91,14 @@ class AppTheme {
         // the stock spacing reads as gappy rather than generous.
         displayLarge: text.displayLarge?.copyWith(
           fontWeight: FontWeight.w600,
-          letterSpacing: -3,
-          height: 0.95,
+          letterSpacing: -1.8,
+          height: 1.1,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
         displayMedium: text.displayMedium?.copyWith(
           fontWeight: FontWeight.w600,
-          letterSpacing: -2.2,
-          height: 0.95,
+          letterSpacing: -1.4,
+          height: 1.1,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
         displaySmall: text.displaySmall?.copyWith(
@@ -119,7 +123,7 @@ class AppTheme {
         // 11pt tracked-out capitals this app used to head every block with —
         // those read as form-field labels, and a section is not a field.
         titleLarge: text.titleLarge?.copyWith(
-          fontSize: 21,
+          fontSize: 20,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.5,
           height: 1.2,
@@ -131,8 +135,8 @@ class AppTheme {
         // The eyebrow. Still here, but reserved for the label directly above
         // a figure, where its job is to be read second.
         labelSmall: text.labelSmall?.copyWith(
-          fontSize: 10.5,
-          letterSpacing: 1.1,
+          fontSize: 12,
+          letterSpacing: 0.1,
           fontWeight: FontWeight.w600,
           color: colors.inkFaint,
         ),
@@ -162,7 +166,9 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(cardRadius),
+        ),
       ),
       dividerTheme: DividerThemeData(
         color: colors.line,
@@ -181,7 +187,7 @@ class AppTheme {
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
-            fontSize: 10.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.1,
             color: states.contains(WidgetState.selected)
@@ -199,30 +205,19 @@ class AppTheme {
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style:
-            FilledButton.styleFrom(
-              minimumSize: const Size(0, 52),
-              shadowColor: colors.deep.withValues(alpha: 0.38),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              textStyle: const TextStyle(
-                fontFamily: family,
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                letterSpacing: -0.1,
-              ),
-            ).copyWith(
-              elevation: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.disabled)) return 0;
-                if (states.contains(WidgetState.pressed)) return 1;
-                if (states.contains(WidgetState.hovered) ||
-                    states.contains(WidgetState.focused)) {
-                  return 5;
-                }
-                return 3;
-              }),
-            ),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          shadowColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(controlRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: family,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            letterSpacing: -0.1,
+          ),
+        ).copyWith(elevation: const WidgetStatePropertyAll(0)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -230,7 +225,7 @@ class AppTheme {
           foregroundColor: colors.ink,
           side: BorderSide(color: colors.lineStrong),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           textStyle: const TextStyle(
             fontFamily: family,
@@ -243,12 +238,12 @@ class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? (isDark ? const Color(0xFF05231C) : Colors.white)
+              ? (colors.onAccent)
               : colors.inkFaint,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? colors.deep
+              ? colors.accent
               : colors.surfaceRaised,
         ),
         trackOutlineColor: WidgetStateProperty.resolveWith(
@@ -272,12 +267,12 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: colors.deep,
+        color: colors.accent,
         linearTrackColor: colors.surfaceRaised,
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: colors.deep,
+          foregroundColor: colors.accent,
           textStyle: const TextStyle(
             fontFamily: family,
             fontWeight: FontWeight.w600,
@@ -305,7 +300,11 @@ class AppTheme {
           ),
           side: WidgetStatePropertyAll(BorderSide(color: colors.line)),
           textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            TextStyle(
+              fontFamily: family,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
           ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -313,23 +312,88 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.transparent,
-        selectedColor: Color.alphaBlend(
-          colors.deep.withValues(alpha: isDark ? 0.18 : 0.13),
-          colors.ground,
-        ),
-        side: BorderSide(color: colors.line),
+        backgroundColor: colors.surfaceRaised,
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        selectedColor: colors.accent,
+        side: BorderSide.none,
         labelStyle: TextStyle(
+          fontFamily: family,
           color: colors.ink,
           fontWeight: FontWeight.w500,
           fontSize: 13,
         ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: family,
+          color: colors.onAccent,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
         shape: const StadiumBorder(),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surfaceRaised,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          borderSide: BorderSide(color: colors.accent, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          borderSide: BorderSide(color: colors.alert),
+        ),
+        labelStyle: TextStyle(color: colors.inkMuted),
+        hintStyle: TextStyle(color: colors.inkFaint),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colors.accent,
+        inactiveTrackColor: colors.surfaceRaised,
+        thumbColor: colors.accent,
+        overlayColor: colors.accent.withValues(alpha: 0.12),
+        trackHeight: 5,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.accent,
+        unselectedLabelColor: colors.inkMuted,
+        dividerColor: colors.line,
+        indicatorColor: colors.accent,
+        labelStyle: const TextStyle(
+          fontFamily: family,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: family,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: colors.accent,
+        collapsedIconColor: colors.inkMuted,
+        expansionAnimationStyle: const AnimationStyle(
+          duration: Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(cardRadius),
+        ),
         titleTextStyle: text.titleLarge?.copyWith(
           fontSize: 19,
           fontWeight: FontWeight.w600,
@@ -344,7 +408,9 @@ class AppTheme {
         showDragHandle: true,
         dragHandleColor: colors.lineStrong,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(sheetRadius),
+          ),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
@@ -16,18 +17,9 @@ class FactRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Divider(height: 1, thickness: 1, color: colors.line),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: StatGrid(columns: facts.length, children: facts),
-        ),
-        Divider(height: 1, thickness: 1, color: colors.line),
-      ],
+    if (facts.isEmpty) return const SizedBox.shrink();
+    return DashboardPanel(
+      child: StatGrid(columns: facts.length, children: facts),
     );
   }
 }

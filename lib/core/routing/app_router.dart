@@ -18,6 +18,7 @@ import 'package:ring_companion/features/onboarding/onboarding_screen.dart';
 import 'package:ring_companion/features/pairing/pairing_screen.dart';
 import 'package:ring_companion/features/score/score_detail_screen.dart';
 import 'package:ring_companion/features/shell/main_shell.dart';
+import 'package:ring_companion/features/shell/swipeable_tab_container.dart';
 import 'package:ring_companion/features/sleep/sleep_screen.dart';
 import 'package:ring_companion/features/vitals/vitals_screen.dart';
 import 'package:flutter/material.dart';
@@ -150,7 +151,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, shell, children) =>
+            SwipeableTabContainer(navigationShell: shell, children: children),
         builder: (context, state, navigationShell) =>
             MainShell(navigationShell: navigationShell),
         branches: MainShellBranches.build(),
