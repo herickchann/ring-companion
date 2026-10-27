@@ -4,7 +4,11 @@ enum AppPalette {
   navy('Navy'),
   forest('Forest'),
   plum('Plum'),
-  graphite('Graphite');
+  graphite('Graphite'),
+  classic('Classic'),
+  ocean('Ocean'),
+  sand('Sand'),
+  rose('Rose');
 
   const AppPalette(this.label);
   final String label;
@@ -119,11 +123,26 @@ class AppColors extends ThemeExtension<AppColors> {
     final darkMode = brightness == Brightness.dark;
     final base = darkMode ? dark : lightTheme;
     if (palette == AppPalette.navy) return base;
+    final additional = _additionalTones(palette, darkMode);
+    if (additional != null) {
+      return base.copyWith(
+        ground: additional.ground,
+        surface: additional.surface,
+        surfaceRaised: additional.raised,
+        ink: additional.ink,
+        inkMuted: additional.muted,
+        inkFaint: additional.muted,
+        accent: additional.accent,
+        onAccent: darkMode ? additional.ground : Colors.white,
+        line: Color.lerp(additional.surface, additional.ink, 0.10),
+        lineStrong: Color.lerp(additional.surface, additional.ink, 0.24),
+      );
+    }
     final hue = switch (palette) {
-      AppPalette.navy => 218.0,
       AppPalette.forest => 155.0,
       AppPalette.plum => 276.0,
       AppPalette.graphite => 220.0,
+      _ => 218.0,
     };
     final saturation = palette == AppPalette.graphite ? 0.04 : 0.20;
     Color neutral(double lightness) =>
@@ -136,6 +155,7 @@ class AppColors extends ThemeExtension<AppColors> {
         darkMode ? const Color(0xFFD3B1F4) : const Color(0xFF714497),
       AppPalette.graphite =>
         darkMode ? const Color(0xFFCBD4E4) : const Color(0xFF475569),
+      _ => base.accent,
     };
     return base.copyWith(
       ground: neutral(darkMode ? 0.075 : 0.96),
@@ -210,6 +230,93 @@ class AppColors extends ThemeExtension<AppColors> {
     );
   }
 }
+
+/// Ground, card, raised control, primary text, secondary text and accent.
+class _PaletteTones {
+  const _PaletteTones(
+    this.ground,
+    this.surface,
+    this.raised,
+    this.ink,
+    this.muted,
+    this.accent,
+  );
+  final Color ground;
+  final Color surface;
+  final Color raised;
+  final Color ink;
+  final Color muted;
+  final Color accent;
+}
+
+_PaletteTones? _additionalTones(AppPalette palette, bool dark) =>
+    switch ((palette, dark)) {
+      (AppPalette.classic, false) => const _PaletteTones(
+        Color(0xFFF5F5F5),
+        Color(0xFFFFFFFF),
+        Color(0xFFE7E7E7),
+        Color(0xFF181818),
+        Color(0xFF595959),
+        Color(0xFF343434),
+      ),
+      (AppPalette.classic, true) => const _PaletteTones(
+        Color(0xFF101010),
+        Color(0xFF1C1C1C),
+        Color(0xFF292929),
+        Color(0xFFF4F4F4),
+        Color(0xFFB5B5B5),
+        Color(0xFFE0E0E0),
+      ),
+      (AppPalette.ocean, false) => const _PaletteTones(
+        Color(0xFFF0F7F8),
+        Color(0xFFFFFFFF),
+        Color(0xFFDCECEF),
+        Color(0xFF142C33),
+        Color(0xFF49636B),
+        Color(0xFF216878),
+      ),
+      (AppPalette.ocean, true) => const _PaletteTones(
+        Color(0xFF0B1B20),
+        Color(0xFF142C33),
+        Color(0xFF213E47),
+        Color(0xFFEAF4F6),
+        Color(0xFFA7C2C9),
+        Color(0xFF8FD1DE),
+      ),
+      (AppPalette.sand, false) => const _PaletteTones(
+        Color(0xFFF7F3EC),
+        Color(0xFFFFFCF6),
+        Color(0xFFEBE2D5),
+        Color(0xFF332A20),
+        Color(0xFF6B5C4D),
+        Color(0xFF785A33),
+      ),
+      (AppPalette.sand, true) => const _PaletteTones(
+        Color(0xFF1B1713),
+        Color(0xFF2A241D),
+        Color(0xFF3C3328),
+        Color(0xFFF4EEE5),
+        Color(0xFFC5B7A5),
+        Color(0xFFDCC398),
+      ),
+      (AppPalette.rose, false) => const _PaletteTones(
+        Color(0xFFFAF2F4),
+        Color(0xFFFFFBFC),
+        Color(0xFFEEDFE5),
+        Color(0xFF35232C),
+        Color(0xFF715563),
+        Color(0xFF8B4968),
+      ),
+      (AppPalette.rose, true) => const _PaletteTones(
+        Color(0xFF1E141A),
+        Color(0xFF2D2029),
+        Color(0xFF402D38),
+        Color(0xFFF6EDF2),
+        Color(0xFFCAB0BF),
+        Color(0xFFE3ADC7),
+      ),
+      _ => null,
+    };
 
 extension AppColorsContext on BuildContext {
   AppColors get colors =>

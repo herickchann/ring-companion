@@ -3,7 +3,8 @@ import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
 
-/// Shared frosted card surface. Hero panels add a quiet accent tint.
+/// Shared readable card surface. Accent belongs to the content, so every
+/// panel keeps the same calm background.
 class DashboardPanel extends StatelessWidget {
   const DashboardPanel({
     super.key,
@@ -20,23 +21,9 @@ class DashboardPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassSurface(
     accent: ambient ? (accent ?? context.colors.accent) : null,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: ambient && !MediaQuery.highContrastOf(context)
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  (accent ?? context.colors.accent).withValues(alpha: 0.045),
-                  Colors.transparent,
-                ],
-              )
-            : null,
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Padding(padding: padding, child: child),
-      ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Padding(padding: padding, child: child),
     ),
   );
 }

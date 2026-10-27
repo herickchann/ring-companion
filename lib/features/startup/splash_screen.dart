@@ -68,18 +68,6 @@ class _SplashScreenState extends State<SplashScreen>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.1, -0.25),
-                  radius: 0.85,
-                  colors: [
-                    colors.accent.withValues(alpha: dark ? 0.10 : 0.07),
-                    colors.ground.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {

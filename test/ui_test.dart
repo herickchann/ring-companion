@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/floating_tab_bar.dart';
 import 'package:ring_companion/core/widgets/day_bar_chart.dart';
 import 'package:ring_companion/core/routing/app_router.dart';
 import 'dart:async';
@@ -193,11 +194,48 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Your daily overview'), findsOneWidget);
         expect(find.text('Sleep'), findsOneWidget);
+        expect(
+          tester.getBottomRight(find.byType(TodayScreen)).dy,
+          greaterThan(tester.getTopLeft(find.byType(FloatingTabBar)).dy),
+          reason: 'Main-tab content extends behind the floating dock',
+        );
         if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
           await expectLater(
             find.byType(MaterialApp),
             matchesGoldenFile('goldens/today_${scenario.name}.png'),
           );
+        }
+        if (const bool.fromEnvironment('CAPTURE_PREVIEWS') &&
+            scenario.name != 'large_text') {
+          Future<void> showPalette(AppPalette palette) async {
+            await tester.runAsync(
+              () => db.patchDocument('appearance', {
+                'palette': palette.name,
+              }, healthData: false),
+            );
+            for (var i = 0; i < 6; i++) {
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 20)),
+              );
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          }
+
+          for (final palette in [
+            AppPalette.classic,
+            AppPalette.ocean,
+            AppPalette.sand,
+            AppPalette.rose,
+          ]) {
+            await showPalette(palette);
+            await expectLater(
+              find.byType(MaterialApp),
+              matchesGoldenFile(
+                'goldens/today_${palette.name}_${scenario.name}.png',
+              ),
+            );
+          }
+          await showPalette(AppPalette.navy);
         }
         if (scenario.name == 'dark') {
           Future<void> settlePage() async {

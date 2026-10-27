@@ -154,7 +154,12 @@ class ScreenContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverPadding(
-      padding: const EdgeInsets.only(top: 2, bottom: 52),
+      // extendBody supplies the dock's actual height here, including the
+      // system gesture inset and large labels. The final row can scroll clear.
+      padding: EdgeInsets.only(
+        top: 2,
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       sliver: SliverList.list(
         children: [
           for (final child in children)

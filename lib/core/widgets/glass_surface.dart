@@ -5,8 +5,8 @@ import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/ambient_particles.dart';
 
-/// Shared ice-glass surface. Cards share a backdrop pass; high-contrast mode
-/// keeps an opaque, unfiltered surface with a stronger edge.
+/// An even, readable surface with a restrained frosted edge. Cards share a
+/// backdrop pass; high-contrast mode keeps an opaque, unfiltered surface.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -33,6 +33,13 @@ class GlassSurface extends StatelessWidget {
     final tint = accent ?? colors.inkMuted;
     final shape = BorderRadius.circular(radius);
     final frosted = blur && !highContrast;
+    // Glass is a finish, not a changing background beneath the readings.
+    // Lift dark cards slightly; light cards stay white against the page tint.
+    final fill = Color.lerp(
+      colors.surface,
+      colors.surfaceRaised,
+      dark && !highContrast ? 0.22 : 0,
+    )!.withValues(alpha: frosted ? (dark ? 0.96 : 0.98) : 1);
     return AnimatedContainer(
       duration: Motion.scaled(context, Motion.quick),
       curve: Motion.drawCurve,
@@ -42,10 +49,10 @@ class GlassSurface extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: context.shadowInk.withValues(
-                    alpha: dark ? 0.045 : 0.025,
+                    alpha: dark ? 0.12 : 0.045,
                   ),
-                  blurRadius: 20,
-                  offset: const Offset(0, 5),
+                  blurRadius: 18,
+                  offset: const Offset(0, 4),
                 ),
                 if (glow)
                   BoxShadow(
@@ -64,49 +71,16 @@ class GlassSurface extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: shape,
+              color: fill,
               border: Border.all(
-                color: glow
-                    ? tint.withValues(alpha: 0.25)
-                    : highContrast
+                color: highContrast
                     ? colors.inkMuted
-                    : colors.ink.withValues(alpha: dark ? 0.09 : 0.07),
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.alphaBlend(
-                    tint.withValues(
-                      alpha: highContrast || accent == null ? 0 : 0.018,
-                    ),
-                    colors.surface.withValues(alpha: frosted ? 0.72 : 1),
-                  ),
-                  colors.surface.withValues(alpha: frosted ? 0.56 : 1),
-                ],
+                    : glow
+                    ? tint.withValues(alpha: 0.3)
+                    : Color.lerp(colors.line, colors.lineStrong, 0.35)!,
               ),
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: shape,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  stops: const [0, 0.45, 1],
-                  colors: [
-                    Colors.white.withValues(
-                      alpha: highContrast
-                          ? 0
-                          : dark
-                          ? 0.055
-                          : 0.26,
-                    ),
-                    Colors.transparent,
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-              child: Padding(padding: padding, child: child),
-            ),
+            child: Padding(padding: padding, child: child),
           ),
         ),
       ),
@@ -114,8 +88,8 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// Stationary colour pools and drifting light give translucent cards depth.
-/// The decoration never scrolls with the page or receives touch events.
+/// A uniform theme background keeps the page quiet. Sparse decoration stays
+/// behind content and never receives touch events.
 class FrostedBackdrop extends StatelessWidget {
   const FrostedBackdrop({super.key, required this.child});
 
@@ -124,45 +98,11 @@ class FrostedBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: colors.ground,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (!MediaQuery.highContrastOf(context))
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0.9, -0.85),
-                        radius: 1.3,
-                        colors: [
-                          colors.accent.withValues(alpha: dark ? 0.11 : 0.055),
-                          colors.accent.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-1, 0.65),
-                          radius: 1.1,
-                          colors: [
-                            colors.accent.withValues(
-                              alpha: dark ? 0.065 : 0.035,
-                            ),
-                            colors.accent.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           if (!MediaQuery.highContrastOf(context))
             const Positioned.fill(child: AmbientParticles()),
           BackdropGroup(

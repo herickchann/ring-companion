@@ -168,6 +168,18 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        for (final choice in [
+          AppPalette.classic,
+          AppPalette.ocean,
+          AppPalette.sand,
+          AppPalette.rose,
+        ]) {
+          await tester.ensureVisible(find.text(choice.label));
+          await tester.tap(find.text(choice.label));
+          await tester.runAsync(() => waitForPalette(container, choice));
+          await tester.pumpAndSettle();
+          expect(container.read(appPaletteProvider).value, choice);
+        }
         await tester.ensureVisible(find.text('Forest'));
         await tester.tap(find.text('Forest'));
         await tester.runAsync(

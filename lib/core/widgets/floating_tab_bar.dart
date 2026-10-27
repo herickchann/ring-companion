@@ -39,7 +39,7 @@ class FloatingTabBar extends StatelessWidget {
                   : [
                       BoxShadow(
                         color: context.shadowInk.withValues(
-                          alpha: dark ? 0.22 : 0.07,
+                          alpha: dark ? 0.32 : 0.12,
                         ),
                         blurRadius: 18,
                         offset: const Offset(0, 5),
@@ -47,11 +47,11 @@ class FloatingTabBar extends StatelessWidget {
                     ],
             ),
             child: Material(
-              color: colors.surface,
+              color: dark ? colors.surfaceRaised : colors.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: radius,
                 side: BorderSide(
-                  color: highContrast ? colors.inkMuted : colors.line,
+                  color: highContrast ? colors.inkMuted : colors.lineStrong,
                 ),
               ),
               clipBehavior: Clip.antiAlias,

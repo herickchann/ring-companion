@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -26,43 +27,53 @@ class MainShell extends ConsumerWidget {
         status != null && status.isPaired && !status.isConnected
         ? ringConnectionLabel(status, paused)
         : null;
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: FloatingTabBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) {
-          // Only on a real move — a haptic for re-tapping the tab you are
-          // already on is feedback for nothing.
-          if (index != navigationShell.currentIndex) Haptics.tap();
-          navigationShell.goBranch(
-            index,
-            // Tapping the current tab returns it to its root.
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
-        destinations: [
-          NavigationDestination(
-            icon: RingGlyph(RingGlyphKind.today),
-            selectedIcon: RingGlyph(RingGlyphKind.today, selected: true),
-            label: 'Today',
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarContrastEnforced: false,
           ),
-          NavigationDestination(
-            icon: RingGlyph(RingGlyphKind.trends),
-            selectedIcon: RingGlyph(RingGlyphKind.trends, selected: true),
-            label: 'Trends',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Guidance',
-          ),
-          NavigationDestination(
-            icon: RingConnectionGlyph(),
-            selectedIcon: RingConnectionGlyph(selected: true),
-            label: 'Ring',
-            tooltip: connectionHint,
-          ),
-        ],
+      child: Scaffold(
+        extendBody: true,
+        body: navigationShell,
+        bottomNavigationBar: FloatingTabBar(
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: (index) {
+            // Only on a real move — a haptic for re-tapping the tab you are
+            // already on is feedback for nothing.
+            if (index != navigationShell.currentIndex) Haptics.tap();
+            navigationShell.goBranch(
+              index,
+              // Tapping the current tab returns it to its root.
+              initialLocation: index == navigationShell.currentIndex,
+            );
+          },
+          destinations: [
+            NavigationDestination(
+              icon: RingGlyph(RingGlyphKind.today),
+              selectedIcon: RingGlyph(RingGlyphKind.today, selected: true),
+              label: 'Today',
+            ),
+            NavigationDestination(
+              icon: RingGlyph(RingGlyphKind.trends),
+              selectedIcon: RingGlyph(RingGlyphKind.trends, selected: true),
+              label: 'Trends',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore),
+              label: 'Guidance',
+            ),
+            NavigationDestination(
+              icon: RingConnectionGlyph(),
+              selectedIcon: RingConnectionGlyph(selected: true),
+              label: 'Ring',
+              tooltip: connectionHint,
+            ),
+          ],
+        ),
       ),
     );
   }

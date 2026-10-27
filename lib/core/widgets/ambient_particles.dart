@@ -88,7 +88,7 @@ class _ParticlePainter extends CustomPainter {
   final bool dark;
 
   // Fixed seeds keep theme changes, navigation and screenshots consistent.
-  static final _seeds = List.generate(22, (index) {
+  static final _seeds = List.generate(14, (index) {
     final random = math.Random(71 + index * 53);
     return (
       x: random.nextDouble(),
@@ -107,10 +107,8 @@ class _ParticlePainter extends CustomPainter {
         seed.x * size.width + math.sin(angle + seed.phase) * 14,
         seed.y * size.height + math.cos(angle + seed.phase) * 24,
       );
-      // Soft halos, without expensive per-particle image filters or sparkles.
-      paint.color = color.withValues(alpha: dark ? 0.025 : 0.015);
-      canvas.drawCircle(point, seed.radius * 4, paint);
-      paint.color = color.withValues(alpha: dark ? 0.16 : 0.09);
+      // Small, unhaloed flecks keep the background from looking cloudy.
+      paint.color = color.withValues(alpha: dark ? 0.07 : 0.045);
       canvas.drawCircle(point, seed.radius, paint);
     }
   }
