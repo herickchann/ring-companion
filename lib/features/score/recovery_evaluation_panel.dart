@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
 import 'package:ring_companion/domain/services/recovery_evaluation.dart';
 
 class RecoveryEvaluationPanel extends ConsumerWidget {
@@ -8,67 +11,74 @@ class RecoveryEvaluationPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(recoveryCheckInsProvider);
-    if (entries.isLoading) return const Text('Loading personal comparison…');
+    if (entries.isLoading) return const SizedBox.shrink();
     if (entries.hasError) {
       return TextButton(
         onPressed: () => ref.invalidate(recoveryCheckInsProvider),
-        child: const Text('Retry personal comparison'),
+        child: const Text('Couldn’t load your check-ins. Try again'),
       );
     }
     final report = const RecoveryEvaluation().summarize(entries.value ?? []);
+    final days = report['checkInDays'] as int;
+    // Nothing to compare until the first check-in, which Today asks for.
+    if (days == 0) return const SizedBox.shrink();
     final fatigue = report['sameDayFatigueAssociation'] as Map;
-    final readiness = fatigue['readinessBelow70'] as Map;
     final future = report['futureUnwellWithin3Days'] as Map;
     final onsets = report['unwellOnsets'] as Map;
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: const Text('Personal comparison'),
-      subtitle: Text(
-        '${report['checkInDays']} check-in days · ${readiness['n']} comparable days',
-      ),
-      children: [
-        const Text(
-          'Exploratory counts, not validated accuracy. We compare the saved assessment with your check-in; later syncs do not rewrite it. Same-day fatigue is an association, not a forecast.',
-        ),
-        const SizedBox(height: 12),
-        for (final item in [
-          ('Readiness below 70', fatigue['readinessBelow70'] as Map),
-          (
-            'Sleep more than 1 hour short',
-            fatigue['sleepShortfallOver60Minutes'] as Map,
-          ),
-          (
-            'Resting heart rate up 3 bpm',
-            fatigue['restingHeartRateRiseAtLeast3'] as Map,
-          ),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '${item.$1}: ${item.$2['positiveWithEvent']} signals with moderate/high fatigue, '
-                '${item.$2['positiveWithoutEvent']} without; ${item.$2['negativeWithEvent']} fatigue days without a signal.',
-              ),
+    final excluded = report['excludedDays'] as int;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: DashboardDisclosure(
+        title: 'Does it match how you feel?',
+        subtitle: 'From $days check-in${days == 1 ? '' : 's'}',
+        icon: Icons.favorite_outline,
+        accent: context.colors.readiness,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FactList(
+              rows: [
+                (
+                  'Readiness under 70',
+                  _tired(fatigue['readinessBelow70'] as Map),
+                ),
+                (
+                  'Over an hour short on sleep',
+                  _tired(fatigue['sleepShortfallOver60Minutes'] as Map),
+                ),
+                (
+                  'Heart rate up 3 bpm or more',
+                  _tired(fatigue['restingHeartRateRiseAtLeast3'] as Map),
+                ),
+                (
+                  'Unwell within 3 days of a warning',
+                  _share(future, (count, total) => '$count of $total'),
+                ),
+                (
+                  'Got ill without a warning',
+                  '${onsets['missed']} of ${onsets['evaluable']}',
+                ),
+              ],
             ),
-          ),
-        Text(
-          '${report['excludedDays']} days excluded because timing, score version, score exposure or corrections made comparison unsuitable. Missing inputs can further reduce paired days.',
+            const SizedBox(height: 8),
+            Text(
+              '${excluded > 0 ? '$excluded day${excluded == 1 ? '' : 's'} couldn’t be compared fairly and ${excluded == 1 ? 'isn’t' : 'aren’t'} counted. ' : ''}'
+              'This is a rough tally, not proof. Your data export has the full detail.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Future unwell reports: ${future['n']} fully labelled 3-day windows; '
-          '${future['positiveWithEvent']} warnings followed by an unwell report, '
-          '${future['positiveWithoutEvent']} without; ${future['negativeWithEvent']} unwell windows without a warning.',
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${onsets['evaluable']} unwell onsets had three healthy, fully observed prior days; ${onsets['missed']} had no preceding warning. Lead days for observed warnings: ${(onsets['leadCalendarDays'] as List).join(', ')}.',
-        ),
-        const Text(
-          'Windows overlap and are not independent illness episodes. These are self-reports, not diagnoses. Use Settings → Export for the saved records and evaluation details.',
-        ),
-      ],
+      ),
     );
+  }
+
+  static String _tired(Map signal) =>
+      _share(signal, (count, total) => 'Tired $count of $total days');
+
+  /// How often the signal was followed by what it hints at.
+  static String _share(Map signal, String Function(int, int) describe) {
+    final count = signal['positiveWithEvent'] as int;
+    final total = count + (signal['positiveWithoutEvent'] as int);
+    return total == 0 ? 'Hasn’t happened yet' : describe(count, total);
   }
 }

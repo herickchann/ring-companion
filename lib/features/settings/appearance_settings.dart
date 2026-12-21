@@ -50,12 +50,9 @@ class _AppearanceSettingsState extends ConsumerState<AppearanceSettings> {
       children: [
         if (widget.showHeading) ...[
           Text('Appearance', style: text.titleMedium),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
         ],
-        Text(
-          'Choose a palette and light or dark appearance.',
-          style: text.bodySmall,
-        ),
+        Text('Pick a theme and light or dark mode.', style: text.bodySmall),
         const SizedBox(height: 16),
         AppSegmentedControl<int>(
           segments: const [
@@ -108,7 +105,7 @@ class _AppearanceSettingsState extends ConsumerState<AppearanceSettings> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Navy is the default. Health and chart colors stay consistent across themes.',
+          'Chart colours stay the same in every theme.',
           style: text.bodySmall?.copyWith(color: colors.inkMuted),
         ),
       ],
@@ -173,7 +170,7 @@ class _PaletteOption extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(

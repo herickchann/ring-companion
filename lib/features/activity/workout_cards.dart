@@ -34,11 +34,11 @@ class WorkoutKindCards extends StatelessWidget {
           : constraints.maxWidth >= 650
           ? 3
           : 2;
-      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+      final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
       return BackdropGroup(
         child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 12,
+          runSpacing: 12,
           children: [
             for (var i = 0; i < WorkoutKind.pickerOrder.length; i++)
               SizedBox(
@@ -87,7 +87,7 @@ class _KindCardState extends State<_KindCard> {
     final colors = context.colors;
     final accent = colors.activity;
     final selected = widget.selected;
-    final radius = BorderRadius.circular(20);
+    final radius = BorderRadius.circular(AppTheme.cardRadius);
     return Semantics(
       selected: selected,
       button: true,
@@ -96,7 +96,7 @@ class _KindCardState extends State<_KindCard> {
         duration: Motion.scaled(context, Motion.quick),
         curve: Motion.drawCurve,
         child: GlassSurface(
-          radius: 20,
+          radius: AppTheme.cardRadius,
           accent: selected ? accent : null,
           glow: selected,
           child: Material(
@@ -111,10 +111,7 @@ class _KindCardState extends State<_KindCard> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
+                  padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
                       AnimatedContainer(
@@ -133,7 +130,7 @@ class _KindCardState extends State<_KindCard> {
                           color: selected ? accent : colors.inkMuted,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           widget.kind.label,

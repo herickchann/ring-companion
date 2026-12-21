@@ -107,11 +107,11 @@ void main() {
     () {
       expect(
         score(metrics(day, minutes: 240)).summary,
-        contains('Sleep shortfall'),
+        contains('short of your sleep goal'),
       );
       expect(
         score(metrics(day, hr: 70)).summary,
-        contains('Unusual body signals'),
+        contains('resting heart rate was higher'),
       );
       expect(
         score(metrics(day, hr: 70)).value,

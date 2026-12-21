@@ -289,13 +289,11 @@ class StrainWatch {
         level: StrainLevel.unknown,
         nights: assessed,
         streak: 0,
-        headline: 'Not enough recent signals',
+        headline: 'Not enough to go on yet',
         caption: learning ? 'Learning your usual' : 'No recent nights',
         sentence: learning
-            ? 'This compares each night against your usual, which takes '
-                  'about a week of nights to learn.'
-            : 'The latest night needs usable resting heart rate and temperature. Wear '
-                  'the ring snugly overnight and sync in the morning.',
+            ? 'It takes about a week of nights to learn what’s normal for you.'
+            : 'Last night is missing a heart rate or temperature reading. Wear the ring snugly tonight and sync in the morning.',
       );
     }
 
@@ -312,8 +310,7 @@ class StrainWatch {
     final streak = readable.takeWhile((night) => night.isStrained).length;
     final latest = readable.first;
     final setAsideNote = latest.setAside.contains(BodySignal.temperature)
-        ? ' Temperature was left out, since you are in the raised phase of '
-              'your cycle.'
+        ? ' Temperature isn’t counted, because it naturally runs higher in this part of your cycle.'
         : '';
 
     if (streak > 0) {
@@ -332,10 +329,10 @@ class StrainWatch {
           headline: 'One night off your usual',
           caption: 'Last night was off your usual',
           sentence:
-              'Last night: $changes.$pattern One '
-              'night cannot establish a cause — '
-              '${explanation ?? 'a late meal, alcohol or a hard day can do '
-                      'it'} — so see whether tonight settles.$setAsideNote',
+              'Last night: $changes.$pattern '
+              '${explanation == null ? 'A late meal, alcohol or a hard day can '
+                        'do that.' : '${_capitalised(explanation)}.'} '
+              'See if tonight settles.$setAsideNote',
         );
       }
 
@@ -343,15 +340,13 @@ class StrainWatch {
         level: StrainLevel.strained,
         nights: assessed,
         streak: streak,
-        headline: 'Persistent changes from your usual',
+        headline: 'Off your usual for a few nights',
         caption: 'Off your usual for $streak nights',
         sentence:
-            '${_capitalised(_numberWord(streak))} nights running, your '
-            'overnight signals have been off your usual. Last night: '
-            '$changes.$pattern '
-            '${explanation == null ? 'Alcohol, hard training or an oncoming '
-                      'illness can all do this, so an easier day and an early '
-                      'night may help.' : '${_capitalised(explanation)}.'}'
+            '${_capitalised(_numberWord(streak))} nights running off your '
+            'usual. Last night: $changes.$pattern '
+            '${explanation == null ? 'Alcohol, hard training or getting ill '
+                      'can do this, so take it easy and get an early night.' : '${_capitalised(explanation)}.'}'
             '$setAsideNote',
       );
     }
@@ -377,10 +372,10 @@ class StrainWatch {
         level: StrainLevel.unknown,
         nights: assessed,
         streak: 0,
-        headline: 'Recovery is not yet clear',
-        caption: 'Some earlier signals are missing',
+        headline: 'Too early to say',
+        caption: 'Some readings are missing',
         sentence:
-            'A signal that changed earlier is unavailable. Missing readings cannot establish a return to your usual range.',
+            'One of the readings that was off is missing, so it’s too early to say you’re back to normal.',
       );
     }
     if (priorRun >= 2 && clearRun <= _settlingNights && comparable) {
@@ -404,11 +399,10 @@ class StrainWatch {
       headline: 'Within your usual range',
       caption: 'Within your usual range',
       sentence: latest.off.isEmpty
-          ? 'The signals used in this comparison sat within your usual '
-                'range.$setAsideNote'
-          : 'Last night your ${_join(latest.off.map((r) => r.signal.label))} was off your '
-                'usual, but independent signals did not agree; this is '
-                'not enough to identify a cause.$setAsideNote',
+          ? 'Everything sat within your usual range.$setAsideNote'
+          : 'Your ${_join(latest.off.map((r) => r.signal.label))} '
+                'moved a little last night, but nothing else followed.'
+                '$setAsideNote',
     );
   }
 
@@ -486,8 +480,8 @@ class StrainWatch {
     if (found.isEmpty) return null;
     final labels = _join(found.map((kind) => '“${kind.label}”'));
     return run.length == 1
-        ? 'you tagged $labels, which may accompany these changes'
-        : 'you tagged $labels around these nights, which may accompany these changes';
+        ? 'you tagged $labels, which could explain it'
+        : 'you tagged $labels around these nights, which could explain it';
   }
 
   static String _join(Iterable<String> parts) {

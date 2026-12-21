@@ -98,7 +98,7 @@ class BodyWeek {
   /// nights measured.
   final WeekComparison oxygenDips;
 
-  /// Average minutes asleep.
+  /// Median minutes asleep.
   final WeekComparison sleep;
 
   /// Standard deviation of bedtime, in minutes.
@@ -220,18 +220,18 @@ class BodyWeekAnalysis {
 
     // Today's steps are still being taken, so the week is the seven complete
     // days before it.
-    final stepDays = history.skip(1).take(_nights).where((d) => d.steps > 0);
+    final stepDays = valuesOf(
+      history.skip(1).take(_nights),
+      BaselineMetric.steps,
+    );
     final steps = WeekComparison(
       thisWeek: stepDays.length < _minimumNights
           ? null
-          : RobustStats.mean(stepDays.map((d) => d.steps.toDouble())),
+          : RobustStats.mean(stepDays),
       usual: usualOf(BaselineMetric.steps),
     );
 
-    final sleep = WeekComparison(
-      thisWeek: weekly(BaselineMetric.sleepDuration, RobustStats.mean),
-      usual: usualOf(BaselineMetric.sleepDuration),
-    );
+    final sleep = compare(BaselineMetric.sleepDuration);
     final bedtimeSpread = weekly(
       BaselineMetric.bedtimeMinutes,
       RobustStats.standardDeviation,
@@ -305,6 +305,17 @@ class BodyWeekAnalysis {
     final readable = strain.readableNights;
     if (readable == 0) return null;
     final strained = strain.strainedNights;
+    if (readable == 1) {
+      return strained == 0
+          ? const ReviewLine(
+              'Only one night to go on, and it looked normal.',
+              ReviewTone.neutral,
+            )
+          : const ReviewLine(
+              'Only one night to go on, and it was off your usual.',
+              ReviewTone.attention,
+            );
+    }
     if (strained == 0) {
       return ReviewLine(
         'None of the last $readable nights showed signs of strain.',
@@ -338,8 +349,7 @@ class BodyWeekAnalysis {
       TemperatureTrend.raised =>
         raisedTemperature
             ? ReviewLine(
-                'Temperature ran about ${_temperature(weekChange!)} warmer '
-                'than usual, which fits the raised phase of your cycle.',
+                'You ran about ${_temperature(weekChange!)} warmer than usual, which fits this part of your cycle.',
                 ReviewTone.neutral,
               )
             : ReviewLine(
@@ -352,8 +362,7 @@ class BodyWeekAnalysis {
         ReviewTone.good,
       ),
       TemperatureTrend.lower => ReviewLine(
-        'Temperature ran about ${_temperature(weekChange!)} cooler than '
-        'usual — a colder room does this.',
+        'You ran about ${_temperature(weekChange!)} cooler than usual. A colder room can do that.',
         ReviewTone.neutral,
       ),
     };
@@ -370,8 +379,7 @@ class BodyWeekAnalysis {
     }
     if (change <= -2) {
       return ReviewLine(
-        'Resting heart rate sat ${change.abs().round()} bpm below your '
-        'usual, a sign of good recovery.',
+        'Resting heart rate was ${change.abs().round()} bpm below your usual. Nice.',
         ReviewTone.good,
       );
     }
@@ -403,8 +411,7 @@ class BodyWeekAnalysis {
     if (thisWeek == null || usual == null) return null;
     if (thisWeek < usual * 1.5 || thisWeek - usual < 5) return null;
     return const ReviewLine(
-      'HRV swung more than usual from night to night, which often means the '
-      'body is adjusting to something.',
+      'Your HRV jumped around more than usual this week.',
       ReviewTone.attention,
     );
   }
@@ -413,8 +420,7 @@ class BodyWeekAnalysis {
     final change = dip.change;
     if (change == null || change > -4) return null;
     return const ReviewLine(
-      'Your heart rate fell less overnight than usual. Late meals, alcohol '
-      'and a busy mind all blunt the dip.',
+      'Your heart rate dropped less overnight than usual. Late meals, alcohol and a busy mind can all do that.',
       ReviewTone.attention,
     );
   }
@@ -425,8 +431,7 @@ class BodyWeekAnalysis {
     if (thisWeek == null || usual == null) return null;
     if (thisWeek < 3 || thisWeek < usual + 3) return null;
     return ReviewLine(
-      'Low oxygen minima appeared in ${thisWeek.round()} overnight hours this '
-      'week, more than usual.',
+      'Your oxygen dipped in ${thisWeek.round()} overnight hours this week, more than usual.',
       ReviewTone.attention,
     );
   }

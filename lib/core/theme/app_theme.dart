@@ -20,10 +20,30 @@ class AppTheme {
   static const sheetRadius = 28.0;
 
   /// Shared insets for frosted cards, inside the page gutter.
-  static const cardPadding = EdgeInsets.all(18);
+  static const cardPadding = EdgeInsets.all(16);
+
+  /// For a card that ends in a row or a text button. Those carry their own
+  /// touch-target height, so a full inset under them reads as dead space.
+  static const cardListPadding = EdgeInsets.fromLTRB(16, 16, 16, 4);
+
+  /// Above and below the content of a row in a list.
+  static const rowPadding = EdgeInsets.symmetric(vertical: 12);
 
   /// Padding for tabbed detail views that use a regular ListView.
-  static const contentPadding = EdgeInsets.fromLTRB(gutter, 14, gutter, 52);
+  static const contentPadding = EdgeInsets.fromLTRB(gutter, 16, gutter, 48);
+
+  /// Inside a bottom sheet, under its drag handle.
+  static const sheetPadding = EdgeInsets.fromLTRB(gutter, 4, gutter, 24);
+
+  /// Axis and tick labels, the one text allowed under the type scale.
+  static const chartLabelSize = 11.0;
+
+  /// A text button set in a column of text. Its label starts where the text
+  /// above it does, and it keeps a full touch target.
+  static final inlineAction = TextButton.styleFrom(
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(0, 48),
+  );
 
   /// Re-sets [style] in the numeral face.
   ///
@@ -83,70 +103,109 @@ class AppTheme {
       fontFamilyFallback: const ['SF Pro Text', 'Roboto'],
     );
 
+    // Sizes are explicit because the component themes below reuse these
+    // styles, and Material only fills in missing sizes for the text theme
+    // itself. Tracking is explicit because Material's is set for Roboto and
+    // leaves Geist looking loose at reading sizes.
+    final type = text.copyWith(
+      // The hero figure of a screen. Large type needs proportionally
+      // tighter tracking than Material's scale gives it — at these sizes
+      // the stock spacing reads as gappy rather than generous.
+      displayLarge: text.displayLarge?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: -1.8,
+        height: 1.1,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      displayMedium: text.displayMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: -1.4,
+        height: 1.1,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      displaySmall: text.displaySmall?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: -1.6,
+        height: 1,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      // The title of a main tab.
+      headlineLarge: text.headlineLarge?.copyWith(
+        fontSize: 30,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.9,
+        height: 1.2,
+      ),
+      headlineMedium: text.headlineMedium?.copyWith(
+        fontSize: 28,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -1,
+        height: 1.05,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      headlineSmall: text.headlineSmall?.copyWith(
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.7,
+        height: 1.1,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      // Section titles. Sentence case at a readable size, rather than the
+      // 11pt tracked-out capitals this app used to head every block with —
+      // those read as form-field labels, and a section is not a field.
+      titleLarge: text.titleLarge?.copyWith(
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.5,
+        height: 1.2,
+      ),
+      // The title of a card.
+      titleMedium: text.titleMedium?.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
+        height: 1.35,
+      ),
+      // A heading inside a card, and the eyebrow over a figure.
+      titleSmall: text.titleSmall?.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
+        height: 1.4,
+      ),
+      // Row titles and lead sentences. Under the card title in size, so a
+      // row never outranks the card it sits in.
+      bodyLarge: text.bodyLarge?.copyWith(
+        fontSize: 15,
+        letterSpacing: -0.1,
+        height: 1.45,
+      ),
+      bodyMedium: text.bodyMedium?.copyWith(
+        fontSize: 14,
+        letterSpacing: 0,
+        height: 1.5,
+      ),
+      // Supporting text.
+      bodySmall: text.bodySmall?.copyWith(
+        fontSize: 13,
+        letterSpacing: 0,
+        color: colors.inkMuted,
+        height: 1.4,
+      ),
+      labelLarge: text.labelLarge?.copyWith(fontSize: 14, letterSpacing: -0.1),
+      // The eyebrow. Still here, but reserved for the label directly above
+      // a figure, where its job is to be read second.
+      labelSmall: text.labelSmall?.copyWith(
+        fontSize: 12,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w600,
+        color: colors.inkFaint,
+      ),
+    );
+
     return base.copyWith(
       extensions: [colors],
-      textTheme: text.copyWith(
-        // The hero figure of a screen. Large type needs proportionally
-        // tighter tracking than Material's scale gives it — at these sizes
-        // the stock spacing reads as gappy rather than generous.
-        displayLarge: text.displayLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -1.8,
-          height: 1.1,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        displayMedium: text.displayMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -1.4,
-          height: 1.1,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        displaySmall: text.displaySmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -1.6,
-          height: 1,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        headlineMedium: text.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -1,
-          height: 1.05,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        headlineSmall: text.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.7,
-          height: 1.1,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        // Section titles. Sentence case at a readable size, rather than the
-        // 11pt tracked-out capitals this app used to head every block with —
-        // those read as form-field labels, and a section is not a field.
-        titleLarge: text.titleLarge?.copyWith(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.5,
-          height: 1.2,
-        ),
-        titleMedium: text.titleMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.2,
-        ),
-        // The eyebrow. Still here, but reserved for the label directly above
-        // a figure, where its job is to be read second.
-        labelSmall: text.labelSmall?.copyWith(
-          fontSize: 12,
-          letterSpacing: 0.1,
-          fontWeight: FontWeight.w600,
-          color: colors.inkFaint,
-        ),
-        bodyLarge: text.bodyLarge?.copyWith(height: 1.45),
-        bodyMedium: text.bodyMedium?.copyWith(height: 1.55),
-        bodySmall: text.bodySmall?.copyWith(
-          color: colors.inkMuted,
-          height: 1.5,
-        ),
-      ),
+      textTheme: type,
       appBarTheme: AppBarTheme(
         backgroundColor: colors.ground,
         surfaceTintColor: Colors.transparent,
@@ -154,7 +213,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: text.titleLarge?.copyWith(
+        titleTextStyle: type.titleLarge?.copyWith(
           fontSize: 17,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.3,
@@ -254,15 +313,17 @@ class AppTheme {
       ),
       listTileTheme: ListTileThemeData(
         iconColor: colors.inkMuted,
-        titleTextStyle: text.bodyLarge?.copyWith(
+        titleTextStyle: type.bodyLarge?.copyWith(
           fontWeight: FontWeight.w500,
           color: colors.ink,
         ),
-        subtitleTextStyle: text.bodySmall,
+        subtitleTextStyle: type.bodySmall,
+        horizontalTitleGap: 12,
+        minLeadingWidth: 20,
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: colors.surfaceRaised,
-        contentTextStyle: TextStyle(color: colors.ink),
+        contentTextStyle: type.bodyMedium,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
@@ -314,7 +375,7 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: colors.surfaceRaised,
         showCheckmark: false,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         selectedColor: colors.accent,
         side: BorderSide.none,
         labelStyle: TextStyle(
@@ -363,6 +424,8 @@ class AppTheme {
         thumbColor: colors.accent,
         overlayColor: colors.accent.withValues(alpha: 0.12),
         trackHeight: 5,
+        // The track runs the width of the text around it.
+        padding: const EdgeInsets.symmetric(vertical: 16),
       ),
       tabBarTheme: TabBarThemeData(
         labelColor: colors.accent,
@@ -394,13 +457,8 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(cardRadius),
         ),
-        titleTextStyle: text.titleLarge?.copyWith(
-          fontSize: 19,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.3,
-          color: colors.ink,
-        ),
-        contentTextStyle: text.bodyMedium?.copyWith(color: colors.inkMuted),
+        titleTextStyle: type.titleLarge?.copyWith(color: colors.ink),
+        contentTextStyle: type.bodyMedium?.copyWith(color: colors.inkMuted),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surface,

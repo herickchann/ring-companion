@@ -71,9 +71,9 @@ class _PillarCardState extends State<PillarCard> {
                 widget.onTap();
               },
               child: Padding(
-                padding: widget.compact
-                    ? const EdgeInsets.all(16)
-                    : AppTheme.cardPadding,
+                padding: widget.action == null
+                    ? AppTheme.cardPadding
+                    : AppTheme.cardListPadding,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -88,7 +88,6 @@ class _PillarCardState extends State<PillarCard> {
                           child: Text(
                             widget.label,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 13,
                               color: colors.ink,
                             ),
                           ),
@@ -100,25 +99,18 @@ class _PillarCardState extends State<PillarCard> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     widget.figure,
                     const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Text(
-                        widget.caption,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.inkMuted,
-                          height: 1.35,
-                        ),
+                    Text(
+                      widget.caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.inkMuted,
                       ),
                     ),
                     if (widget.visual != null) ...[
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: widget.visual,
-                      ),
+                      const SizedBox(height: 12),
+                      widget.visual!,
                     ],
                     if (widget.action != null) ...[
                       const SizedBox(height: 4),

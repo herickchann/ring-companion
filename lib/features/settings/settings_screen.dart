@@ -11,6 +11,7 @@ import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/ring_finish_picker.dart';
 import 'package:ring_companion/core/widgets/ring_model.dart';
@@ -37,30 +38,33 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
 
-    // Titled to match its tab. The screen used to call itself "Ring &
-    // settings" while the tab said "Ring", so the destination renamed itself
-    // on arrival.
     return AppScreen(
-      title: 'Ring',
-      showHeader: false,
       onRefresh: () => ref.read(ringRepositoryProvider).syncNow(),
       slivers: [
         ScreenContent(
           children: [
+            // Titled to match its tab, so the destination does not rename itself
+            // on arrival.
             const PageHeading('Ring', subtitle: 'Your device and preferences'),
             DashboardPanel(
               accent: context.colors.vitals,
               ambient: true,
+              // Paired, the card ends in a row; unpaired, in a button.
+              padding: status.isPaired
+                  ? AppTheme.cardListPadding
+                  : AppTheme.cardPadding,
               child: _Device(status: status),
             ),
             const Gap(12),
             DashboardPanel(
               accent: context.colors.readiness,
+              padding: AppTheme.cardListPadding,
               child: _Sync(status: status),
             ),
             const Gap(12),
             DashboardPanel(
               accent: context.colors.alert,
+              padding: AppTheme.cardListPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -68,7 +72,7 @@ class SettingsScreen extends ConsumerWidget {
                     'Live tools',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const Gap(6),
+                  const Gap(4),
                   const _MeasureRows(),
                 ],
               ),
@@ -86,7 +90,6 @@ class SettingsScreen extends ConsumerWidget {
                       'Background connection',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    const Gap(8),
                     const _KeepConnected(),
                     const Gap(12),
                     const Rule(),
@@ -96,7 +99,6 @@ class SettingsScreen extends ConsumerWidget {
                     'Automatic readings',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  const Gap(8),
                   _SensorScheduling(status: status),
                 ],
               ),
@@ -122,13 +124,7 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: 'Dashboard and reminders',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Notifications(),
-                  Gap(12),
-                  Rule(),
-                  Gap(12),
-                  _TodayLayoutSetting(),
-                ],
+                children: [_Notifications(), Rule(), _TodayLayoutSetting()],
               ),
             ),
             if (HealthSyncService.isSupportedPlatform) ...[
@@ -144,7 +140,7 @@ class SettingsScreen extends ConsumerWidget {
             DashboardDisclosure(
               title: 'Data & diagnostics',
               icon: Icons.storage_outlined,
-              subtitle: 'Exports, validation captures and stored data',
+              subtitle: 'Exports, captures and your stored data',
               child: Column(
                 children: [
                   SettingRow(
@@ -167,13 +163,16 @@ class SettingsScreen extends ConsumerWidget {
               child: _RingControls(status: status),
             ),
             const Gap(12),
-            SettingRow(
-              icon: Icons.explore_outlined,
-              title: 'Guidance and routines',
-              subtitle: 'Readiness, sleep plan, habits and experiments',
-              onTap: () => context.go(AppRoutes.guidance),
+            DashboardPanel(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: SettingRow(
+                icon: Icons.explore_outlined,
+                title: 'Guidance and routines',
+                subtitle: 'Readiness, sleep plan, habits and experiments',
+                onTap: () => context.go(AppRoutes.guidance),
+              ),
             ),
-            const Gap(12),
+            const Gap(20),
             const _VersionFooter(),
           ],
         ),
@@ -241,7 +240,7 @@ class _Device extends ConsumerWidget {
             'Pair your Colmi ring to begin.',
             style: theme.textTheme.bodySmall,
           ),
-          const Gap(8),
+          const Gap(12),
           FilledButton.tonalIcon(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: () => context.push('/pairing'),
@@ -269,7 +268,6 @@ class _Device extends ConsumerWidget {
                   status.deviceName ?? 'COLMI ring',
                   style: theme.textTheme.titleMedium,
                 ),
-                const Gap(2),
                 Text(
                   switch (status.connection) {
                     RingConnectionState.connected => 'Connected',
@@ -282,17 +280,14 @@ class _Device extends ConsumerWidget {
                   ),
                 ),
                 if (!status.isConnected) ...[
-                  const Gap(6),
+                  const Gap(4),
                   Text(
-                    'Your saved readings are available. The ring reconnects when it is reachable; you can pause the connection while it is off.',
+                    'Your saved readings are still here. The ring reconnects when it’s in range.',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
                 TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 48),
-                  ),
+                  style: AppTheme.inlineAction,
                   onPressed: () => status.isConnected || status.isSearching
                       ? repository.disconnect()
                       : repository.reconnect(),
@@ -300,7 +295,7 @@ class _Device extends ConsumerWidget {
                     status.isConnected || status.isSearching
                         ? Icons.link_off_rounded
                         : Icons.bluetooth_searching_rounded,
-                    size: 17,
+                    size: 18,
                   ),
                   label: Text(
                     status.isSearching
@@ -326,199 +321,115 @@ class _Device extends ConsumerWidget {
             return Row(
               children: [
                 model,
-                const SizedBox(width: 12),
+                const SizedBox(width: 16),
                 Expanded(child: details),
               ],
             );
           },
         ),
-        const Gap(8),
+        const Gap(12),
         const Rule(),
-        Theme(
-          data: theme.copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            key: const PageStorageKey('ring-details'),
-            tilePadding: EdgeInsets.zero,
-            minTileHeight: 48,
-            dense: true,
-            visualDensity: VisualDensity.standard,
-            title: Text('Ring details', style: theme.textTheme.titleSmall),
-            subtitle: Text(
-              report.level == null
-                  ? 'Battery, firmware and finish'
-                  : 'Last reported battery · ${report.level}%',
-              style: theme.textTheme.bodySmall,
+        DisclosureRow(
+          storageKey: 'ring-details',
+          title: 'Ring details',
+          subtitle: report.level == null
+              ? 'Battery, firmware and finish'
+              : 'Last reported battery · ${report.level}%',
+          children: [
+            const Rule(),
+            // The number verbatim and what it has been doing, counted in readings
+            // rather than in days. "Flat for 15 days" claimed a fortnight of
+            // watching when the app had asked the ring eight times; the page
+            // behind this row shows when those readings were taken.
+            SettingRow(
+              title: 'Battery',
+              subtitle: switch (report.trend) {
+                BatteryTrend.unknown => 'Unknown',
+                BatteryTrend.charging =>
+                  'Charging · ${Format.relative(report.readAt)}',
+                BatteryTrend.holding when report.steadyReadings > 1 =>
+                  '${report.level}% · unchanged in ${report.steadyReadings} readings',
+                BatteryTrend.holding =>
+                  '${report.level}% · read ${Format.relative(report.readAt)}',
+                BatteryTrend.falling =>
+                  '${report.level}% · falling for ${Format.elapsed(report.steadySince)}',
+              },
+              onTap: () => context.push(AppRoutes.battery),
             ),
-            children: [
-              Column(
+            const Rule(),
+            SettingRow(
+              title: 'Firmware',
+              subtitle: status.firmwareRevision ?? 'Unknown',
+              // The version is also the way in to installing another one, which
+              // is rare enough to live behind the number rather than beside it.
+              onTap: () => context.push(AppRoutes.firmware),
+            ),
+            const Rule(),
+            SettingRow(
+              title: 'Sleep & temperature',
+              subtitle: status.supportsBigData
+                  ? 'Supported'
+                  : 'Not available on this ring',
+            ),
+            const Rule(),
+            // The one setting on this page that changes nothing about the ring.
+            // It is here because the ring cannot be asked.
+            Padding(
+              padding: AppTheme.rowPadding,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Rule(),
-                  // The number verbatim and what it has been doing, counted in readings
-                  // rather than in days. "Flat for 15 days" claimed a fortnight of
-                  // watching when the app had asked the ring eight times; the page
-                  // behind this row shows when those readings were taken.
-                  _InfoRow(
-                    label: 'Battery',
-                    value: switch (report.trend) {
-                      BatteryTrend.unknown => 'Unknown',
-                      BatteryTrend.charging =>
-                        'Charging · ${Format.relative(report.readAt)}',
-                      BatteryTrend.holding when report.steadyReadings > 1 =>
-                        '${report.level}% · unchanged in ${report.steadyReadings} readings',
-                      BatteryTrend.holding =>
-                        '${report.level}% · read ${Format.relative(report.readAt)}',
-                      BatteryTrend.falling =>
-                        '${report.level}% · falling for ${Format.elapsed(report.steadySince)}',
-                    },
-                    onTap: () => context.push(AppRoutes.battery),
-                  ),
-                  const Rule(),
-                  _InfoRow(
-                    label: 'Firmware',
-                    value: status.firmwareRevision ?? 'Unknown',
-                    // The version is also the way in to installing another one, which
-                    // is rare enough to live behind the number rather than beside it.
-                    onTap: () => context.push(AppRoutes.firmware),
-                  ),
-                  const Rule(),
-                  _InfoRow(
-                    label: 'Sleep & temperature',
-                    value: status.supportsBigData
-                        ? 'Bluetooth channel available'
-                        : 'Not available on this ring',
-                  ),
-                  const Rule(),
-                  // The one setting on this page that changes nothing about the ring.
-                  // It is here because the ring cannot be asked.
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Finish', style: theme.textTheme.bodyLarge),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Your ring cannot report its own colour, so this only '
-                          'changes the picture.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.inkFaint,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        RingFinishPicker(
-                          selected: status.finish,
-                          onSelected: repository.setFinish,
-                        ),
-                      ],
+                  Text(
+                    'Finish',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'This only changes the picture.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  RingFinishPicker(
+                    selected: status.finish,
+                    onSelected: repository.setFinish,
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         if (status.errorMessage != null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
             status.errorMessage!,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.alert),
           ),
+          const Gap(12),
         ],
       ],
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final row = Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stacked =
-              constraints.maxWidth < 300 ||
-              MediaQuery.textScalerOf(context).scale(1) > 1.3;
-          final labelText = Text(label, style: theme.textTheme.bodyLarge);
-          final valueText = Text(
-            value,
-            style: AppTheme.numeral(theme.textTheme.bodySmall),
-          );
-          return Row(
-            children: [
-              Expanded(
-                child: stacked
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          labelText,
-                          const SizedBox(height: 4),
-                          valueText,
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(child: labelText),
-                          const SizedBox(width: 12),
-                          Flexible(child: valueText),
-                        ],
-                      ),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: context.colors.inkFaint,
-                ),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-
-    if (onTap == null) return row;
-    return InkWell(onTap: onTap, child: row);
-  }
-}
-
 /// The live-measurement screens, reachable by name.
 ///
 /// Live vitals used to be findable only by guessing that the heart-rate tile
-/// on Today was a link, and the gesture trainer only by reading to the bottom
-/// of a settings group called "Ring controls". Both are destinations, so both
-/// are listed as destinations.
+/// on Today was a link. It is a destination, so it is listed as one.
+///
+/// The gesture trainer is deliberately not listed: this ring sends motion about
+/// once a second, too slowly to catch a flick or a twist.
 class _MeasureRows extends StatelessWidget {
   const _MeasureRows();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        SettingRow(
-          icon: Icons.favorite_outline,
-          title: 'Live vitals',
-          subtitle: 'Spot-check heart rate and blood oxygen',
-          onTap: () => context.push('/vitals'),
-        ),
-        const Rule(),
-        SettingRow(
-          icon: Icons.gesture_outlined,
-          title: 'Gesture trainer',
-          subtitle: 'Record and match ring motions',
-          onTap: () => context.push(AppRoutes.gestures),
-        ),
-      ],
+    return SettingRow(
+      icon: Icons.favorite_outline,
+      title: 'Live vitals',
+      subtitle: 'Spot-check heart rate and blood oxygen',
+      onTap: () => context.push('/vitals'),
     );
   }
 }
@@ -547,7 +458,7 @@ class _Sync extends ConsumerWidget {
       onPressed: running ? null : () => repository.syncNow(),
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         backgroundColor: highContrast
             ? theme.colorScheme.primary
             : theme.colorScheme.secondaryContainer,
@@ -588,12 +499,12 @@ class _Sync extends ConsumerWidget {
           },
         ),
         if (running) ...[
-          const Gap(10),
+          const Gap(12),
           Text(
             status.sync.currentStage?.label ?? 'Reading your ring…',
             style: theme.textTheme.bodySmall,
           ),
-          const Gap(6),
+          const Gap(4),
           LinearProgressIndicator(
             value: status.sync.fraction,
             color: colors.readiness,
@@ -601,62 +512,27 @@ class _Sync extends ConsumerWidget {
             borderRadius: BorderRadius.circular(4),
           ),
         ],
-        const Gap(8),
+        const Gap(12),
         const Rule(),
-        Theme(
-          data: theme.copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            key: const PageStorageKey('sync-history-readings'),
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(bottom: 4),
-            minTileHeight: 48,
-            dense: true,
-            visualDensity: VisualDensity.standard,
-            iconColor: colors.readiness,
-            collapsedIconColor: colors.inkMuted,
-            leading: Icon(
-              running ? Icons.sensors_rounded : Icons.history_rounded,
-              size: 20,
-              color: colors.readiness,
-            ),
-            title: Text(
-              running ? 'Progress by reading' : 'Last sync by reading',
-              style: theme.textTheme.titleSmall,
-            ),
-            children: [
-              if (running)
-                SyncStageList(progress: status.sync)
-              else
-                Column(
-                  children: [
-                    for (var i = 0; i < MetricStream.values.length; i++) ...[
-                      if (i > 0) const Rule(),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                MetricStream.values[i].label,
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Text(
-                                Format.relative(states[MetricStream.values[i]]),
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-            ],
+        DisclosureRow(
+          storageKey: 'sync-history-readings',
+          leading: Icon(
+            running ? Icons.sensors_rounded : Icons.history_rounded,
+            size: 20,
+            color: colors.readiness,
           ),
+          title: running ? 'Progress by reading' : 'Last sync by reading',
+          children: [
+            if (running)
+              SyncStageList(progress: status.sync)
+            else
+              FactList(
+                rows: [
+                  for (final stream in MetricStream.values)
+                    (stream.label, Format.relative(states[stream])),
+                ],
+              ),
+          ],
         ),
       ],
     );
@@ -679,9 +555,7 @@ class _KeepConnected extends ConsumerWidget {
       showHeading: false,
       title: 'Connection',
       footer:
-          'Battery checks slow to every 15 minutes in the background and may '
-          'wait while your phone sleeps. Connection changes update as Android '
-          'reports them. Force-closing the app stops the link.',
+          'Battery checks slow to every 15 minutes in the background. Force-closing the app stops the connection.',
       children: [
         SettingSwitch(
           title: 'Stay connected in the background',
@@ -701,9 +575,7 @@ class _KeepConnected extends ConsumerWidget {
         SettingRow(
           icon: Icons.notifications_none,
           title: 'Show or hide ring notification',
-          subtitle:
-              'Choose visibility in Android settings. Hiding it leaves the '
-              'background connection enabled.',
+          subtitle: 'Hiding it in Android settings won’t stop the connection.',
           onTap: () async {
             await notifications.requestPermission();
             final opened = await const BackgroundLink()
@@ -792,9 +664,7 @@ class _RingControls extends ConsumerWidget {
             ref,
             title: 'Factory reset the ring?',
             message:
-                'Every reading still on the ring is erased. Data '
-                'already synced to this phone is kept. This cannot be '
-                'undone.',
+                'This erases every reading still on the ring. What’s already synced to this phone stays. You can’t undo this.',
             confirmLabel: 'Reset ring',
             action: repository.factoryResetRing,
           ),
@@ -824,8 +694,7 @@ class _SensorScheduling extends ConsumerWidget {
           showHeading: false,
           title: 'Sensor scheduling',
           footer:
-              'Read from the ring, not assumed. Turning a sensor off '
-              'saves battery but leaves gaps in your history.',
+              'Turning a sensor off saves battery but leaves gaps in your history.',
           children: [
             SettingSwitch(
               title: 'Blood oxygen overnight',
@@ -854,11 +723,15 @@ class _SensorScheduling extends ConsumerWidget {
           ],
         ),
         const Gap(16),
-        Text('Heart rate every', style: theme.textTheme.bodyLarge),
-        const SizedBox(height: 14),
+        Text(
+          'Heart rate every',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 4),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final minutes in [0, 5, 10, 15, 30, 60])
               ChoiceChip(
@@ -876,12 +749,8 @@ class _SensorScheduling extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'A shorter interval gives a sharper resting heart rate and '
-          'recovery index, at the cost of battery life.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: 11.5,
-            color: colors.inkFaint,
-          ),
+          'More frequent readings are more accurate but use more battery.',
+          style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
         ),
       ],
     );
@@ -939,8 +808,8 @@ class _Profile extends ConsumerWidget {
           onChanged: (value) => save(PreferencesCompanion(age: Value(value))),
         ),
         const Gap(16),
-        Text('Goals', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 14),
+        Text('Goals', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
         _NumberRow(
           label: 'Steps',
           value: profile.stepGoal,
@@ -974,23 +843,16 @@ class _Profile extends ConsumerWidget {
               save(PreferencesCompanion(calorieGoal: Value(value))),
         ),
         const Gap(16),
-        Row(
-          children: [
-            Expanded(child: Text('Sex', style: theme.textTheme.bodyLarge)),
-            AppSegmentedControl<BiologicalSex>(
-              segments: const [
-                ButtonSegment(
-                  value: BiologicalSex.female,
-                  label: Text('Female'),
-                ),
-                ButtonSegment(value: BiologicalSex.male, label: Text('Male')),
-              ],
-              selected: {profile.sex},
-
-              onSelectionChanged: (selection) =>
-                  save(PreferencesCompanion(sex: Value(selection.first.index))),
-            ),
+        Text('Sex', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        AppSegmentedControl<BiologicalSex>(
+          segments: const [
+            ButtonSegment(value: BiologicalSex.female, label: Text('Female')),
+            ButtonSegment(value: BiologicalSex.male, label: Text('Male')),
           ],
+          selected: {profile.sex},
+          onSelectionChanged: (selection) =>
+              save(PreferencesCompanion(sex: Value(selection.first.index))),
         ),
       ],
     );
@@ -1023,7 +885,14 @@ class _NumberRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.remove_circle_outline),
             onPressed: value - step >= min
@@ -1031,7 +900,7 @@ class _NumberRow extends StatelessWidget {
                 : null,
           ),
           SizedBox(
-            width: 82,
+            width: 92,
             child: Text(
               '$value $unit',
               textAlign: TextAlign.center,
@@ -1095,14 +964,14 @@ class _Notifications extends ConsumerWidget {
         ),
         SettingSwitch(
           title: 'Move reminders',
-          subtitle: 'Unavailable until movement coverage is verified',
+          subtitle: 'Not available yet',
           value: false,
           enabled: false,
           onChanged: null,
         ),
         SettingSwitch(
           title: 'Low battery alert',
-          subtitle: 'With a fresh reported level of 20% or less',
+          subtitle: 'When the battery drops to 20%',
           value: prefs.lowBatteryAlert,
           onChanged: (value) => toggle(
             value,
@@ -1111,8 +980,7 @@ class _Notifications extends ConsumerWidget {
         ),
         SettingSwitch(
           title: 'Cycle journal',
-          subtitle:
-              'Descriptive skin-temperature trends and manually logged periods.',
+          subtitle: 'Temperature trends and the periods you log',
           value: prefs.cycleInsights,
           onChanged: (value) => toggle(
             value,
@@ -1171,8 +1039,7 @@ class _HealthStore extends ConsumerWidget {
       showHeading: false,
       title: store,
       footer:
-          'Sharing sends ring data to $store. Importing reads only recent '
-          'workouts and keeps them in RingBuddy.',
+          'Sharing sends your ring data to $store. Importing only brings in recent workouts.',
       children: [
         if (!ready)
           SettingRow(
@@ -1336,7 +1203,7 @@ class _Data extends ConsumerWidget {
         if (messenger.mounted) {
           messenger.showSnackBar(
             const SnackBar(
-              content: Text("Could not share the export. Please try again."),
+              content: Text('Couldn’t share the export. Try again.'),
             ),
           );
         }
@@ -1350,13 +1217,13 @@ class _Data extends ConsumerWidget {
         SettingRow(
           icon: Icons.table_chart_outlined,
           title: 'Export as CSV',
-          subtitle: 'Daily rows, charge/workout logs and a context file',
+          subtitle: 'Daily summaries, charging and workouts',
           onTap: () => export(ExportFormat.csv),
         ),
         SettingRow(
           icon: Icons.data_object,
           title: 'Export as JSON',
-          subtitle: 'Health history, journals, experiments and provenance',
+          subtitle: 'Everything, including journals and experiments',
           onTap: () => export(ExportFormat.json),
         ),
         SettingRow(
@@ -1370,10 +1237,10 @@ class _Data extends ConsumerWidget {
               builder: (context) => AlertDialog(
                 title: const Text('Delete all health data?'),
                 content: Text(
-                  'Every sample, night, journal, experiment, score, diagnostic capture and generated export stored on this device is '
-                  'removed. Data still on the ring can be synced again. '
-                  'This cannot be undone.',
-                  style: theme.textTheme.bodyMedium,
+                  'This deletes everything RingBuddy has stored on this device: readings, sleep, journal, experiments, scores, captures and exports. Anything still on the ring can be synced again. You can’t undo this.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: context.colors.inkMuted,
+                  ),
                 ),
                 actions: [
                   TextButton(

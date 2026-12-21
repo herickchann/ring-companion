@@ -11,6 +11,8 @@ class Format {
   static final _longDate = DateFormat('EEEE d MMMM');
   static final _weekdayLong = DateFormat('EEEE');
   static final _date = DateFormat('d MMM y');
+  static final _month = DateFormat('MMMM');
+  static final _monthYear = DateFormat('MMMM y');
 
   static String time(DateTime value) => _time.format(value);
   static String clockTime(int minutes) =>
@@ -18,6 +20,10 @@ class Format {
       '${(minutes % 60).toString().padLeft(2, '0')}';
   static String weekday(DateTime value) => _weekday.format(value);
   static String dayMonth(DateTime value) => _dayMonth.format(value);
+  static String weekdayDate(DateTime value) =>
+      '${weekday(value)} ${dayMonth(value)}';
+  static String month(DateTime value) => _month.format(value);
+  static String monthYear(DateTime value) => _monthYear.format(value);
   static String longDate(DateTime value) => _longDate.format(value);
   static String weekdayLong(DateTime value) => _weekdayLong.format(value);
   static String dateTime(DateTime value) =>
@@ -31,6 +37,12 @@ class Format {
     if (hours == 0) return '${remainder}m';
     return '${hours}h ${remainder}m';
   }
+
+  /// A duration without empty minutes, for goals and scales: `8h`, `7h 30m`.
+  static String compactDuration(int minutes) =>
+      minutes >= 60 && minutes % 60 == 0
+      ? '${minutes ~/ 60}h'
+      : duration(minutes);
 
   static String shortDuration(int minutes) {
     final hours = minutes / 60;
@@ -50,14 +62,6 @@ class Format {
   static String signedTemperature(double delta) {
     final sign = delta >= 0 ? '+' : '−';
     return '$sign${delta.abs().toStringAsFixed(2)} °C';
-  }
-
-  /// Direction only. Whether "up" is good depends on the metric — higher HRV
-  /// is welcome, a higher resting heart rate is not — so this never carries a
-  /// colour or a verdict, just which way the number moved.
-  static String trend(num delta) {
-    if (delta.abs() < 1e-4) return '—';
-    return delta > 0 ? '▲' : '▼';
   }
 
   static String signed(num delta, {String unit = ''}) {

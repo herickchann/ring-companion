@@ -116,12 +116,7 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.gutter,
-        0,
-        AppTheme.gutter,
-        24,
-      ),
+      padding: AppTheme.sheetPadding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,8 +125,11 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
             'Customize Today',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 8),
-          const Text('Drag to put your most-used readings first.'),
+          const SizedBox(height: 4),
+          Text(
+            'Drag to put your most-used readings first.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 16),
           ReorderableListView.builder(
             shrinkWrap: true,
@@ -204,7 +202,7 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Show body readings'),
             subtitle: const Text(
-              'Temperature, ring HRV, oxygen ranges and stress when available',
+              'Temperature, HRV, oxygen and stress when available',
             ),
             value: _showBody,
             onChanged: _saving

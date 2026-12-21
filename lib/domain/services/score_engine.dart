@@ -43,11 +43,6 @@ class ScoreEngine {
   double _ratio(num value, num target) =>
       target <= 0 ? 0 : (value / target).clamp(0.0, 1.0).toDouble();
 
-  String _signed(double value, {int decimals = 1, String unit = ''}) {
-    final sign = value >= 0 ? '+' : '−';
-    return '$sign${value.abs().toStringAsFixed(decimals)}$unit';
-  }
-
   /// Combines contributors, re-weighting around any that had no data.
   DailyScore _assemble({
     required ScoreKind kind,
@@ -106,8 +101,7 @@ class ScoreEngine {
         nightsRequired: requiredNights,
         summary: session == null
             ? 'Wear your ring overnight to see a sleep score.'
-            : 'Sleep is recorded, but too much of its duration is unclassified. '
-                  'Check the recorded times or sync again.',
+            : 'Too much of this night is missing to score it. Check the times or sync again.',
       );
     }
     if (nightsRecorded < requiredNights) {
@@ -118,7 +112,7 @@ class ScoreEngine {
         nightsRecorded: nightsRecorded,
         nightsRequired: requiredNights,
         summary:
-            'Building your baseline — '
+            'Still learning your normal: '
             '$nightsRecorded of $requiredNights nights.',
       );
     }
@@ -146,10 +140,14 @@ class ScoreEngine {
         .map((d) => d.sleep!)
         .toList();
     final bedSpread = SleepScheduleService.spread(
-      sessions.map((s) => SleepScheduleService.minuteOfDay(s.start).toDouble()),
+      sessions.map(
+        (s) => SleepScheduleService.minuteOfDay(s.bedtime).toDouble(),
+      ),
     );
     final wakeSpread = SleepScheduleService.spread(
-      sessions.map((s) => SleepScheduleService.minuteOfDay(s.end).toDouble()),
+      sessions.map(
+        (s) => SleepScheduleService.minuteOfDay(s.wakeTime).toDouble(),
+      ),
     );
     if (bedSpread != null && wakeSpread != null) {
       contributors.add(
@@ -158,7 +156,7 @@ class ScoreEngine {
           earned: 20 * (1 - ((bedSpread + wakeSpread) / 2 / 120)).clamp(0, 1),
           weight: 20,
           detail:
-              '${sessions.length} recorded sleeps; bedtime spread ${bedSpread.round()} min, wake spread ${wakeSpread.round()} min',
+              'Bedtime varies by ${bedSpread.round()} min, wake-up by ${wakeSpread.round()} min',
           value: (bedSpread + wakeSpread) / 2,
           baseline: 0,
         ),
@@ -174,19 +172,17 @@ class ScoreEngine {
         final hours = session.asleepMinutes ~/ 60;
         final minutes = session.asleepMinutes % 60;
         if (!session.hasUsableStages) {
-          return '${hours}h ${minutes}m recorded. This estimate uses sleep duration '
-              'and timing; stage coverage is too limited to assess restfulness.';
+          return '${hours}h ${minutes}m asleep. There isn’t enough stage detail to say how restful it was.';
         }
         if (value >= 85) {
-          return '${hours}h ${minutes}m asleep with a settled sleep pattern.';
+          return '${hours}h ${minutes}m asleep, and a steady night.';
         }
         if (session.wakeEpisodes >= 3) {
           return '${hours}h ${minutes}m asleep, broken by '
               '${session.wakeEpisodes} wake-ups.';
         }
         if (session.asleepMinutes < profile.sleepGoalMinutes - 45) {
-          return '${hours}h ${minutes}m asleep — short of your '
-              '${profile.sleepGoalMinutes ~/ 60}h goal.';
+          return '${hours}h ${minutes}m asleep, short of your ${_duration(profile.sleepGoalMinutes)} goal.';
         }
         return '${hours}h ${minutes}m asleep.';
       },
@@ -203,8 +199,8 @@ class ScoreEngine {
       earned: weight * ratio,
       weight: weight,
       detail:
-          '${hours}h ${minutes}m of a '
-          '${profile.sleepGoalMinutes ~/ 60}h goal',
+          '${hours}h ${minutes}m of your '
+          '${_duration(profile.sleepGoalMinutes)} goal',
       value: session.asleepMinutes.toDouble(),
       baseline: profile.sleepGoalMinutes.toDouble(),
     );
@@ -276,7 +272,7 @@ class ScoreEngine {
       final baseline = baselines[key];
       if (value == null || !value.isFinite || baseline?.isUsable != true) {
         notes.add(
-          '$label: ${value == null || !value.isFinite ? 'no qualifying overnight value' : 'insufficient or invalid personal baseline'}.',
+          '${ScoreContributor.titleOf(label)}: ${value == null || !value.isFinite ? 'no usable reading overnight' : 'not enough history to compare with yet'}.',
         );
         return;
       }
@@ -289,9 +285,7 @@ class ScoreEngine {
           label: label,
           earned: weight * ratio(z, delta),
           weight: weight,
-          detail:
-              '${value.toStringAsFixed(1)} $unit; ${_signed(delta)} vs your '
-              '${baseline.typical.toStringAsFixed(1)} baseline (${baseline.sampleCount} days)',
+          detail: '${_amount(value)} $unit, ${_comparison(delta)}',
           value: value,
           baseline: baseline.typical,
         ),
@@ -305,7 +299,7 @@ class ScoreEngine {
       (z, delta) {
         if (z < -3) {
           notes.add(
-            'Resting heart rate is unusually low; check the readings and how you feel.',
+            'Your resting heart rate was unusually low. Don’t ignore it if you feel off.',
           );
         }
         return z < -3
@@ -320,13 +314,13 @@ class ScoreEngine {
     ) {
       if (z > 2) {
         notes.add(
-          'Ring HRV is unusually high. Higher is not always better; this is a vendor index.',
+          'Your HRV was unusually high, which isn’t always a good sign.',
         );
       }
       return z > 2
           ? (.8 - (z - 2) * .2).clamp(0, .8).toDouble()
           : _rampUp(z).clamp(0, .8).toDouble();
-    }, 'vendor units');
+    }, 'units');
     signal(
       BaselineMetric.skinTemperature,
       'Skin temperature',
@@ -353,7 +347,7 @@ class ScoreEngine {
           weight: 25,
           earned: 25 * _ratio(minutes, profile.sleepGoalMinutes),
           detail:
-              '$minutes minutes asleep against your ${profile.sleepGoalMinutes}-minute goal; estimated sleep duration, not stage quality',
+              '${_duration(minutes)} of your ${_duration(profile.sleepGoalMinutes)} goal',
           value: minutes.toDouble(),
           baseline: profile.sleepGoalMinutes.toDouble(),
         ),
@@ -377,7 +371,7 @@ class ScoreEngine {
       final minutes =
           unique.values
               .map(
-                (d) => SleepScheduleService.unionSleepMinutes([
+                (d) => SleepSession.unionMinutes([
                   d.sleep!,
                   ...d.naps.where((n) => n.napConfirmed && n.isUsable),
                 ]),
@@ -389,8 +383,9 @@ class ScoreEngine {
           label: 'Sleep balance',
           weight: 10,
           earned: 10 * _ratio(minutes, profile.sleepGoalMinutes),
-          detail:
-              '${minutes.round()} minutes average across ${unique.length} of 14 prior nights; missing nights are unknown',
+          detail: unique.length == 14
+              ? 'About ${_duration(minutes.round())} a night over two weeks'
+              : 'About ${_duration(minutes.round())} a night, from ${unique.length} of the last 14',
           value: minutes,
           baseline: profile.sleepGoalMinutes.toDouble(),
         ),
@@ -420,7 +415,7 @@ class ScoreEngine {
         algorithm: readinessAlgorithm,
         evidence: evidence,
         summary:
-            'Building your baseline — $nightsRecorded of $requiredNights nights.',
+            'Still learning your normal: $nightsRecorded of $requiredNights nights.',
       );
     }
     // Vendor HRV alone cannot substitute for the core overnight heart signal.
@@ -435,7 +430,7 @@ class ScoreEngine {
         nightsRecorded: nightsRecorded,
         evidence: evidence,
         summary:
-            'A usable sleep record and overnight resting heart rate with a personal baseline are needed.',
+            'Readiness needs last night’s sleep and your overnight heart rate. Wear your ring to bed, then sync.',
       );
     }
     final value =
@@ -445,8 +440,6 @@ class ScoreEngine {
     final weakest = [...contributors]
       ..sort((a, b) => a.ratio.compareTo(b.ratio));
     final low = weakest.first;
-    final sleepLimited =
-        low.label == 'Last night' || low.label == 'Sleep balance';
     return DailyScore(
       kind: ScoreKind.readiness,
       date: today.date,
@@ -458,9 +451,53 @@ class ScoreEngine {
       algorithm: readinessAlgorithm,
       evidence: evidence,
       summary: low.ratio < .7
-          ? '${sleepLimited ? 'Sleep shortfall' : 'Unusual body signals'}: ${low.detail}. Check how you feel before planning today.'
-          : 'Available sleep and body signals are close to your usual range. Check how you feel before planning today.',
+          ? _readinessConcern(low, value)
+          : 'Your sleep and overnight readings look close to your usual.',
     );
+  }
+
+  /// What pulled readiness down the most, said the way a friend would. A
+  /// good score mentions it in passing; only a lower one comes with advice.
+  static String _readinessConcern(ScoreContributor low, int value) {
+    final isAbove = (low.value ?? 0) > (low.baseline ?? 0);
+    final (cause, advice) = switch (low.label) {
+      'Last night' => (
+        'last night fell short of your sleep goal',
+        'Go easy if you feel it.',
+      ),
+      'Sleep balance' => (
+        'you’ve been running short on sleep lately',
+        'An early night would help.',
+      ),
+      'Skin temperature' => (
+        'your skin ran ${isAbove ? 'warmer' : 'cooler'} than usual overnight',
+        'See how you feel before you push it.',
+      ),
+      _ => (
+        'your ${low.label == 'Resting heart rate' ? 'resting heart rate' : 'HRV'} '
+            'was ${isAbove ? 'higher' : 'lower'} than usual overnight',
+        'See how you feel before you push it.',
+      ),
+    };
+    if (value >= 85) return 'Looking good today, though $cause.';
+    return '${cause[0].toUpperCase()}${cause.substring(1)}. $advice';
+  }
+
+  /// `7h 3m`, or `8h` on the hour.
+  static String _duration(int minutes) => minutes % 60 == 0
+      ? '${minutes ~/ 60}h'
+      : '${minutes ~/ 60}h ${minutes % 60}m';
+
+  /// One decimal, and none where it would only be a zero.
+  static String _amount(double value) {
+    final text = value.toStringAsFixed(1);
+    return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+  }
+
+  static String _comparison(double delta) {
+    final amount = _amount(delta.abs());
+    if (amount == '0') return 'same as usual';
+    return '$amount ${delta > 0 ? 'above' : 'below'} your usual';
   }
 
   // --------------------------------------------------------------- activity
@@ -477,8 +514,7 @@ class ScoreEngine {
         kind: ScoreKind.activity,
         date: today.date,
         availability: ScoreAvailability.noData,
-        summary:
-            'Rest mode is on. Tracking continues without a movement score.',
+        summary: 'Rest mode is on, so there’s no activity score today.',
       );
     }
     final goal = stepGoalOverride ?? profile.stepGoal;
@@ -531,7 +567,7 @@ class ScoreEngine {
         label: 'Confirmed workout time',
         earned: 15 * _ratio(weeklyActiveMinutes, _weeklyActiveMinutesTarget),
         weight: 15,
-        detail: '$weeklyActiveMinutes confirmed workout minutes this week',
+        detail: '$weeklyActiveMinutes min of workouts this week',
         value: weeklyActiveMinutes.toDouble(),
         baseline: _weeklyActiveMinutesTarget,
       ),
@@ -540,7 +576,7 @@ class ScoreEngine {
         earned: 15 * _ratio(trainingDays, _weeklyTrainingDaysTarget),
         weight: 15,
         detail:
-            '${trainingDays.round()} active days in the last '
+            '${trainingDays.round()} workout days in the last '
             '${week.length}',
         value: trainingDays,
         baseline: _weeklyTrainingDaysTarget,
@@ -568,7 +604,7 @@ class ScoreEngine {
           return '$remaining steps to your goal.';
         }
         if (today.steps >= goal) {
-          return 'Goal met — ${today.steps} steps and '
+          return 'Goal met: ${today.steps} steps and '
               '${today.calories} kcal.';
         }
         return '${today.steps} steps so far.';

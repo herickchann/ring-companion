@@ -175,12 +175,12 @@ class ExperimentService {
       habitMean: RobustStats.mean(habit),
       confoundedDays: confounded,
       message: run.stopped
-          ? 'Stopped. No success conclusion is drawn.'
+          ? 'You stopped this one early, so there’s no result.'
           : !complete
-          ? 'In progress. Keep logging the habit; results wait until the period ends.'
+          ? 'Still going. Keep logging, and you’ll see results at the end.'
           : !enough
-          ? 'Insufficient data: at least 7 usable baseline and 7 adherent outcome days are needed.'
-          : 'Observed association only. Routine changes, time trends and other factors can explain a difference; this is not proof of cause.',
+          ? 'Not enough data yet. You need at least 7 nights before and 7 days following the habit.'
+          : 'Here’s what changed. Other things in your life could explain it too, so take it as a hint.',
     );
   }
 }

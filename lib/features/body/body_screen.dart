@@ -1,11 +1,15 @@
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
@@ -67,15 +71,13 @@ class BodyScreen extends ConsumerWidget {
           const Gap(20),
           const _UnwellToggle(),
           if (report != null && readable > 0) ...[
-            const Gap(30),
+            const Gap(32),
             _NightGrid(report: report),
           ],
           const Gap.section(),
           const SectionHeader(
             'Temperature this week',
-            subtitle:
-                'Each night against your usual. Finger temperature means '
-                'something as a change, never as a value.',
+            subtitle: 'How each night compared with your usual.',
           ),
           if (week != null) _TemperatureWeek(week: week),
           const Gap.section(),
@@ -87,17 +89,13 @@ class BodyScreen extends ConsumerWidget {
           const Gap.section(),
           const SectionHeader(
             'Your pattern',
-            subtitle:
-                'What your signals did around the days you marked as '
-                'feeling unwell.',
+            subtitle: 'How your readings moved before you felt unwell.',
           ),
           if (signature != null) _Pattern(signature: signature),
           const Gap.section(),
           Notice(
             message:
-                'This compares your nights with your own usual. It is not '
-                'a medical assessment, and how you feel always outranks what a '
-                'ring reads.',
+                'This isn’t a medical assessment. How you feel comes first.',
             accent: colors.inkFaint,
           ),
         ],
@@ -141,7 +139,7 @@ class _UnwellToggle extends ConsumerWidget {
         ),
         icon: Icon(
           existing == null ? DayTagKind.unwell.icon : Icons.undo,
-          size: 17,
+          size: 18,
         ),
         label: Text(
           existing == null
@@ -163,7 +161,7 @@ class _NightGrid extends StatelessWidget {
 
   final StrainReport report;
 
-  static const _labelWidth = 116.0;
+  static const _labelWidth = 144.0;
 
   @override
   Widget build(BuildContext context) {
@@ -183,7 +181,7 @@ class _NightGrid extends StatelessWidget {
         label: semantics,
         excludeSemantics: semantics != null,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
             children: [
               SizedBox(
@@ -202,63 +200,69 @@ class _NightGrid extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final signal in BodySignal.values)
+    return DrawIn(
+      duration: Motion.cascade,
+      curve: Curves.linear,
+      builder: (context, progress) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final signal in BodySignal.values)
+            row(
+              signal.title,
+              [
+                for (final (index, night) in nights.indexed)
+                  Transform.scale(
+                    scale: Motion.stagger(progress, index, nights.length),
+                    child: _Dot(state: stateOf(night, signal)),
+                  ),
+              ],
+              semantics:
+                  '${signal.title}: off your usual on '
+                  '${nights.where((n) => stateOf(n, signal) == _DotState.off).length} '
+                  'of ${nights.length} nights.',
+            ),
+          const SizedBox(height: 4),
+          Divider(height: 1, thickness: 1, color: colors.line),
           row(
-            signal.title,
-            [for (final night in nights) _Dot(state: stateOf(night, signal))],
+            '',
+            [
+              for (final night in nights)
+                Column(
+                  children: [
+                    Text(
+                      Format.weekday(night.date).substring(0, 1),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: AppTheme.chartLabelSize,
+                        color: colors.inkFaint,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Marks the nights the watch called strained, so the run
+                    // reads as a bar under the columns that make it.
+                    Container(
+                      width: 16,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: night.isStrained
+                            ? colors.alert
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
             semantics:
-                '${signal.title}: off your usual on '
-                '${nights.where((n) => stateOf(n, signal) == _DotState.off).length} '
-                'of ${nights.length} nights.',
+                '${report.strainedNights} of ${nights.length} nights '
+                'strained.',
           ),
-        const SizedBox(height: 4),
-        Divider(height: 1, thickness: 1, color: colors.line),
-        row(
-          '',
-          [
-            for (final night in nights)
-              Column(
-                children: [
-                  Text(
-                    Format.weekday(night.date).substring(0, 1),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: colors.inkFaint,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  // Marks the nights the watch called strained, so the run
-                  // reads as a bar under the columns that make it.
-                  Container(
-                    width: 16,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: night.isStrained
-                          ? colors.alert
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-          semantics:
-              '${report.strainedNights} of ${nights.length} nights '
-              'strained.',
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Oldest night on the left. A filled dot is a signal off your usual; '
-          'a marked night has temperature and cardiac changes together. Oxygen ranges are shown for context only and do not affect the verdict.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: 11.5,
-            color: colors.inkFaint,
+          const SizedBox(height: 12),
+          Text(
+            'A filled dot was off your usual. A red bar means temperature and heart readings moved together. Oxygen isn’t counted.',
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -280,7 +284,11 @@ class _Dot extends StatelessWidget {
       _DotState.off => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: colors.alert, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: colors.alert,
+          shape: BoxShape.circle,
+          boxShadow: glowShadow(context, colors.alert),
+        ),
       ),
       _DotState.within || _DotState.setAside => Container(
         width: size,
@@ -312,8 +320,7 @@ class _TemperatureWeek extends StatelessWidget {
         icon: Icons.thermostat_outlined,
         title: 'Not enough temperature this week',
         message:
-            'This needs at least four nights of overnight temperature '
-            'and a few weeks before them to compare against.',
+            'This needs four nights this week, plus a few weeks of history.',
       );
     }
 
@@ -322,7 +329,7 @@ class _TemperatureWeek extends StatelessWidget {
       children: [
         if (week.temperatureLine != null) ...[
           Text(week.temperatureLine!.text, style: theme.textTheme.bodyLarge),
-          const Gap(18),
+          const Gap(16),
         ],
         Sparkline(
           values: week.temperatureChanges,
@@ -330,7 +337,7 @@ class _TemperatureWeek extends StatelessWidget {
           baseline: 0,
           height: 64,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -338,13 +345,13 @@ class _TemperatureWeek extends StatelessWidget {
               Text(
                 Format.weekday(night).substring(0, 1),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
+                  fontSize: AppTheme.chartLabelSize,
                   color: colors.inkFaint,
                 ),
               ),
           ],
         ),
-        const Gap(18),
+        const Gap(16),
         FactRow(
           facts: [
             Fact(
@@ -390,7 +397,7 @@ class _WeekFacts extends StatelessWidget {
     final rows = <(String, String)>[
       for (final (label, comparison, unit) in [
         ('Resting heart rate', week.restingHeartRate, ' bpm'),
-        ('Ring HRV', week.hrv, ' units'),
+        ('HRV', week.hrv, ' units'),
         ('HRV night-to-night swing', week.hrvSwing, '%'),
         ('Heart rate dip overnight', week.heartRateDip, '%'),
       ])
@@ -404,7 +411,7 @@ class _WeekFacts extends StatelessWidget {
           ),
       if (week.oxygenDips.thisWeek != null)
         (
-          'Low-range hours',
+          'Hours with oxygen dips',
           versus(
             '${week.oxygenDips.thisWeek!.round()} hours',
             rounded(week.oxygenDips.usual, ' hours'),
@@ -463,17 +470,13 @@ class _Pattern extends StatelessWidget {
             ? 'Nothing to learn from yet'
             : 'One illness marked so far',
         message:
-            'Mark a day “Feeling unwell” whenever you are ill. After two '
-            'separate times, this shows which of your signals moved first, '
-            'as a retrospective comparison. This does not predict illness.',
+            'Mark a day “Feeling unwell” when you’re ill. After two times, you’ll see what changed first. It can’t predict illness.',
       );
     }
 
     if (signature.leads.isEmpty) {
       return Text(
-        'Across ${signature.episodes} illnesses you marked, none of your '
-        'signals left their usual range. For you, the ring may simply not '
-        'show a consistent retrospective pattern.',
+        'Nothing left your usual range in the ${signature.episodes} illnesses you marked. Your ring may just not show it.',
         style: theme.textTheme.bodyMedium,
       );
     }
@@ -493,10 +496,9 @@ class _Pattern extends StatelessWidget {
           ],
         ),
         if (warning != null) ...[
-          const Gap(14),
+          const Gap(12),
           Text(
-            'Your ${warning.signal.label} moved early in these past records. '
-            'This small sample does not establish a predictive warning.',
+            'Your ${warning.signal.label} moved early before. That’s only a few times, so don’t count on it as a warning.',
             style: theme.textTheme.bodySmall?.copyWith(color: colors.inkMuted),
           ),
         ],

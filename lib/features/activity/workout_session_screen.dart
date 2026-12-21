@@ -9,6 +9,7 @@ import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'workout_cards.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/section.dart';
@@ -25,7 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///
 /// Recording is the app's best source of examples to learn from: the start,
 /// the end and — when the phone is near enough to hear the ring — a stream of
-/// heart rate and motion, all for a stretch the wearer has named. It is
+/// heart rate, all for a stretch the wearer has named. It is
 /// optional by design. Everything it does for a recorded session, the app
 /// also does from the ring's own log for the rest.
 class WorkoutSessionScreen extends ConsumerStatefulWidget {
@@ -115,8 +116,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Discard this workout?'),
         content: const Text(
-          'Nothing from it is kept. The ring still logs its own steps and '
-          'heart rate, and may find it again on its own.',
+          'This session won’t be saved. Your ring keeps its own steps and heart rate, so it may still show up as a detected workout.',
         ),
         actions: [
           TextButton(
@@ -157,7 +157,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
 
     return [
       Text('Find your rhythm', style: theme.textTheme.titleLarge),
-      const SizedBox(height: 6),
+      const SizedBox(height: 4),
       Text(
         'Choose your activity, or start now and name it later.',
         style: theme.textTheme.bodySmall,
@@ -172,7 +172,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
         const Gap(20),
         Notice(
           message:
-              'Keep the app open and your ring nearby for live heart rate and motion. Live recording uses more ring battery.',
+              'Keep the app open and your ring close for live heart rate. It uses more ring battery.',
           accent: colors.activity,
           icon: Icons.bluetooth_connected,
         ),
@@ -207,7 +207,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                     color: colors.activity,
                     size: 22,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       active.kind?.label ?? 'Workout',
@@ -220,7 +220,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                 ],
               ),
               const Gap(24),
-              Text('ELAPSED TIME', style: theme.textTheme.labelSmall),
+              Text('Elapsed time', style: theme.textTheme.labelSmall),
               const Gap(8),
               HeroFigure.value(
                 _clock(active.elapsed),
@@ -325,14 +325,14 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       if (status.isConnected)
         Notice(
           message: active.capturingLive
-              ? 'Recording heart rate and motion. Keep this app open for live readings.'
-              : 'Live recording is unavailable. Your session is still being timed; available ring history can fill in readings after sync.',
+              ? 'Recording heart rate. Keep this app open for live readings.'
+              : 'No live heart rate right now. You’re still being timed, and a sync afterwards can fill in the gaps.',
           accent: active.capturingLive ? colors.activity : colors.inkMuted,
           icon: active.capturingLive
               ? Icons.sensors
               : Icons.sensors_off_outlined,
         ),
-      const Gap(26),
+      const Gap(24),
       Theme(
         data: theme.copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
@@ -363,7 +363,12 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       accent: colors.activity,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(22, 12, 22, 12),
+        minimum: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          12,
+          AppTheme.gutter,
+          12,
+        ),
         child: Row(
           children: [
             if (active != null) ...[

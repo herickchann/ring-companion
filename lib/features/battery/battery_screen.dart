@@ -68,15 +68,14 @@ class BatteryScreen extends ConsumerWidget {
         const Gap.section(),
         const SectionHeader(
           'Charge history',
-          subtitle:
-              'Actual readings from your ring. Gaps mean no reading was received.',
+          subtitle: 'A gap means no reading came in.',
         ),
         if (history.isEmpty)
           const EmptyState(
             icon: Icons.battery_unknown,
             title: 'Waiting for a battery reading',
             message:
-                'The app checks after connecting, after a sync, and every five minutes while it can run.',
+                'Checked when it connects, after each sync, and every five minutes.',
           )
         else
           BatteryTimeline(
@@ -89,12 +88,12 @@ class BatteryScreen extends ConsumerWidget {
         Notice(
           accent: colors.vitals,
           message:
-              'Some R09 firmware reports the same percentage for long stretches. We show the ring’s reading without inventing a remaining-time estimate.',
+              'Some rings show the same percentage for a long time, so we don’t guess how long is left.',
         ),
         const Gap.section(),
         const SectionHeader('A reliable connection'),
         Text(
-          'Your ring records supported measurements on its own. Open RingBuddy regularly to save that history before the ring’s limited storage rolls over. Force-closing the app can stop reconnection until you open it again.',
+          'Your ring records on its own but only stores so much. Open the app regularly, and don’t force-close it, so nothing gets lost.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const Gap(24),

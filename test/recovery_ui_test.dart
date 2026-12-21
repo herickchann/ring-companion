@@ -91,7 +91,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('DAILY READINESS'), findsNothing);
+      expect(find.text('Daily readiness'), findsNothing);
       await tester.tap(find.text('Check in'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -131,7 +131,7 @@ void main() {
       expect(repo.saved.single.viewedScore, isFalse);
       expect(repo.saved.single.assessment['readiness'], 72);
       expect(find.text('Daily check-in'), findsNothing);
-      expect(find.text('DAILY READINESS'), findsOneWidget);
+      expect(find.text('Daily readiness'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(db.close);

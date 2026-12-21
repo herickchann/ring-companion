@@ -1,9 +1,11 @@
+import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
 
 import 'package:ring_companion/core/platform/ble_permissions.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/ring_finish_picker.dart';
 import 'package:ring_companion/core/widgets/ring_model.dart';
@@ -54,9 +56,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       if (!mounted) return;
       setState(() {
         _scanning = false;
-        _error =
-            'Bluetooth permission is needed to find your ring. '
-            'Enable it in system settings and try again.';
+        _error = 'Turn on Bluetooth access in system settings, then try again.';
       });
       return;
     }
@@ -98,9 +98,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Future<void> _connect(DiscoveredRing ring) async {
     setState(() {
       _connecting = true;
+      _scanning = false;
       _error = null;
     });
     try {
+      // Scanning competes with connecting for the radio.
+      await _scanSubscription?.cancel();
+      if (!mounted) return;
       await ref
           .read(ringRepositoryProvider)
           .connect(ring.device, name: ring.name);
@@ -113,13 +117,18 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         await showRingFinishSheet(context);
         if (!mounted) return;
       }
-      widget.onPaired?.call();
+      final onPaired = widget.onPaired;
+      if (onPaired != null) {
+        onPaired();
+      } else {
+        await Navigator.of(context).maybePop();
+      }
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error is RingException
             ? error.message
-            : "Couldn't connect to ${ring.name}. Bring it closer and try "
+            : "Couldn't connect to ${ring.displayName}. Bring it closer and try "
                   'again.';
       });
     } finally {
@@ -138,12 +147,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     final colors = context.colors;
     final theme = Theme.of(context);
 
-    return AppScreen(
+    return DetailScreen(
       title: 'Pair your ring',
       actions: [
         if (_scanning)
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 18),
+            padding: EdgeInsets.symmetric(horizontal: 16),
             child: Center(
               child: SizedBox(
                 width: 28,
@@ -154,100 +163,88 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           )
         else
           IconButton(
-            onPressed: _startScan,
+            onPressed: _connecting ? null : _startScan,
             icon: const Icon(Icons.refresh),
             tooltip: 'Scan again',
           ),
       ],
-      slivers: [
-        ScreenContent(
-          children: [
-            // The object you are looking for, spinning while we look for it.
-            Center(
-              child: RingModel(
-                state: _connecting
-                    ? RingModelState.connecting
-                    : _scanning
-                    ? RingModelState.connecting
-                    : RingModelState.disconnected,
-                size: 180,
-              ),
+      children: [
+        // The object you are looking for, spinning while we look for it.
+        Center(
+          child: RingModel(
+            state: _connecting
+                ? RingModelState.connecting
+                : _scanning
+                ? RingModelState.connecting
+                : RingModelState.disconnected,
+            size: 180,
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          _connecting
+              ? 'Connecting…'
+              : _scanning
+              ? 'Looking for your ring. Keep it near your phone.'
+              : 'Put the ring on and keep your phone close. Look for a name like R09_1234.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 24),
+        if (_error != null) ...[
+          Notice(
+            message: _error!,
+            accent: colors.alert,
+            icon: Icons.error_outline,
+          ),
+          const Gap(24),
+        ],
+        if (_found.isEmpty && !_scanning)
+          EmptyState(
+            icon: Icons.bluetooth_searching,
+            title: 'Nothing found nearby',
+            message:
+                'Check that it’s charged and not connected to another app or phone.',
+            action: FilledButton(
+              onPressed: _startScan,
+              child: const Text('Scan again'),
             ),
-            const SizedBox(height: 22),
-            Text(
-              _connecting
-                  ? 'Connecting…'
-                  : _scanning
-                  ? 'Looking for your ring. Keep it near your phone.'
-                  : 'Put the ring on and keep it near your phone. It '
-                        'appears as something like R09_1234.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
+          )
+        else ...[
+          for (var i = 0; i < _rings.length; i++) ...[
+            if (i > 0) const Rule(),
+            _RingRow(
+              ring: _rings[i],
+              connecting: _connecting,
+              onTap: () => _connect(_rings[i]),
             ),
-            const SizedBox(height: 24),
-            if (_error != null) ...[
-              Notice(
-                message: _error!,
-                accent: colors.alert,
-                icon: Icons.error_outline,
-              ),
-              const Gap(26),
-            ],
-            if (_found.isEmpty && !_scanning)
-              EmptyState(
-                icon: Icons.bluetooth_searching,
-                title: 'Nothing found nearby',
-                message:
-                    'Make sure the ring is charged, worn or on its '
-                    'charger, and not connected to another app or phone.',
-                action: FilledButton(
-                  onPressed: _startScan,
-                  child: const Text('Scan again'),
-                ),
-              )
-            else ...[
-              for (var i = 0; i < _rings.length; i++) ...[
-                if (i > 0) const Rule(),
-                _RingRow(
-                  ring: _rings[i],
-                  connecting: _connecting,
-                  onTap: () => _connect(_rings[i]),
-                ),
-              ],
-              if (_rings.isEmpty && _others.isNotEmpty) ...[
-                Notice(
-                  message:
-                      'No device announced itself as a Colmi ring. macOS '
-                      'often withholds a name until a device has been '
-                      'connected once, so your ring may still be in the list '
-                      'below — pick it and we will confirm by checking for the '
-                      'ring service.',
-                  accent: colors.awake,
-                  icon: Icons.info_outline,
-                ),
-                const Gap(26),
-              ],
-              if (_others.isNotEmpty) ...[
-                const Gap.section(),
-                SectionHeader('Other nearby devices (${_others.length})'),
-                for (var i = 0; i < _others.length; i++) ...[
-                  if (i > 0) const Rule(),
-                  _RingRow(
-                    ring: _others[i],
-                    connecting: _connecting,
-                    onTap: () => _connect(_others[i]),
-                  ),
-                ],
-              ],
-            ],
-            if (_scanning && _found.isEmpty) ...[
-              const SizedBox(height: 30),
-              Center(
-                child: Text('Scanning…', style: theme.textTheme.bodySmall),
+          ],
+          if (_rings.isEmpty && _others.isNotEmpty) ...[
+            Notice(
+              message:
+                  'We couldn’t spot your ring by name, but it may be in the list below. Pick it and we’ll check.',
+              accent: colors.awake,
+              icon: Icons.info_outline,
+            ),
+            const Gap(24),
+          ],
+          if (_others.isNotEmpty) ...[
+            const Gap.section(),
+            SectionHeader('Other nearby devices (${_others.length})'),
+            for (var i = 0; i < _others.length; i++) ...[
+              if (i > 0) const Rule(),
+              _RingRow(
+                ring: _others[i],
+                connecting: _connecting,
+                onTap: () => _connect(_others[i]),
               ),
             ],
           ],
-        ),
+        ],
+        if (_scanning && _found.isEmpty) ...[
+          const SizedBox(height: 32),
+          Center(child: Text('Scanning…', style: theme.textTheme.bodySmall)),
+        ],
       ],
     );
   }
@@ -267,7 +264,7 @@ class _RingRow extends StatelessWidget {
   String get _signal => switch (ring.rssi) {
     >= -60 => 'Strong signal',
     >= -75 => 'Good signal',
-    _ => 'Weak signal — move closer',
+    _ => 'Weak signal, move closer',
   };
 
   @override
@@ -279,7 +276,7 @@ class _RingRow extends StatelessWidget {
     return InkWell(
       onTap: connecting ? null : onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 15),
+        padding: AppTheme.rowPadding,
         child: Row(
           children: [
             Container(
@@ -290,7 +287,7 @@ class _RingRow extends StatelessWidget {
                 border: Border.all(color: accent, width: 2.5),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,10 +298,9 @@ class _RingRow extends StatelessWidget {
                       color: ring.name.isEmpty ? colors.inkMuted : colors.ink,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     ring.alreadyConnected
-                        ? 'Already connected to this Mac'
+                        ? 'Already connected to this device'
                         : ring.matchedByService
                         ? 'Ring service detected · $_signal'
                         : '$_signal · ${ring.rssi} dBm',
@@ -320,7 +316,7 @@ class _RingRow extends StatelessWidget {
                 child: HealthLoading(size: 24),
               )
             else
-              Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
+              Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
           ],
         ),
       ),

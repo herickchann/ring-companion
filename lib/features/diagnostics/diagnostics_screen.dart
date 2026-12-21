@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/domain/models/samples.dart';
@@ -5,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
+import 'package:ring_companion/core/widgets/fact_row.dart';
 import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
 import 'package:share_plus/share_plus.dart';
@@ -34,9 +37,9 @@ class DiagnosticsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           const Text(
-            'A capture records health packets and timestamps locally for up to 15 minutes or 1 MB. Device addresses and outgoing profile details are removed. Only share with someone you trust.',
+            'Records what your ring sends for up to 45 minutes. Device addresses and your profile are removed, but it’s still health data, so only share it with someone you trust.',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           FilledButton(
             onPressed: () async {
               if (DebugTrace.enabled) {
@@ -70,6 +73,7 @@ class DiagnosticsScreen extends ConsumerWidget {
             ),
           ),
           if (DebugTrace.path != null) ...[
+            const SizedBox(height: 12),
             OutlinedButton(
               onPressed: () async {
                 final box = context.findRenderObject() as RenderBox?;
@@ -91,35 +95,48 @@ class DiagnosticsScreen extends ConsumerWidget {
               child: const Text('Delete capture'),
             ),
           ],
-          const Divider(height: 32),
-          const Text('Latest sync outcomes — not sensor accuracy validation'),
-          for (final stage in SyncStage.values)
-            ListTile(
-              title: Text(stage.stream.label),
-              subtitle: Text(
-                status?.sync.statusOf(stage).name ?? 'Not observed',
-              ),
-            ),
-          const Divider(),
-          const Text('Decoded observations in the past 7 days'),
+          const Gap.section(),
+          const SectionHeader(
+            'Latest sync outcomes',
+            subtitle: 'What came through in the last sync.',
+          ),
+          FactList(
+            rows: [
+              for (final stage in SyncStage.values)
+                (
+                  stage.stream.label,
+                  status?.sync.statusOf(stage).name ?? 'Not observed',
+                ),
+            ],
+          ),
+          const Gap.section(),
+          const SectionHeader(
+            'Decoded observations',
+            subtitle: 'Readings from the past 7 days.',
+          ),
           DataStatus(
             value: evidenceState,
             label: 'observations',
             onRetry: () => ref.invalidate(diagnosticEvidenceProvider),
           ),
-          for (final stream in MetricStream.values)
-            ListTile(
-              title: Text(stream.label),
-              subtitle: Text(
-                '${evidence.where((e) => e.stream == stream.name).length} timestamped observations. Transfer completion does not prove wear or sensor accuracy.',
-              ),
-            ),
-          const Text(
-            'Eligibility currently assumes 30-minute HR, 60-minute Ring HRV and 30-minute temperature cadence. These are conservative defaults pending exact-firmware capture. Publication delay and unsupported streams remain explicit unknowns.',
+          FactList(
+            rows: [
+              for (final stream in MetricStream.values)
+                (
+                  stream.label,
+                  '${evidence.where((e) => e.stream == stream.name).length}',
+                ),
+            ],
           ),
-          const Divider(),
+          const SizedBox(height: 12),
+          Text(
+            'Coverage assumes a reading every 30 minutes for heart rate and temperature, and every hour for HRV. Your ring’s real timing isn’t confirmed.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const Gap.section(),
+          const SectionHeader('Validation diary'),
           const Text(
-            'Validation diary\n\nCompare QRing sequentially, with only one app connected. Record bed/wake times, naps, fit, charging and workouts for at least three nights. A matching QRing value verifies decoding, not physiological accuracy.\n\nCadence, temperature publication delay, energy units, retention and raw PPG support remain unverified until captures establish them. No unsupported commands are probed automatically.',
+            'To compare with QRing, connect one app at a time and note your sleep, naps, charging and workouts for at least three nights.\n\nA match means the data is read correctly, not that the sensor is accurate.',
           ),
         ],
       ),

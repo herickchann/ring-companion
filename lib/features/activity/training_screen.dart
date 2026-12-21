@@ -55,7 +55,7 @@ class TrainingScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           _LearningNote(report: report),
-          const Gap(26),
+          const Gap(24),
           if (report != null && report.kinds.isNotEmpty) ...[
             const SectionHeader('Your activities'),
             _Activities(report: report, sessions: recent),
@@ -73,11 +73,7 @@ class TrainingScreen extends ConsumerWidget {
             summary: 'Where the starting values come from',
             children: [
               Text(
-                'Until you have labelled sessions of an activity, it is '
-                'recognised from published reference values: how hard the heart '
-                'works, how many steps a minute, and how steady the effort is. '
-                'Each of your own sessions counts for more as they build up, '
-                'and the reference counts for about three sessions’ worth.',
+                'Until you label a few sessions, activities are matched using published figures for heart rate, step rate and steadiness. Your own sessions gradually take over.',
                 style: theme.textTheme.bodySmall,
               ),
               const Gap(16),
@@ -95,11 +91,7 @@ class TrainingScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
               Text(
-                'Reference values for how steady each activity is, and how many '
-                'steps a minute the ones that are not walking or running take, '
-                'are estimates from how the activity is played — they are not '
-                'published figures, and they are the first thing your own '
-                'sessions replace.',
+                'Some starting values, like how steady each activity is, are our own estimates. Your sessions replace those first.',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -123,9 +115,7 @@ class _LearningNote extends StatelessWidget {
     if (report == null || report.labelled == 0) {
       return Notice(
         message:
-            'Tell it what a few sessions were — a run, a game of '
-            'badminton, a lifting session — and it starts to recognise '
-            'yours. Until then it goes by published reference values.',
+            'Label a few sessions and it’ll start recognising yours. Until then it goes by typical figures.',
         accent: colors.inkMuted,
         icon: Icons.school_outlined,
       );
@@ -135,9 +125,7 @@ class _LearningNote extends StatelessWidget {
     if (accuracy == null) {
       return Notice(
         message:
-            'It needs about six labelled sessions, across at least two '
-            'kinds of activity, before it can say how well it recognises '
-            'you. ${report.labelled} so far.',
+            '${report.labelled} labelled so far. It takes about six, across two kinds of activity, to see how well it knows you.',
         accent: colors.awake,
         icon: Icons.trending_up,
       );
@@ -147,12 +135,8 @@ class _LearningNote extends StatelessWidget {
     final gain = preset == null ? null : accuracy - preset;
     return Notice(
       message:
-          'Given the rest of your sessions, it names each one correctly '
-          '${_percent(accuracy)} of the time'
-          '${preset == null ? '.' : ', where the published reference alone '
-                    'would manage ${_percent(preset)}'}'
-          '${gain != null && gain > 0.02 ? ' — your own labels have added '
-                    '${_percent(gain)}.' : '.'}',
+          'It gets your sessions right ${_percent(accuracy)} of the time.'
+          '${gain != null && gain > 0.02 ? ' Your labels added ${_percent(gain)}.' : ''}',
       accent: colors.deep,
       icon: Icons.insights_outlined,
       emphasis: true,
@@ -182,7 +166,7 @@ class _Activities extends StatelessWidget {
     return Column(
       children: [
         for (var i = 0; i < kinds.length; i++) ...[
-          if (i > 0) const Rule(indent: 47),
+          if (i > 0) const Rule(indent: 48),
           Builder(
             builder: (context) {
               final kind = kinds[i];
@@ -207,19 +191,19 @@ class _Activities extends StatelessWidget {
               ];
 
               return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
+                padding: AppTheme.rowPadding,
                 child: Row(
                   children: [
                     Container(
-                      width: 34,
-                      height: 34,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: colors.activity.withValues(alpha: 0.13),
-                        borderRadius: BorderRadius.circular(11),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(kind.icon, size: 18, color: colors.activity),
                     ),
-                    const SizedBox(width: 13),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,9 +232,7 @@ class _Activities extends StatelessWidget {
                                     ? 'session'
                                     : 'sessions')
                               : '${(learning.recognised! * 100).round()}% known',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11,
-                          ),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),

@@ -18,13 +18,13 @@ class MovementGoalService {
     if (restMode) {
       return const MovementGoal(
         null,
-        'Rest mode is on. Tracking continues without a movement target.',
+        'Rest mode is on, so there’s no goal today.',
       );
     }
     if (overrideSteps != null) {
       return MovementGoal(
         overrideSteps.clamp(1000, 100000),
-        'Your chosen override. You can return to automatic suggestions at any time.',
+        'You set this goal for today.',
       );
     }
     final current =
@@ -37,7 +37,7 @@ class MovementGoalService {
     if (!current) {
       return MovementGoal(
         chosenGoal,
-        'Your chosen goal; current readiness is unavailable.',
+        'Your usual goal. There’s no readiness score to adjust it with today.',
       );
     }
     final factor = readiness.value < 70
@@ -48,10 +48,10 @@ class MovementGoalService {
     return MovementGoal(
       ((chosenGoal * factor / 100).round() * 100).clamp(1000, 100000),
       factor < 1
-          ? 'A gentler suggestion based on today’s available recovery signals.'
+          ? 'A bit lower today, since your recovery looks down.'
           : factor > 1
-          ? 'A small increase based on today’s available recovery signals. Keep it comfortable.'
-          : 'Your usual goal fits today’s available signals.',
+          ? 'You’ve recovered well, so there’s a little extra today.'
+          : 'Your usual goal looks right for today.',
     );
   }
 }

@@ -22,14 +22,13 @@ class ConnectionCard extends StatelessWidget {
         ? 'Syncing · ${status.sync.currentStage?.label ?? 'Reading your ring'}'
         : 'Sync needs attention';
     return GlassSurface(
-      radius: 18,
       accent: status.sync.isRunning ? colors.readiness : colors.awake,
-      padding: const EdgeInsets.only(left: 12, right: 4, top: 4, bottom: 4),
+      padding: const EdgeInsets.only(left: 16, right: 4, top: 4, bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.only(right: 12),
             child: status.sync.isRunning
                 ? HealthLoading(size: 28, color: colors.readiness)
                 : Icon(Icons.info_outline, size: 18, color: colors.awake),
@@ -40,7 +39,7 @@ class ConnectionCard extends StatelessWidget {
               children: [
                 Text(title, style: Theme.of(context).textTheme.titleSmall),
                 if (status.sync.isRunning) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   LinearProgressIndicator(
                     value: status.sync.fraction,
                     minHeight: 2,

@@ -24,7 +24,7 @@ class ReadinessCard extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
             side: BorderSide(color: colors.readiness.withValues(alpha: .22)),
           ),
           clipBehavior: Clip.antiAlias,
@@ -39,8 +39,8 @@ class ReadinessCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'DAILY READINESS',
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        'Daily readiness',
+                        style: theme.textTheme.titleSmall?.copyWith(
                           color: colors.readiness,
                         ),
                       ),
@@ -48,26 +48,19 @@ class ReadinessCard extends StatelessWidget {
                       Text(switch (score.availability) {
                         ScoreAvailability.ready => 'Your recovery today',
                         ScoreAvailability.buildingBaseline =>
-                          'Learning your baseline',
+                          'Learning your normal',
                         ScoreAvailability.noData => 'No readiness yet',
                       }, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         score.summary.isNotEmpty
                             ? score.summary
-                            : 'Wear your ring overnight. Your personal baseline builds with seven nights of sleep.',
+                            : 'Wear your ring overnight. It takes seven nights to learn your normal.',
                         style: theme.textTheme.bodySmall,
                       ),
-                      if (score.evidence != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          score.evidence!.summary,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Text(
-                        'View recovery details  →',
+                        'See why  →',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.readiness,
                         ),

@@ -3,6 +3,7 @@ import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
 import 'package:ring_companion/domain/models/workout_kind.dart';
@@ -42,8 +43,7 @@ class _WorkoutSheet extends ConsumerWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Saved as ${kind.label.toLowerCase()}. The more you label, the '
-          'better it knows your sessions.',
+          'Saved as ${kind.label.toLowerCase()}. It’ll get better at spotting these.',
         ),
       ),
     );
@@ -64,7 +64,7 @@ class _WorkoutSheet extends ConsumerWidget {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+        padding: AppTheme.sheetPadding,
         child: FutureBuilder<WorkoutGuess>(
           future: repository.guessFor(workout),
           builder: (context, snapshot) {
@@ -87,11 +87,12 @@ class _WorkoutSheet extends ConsumerWidget {
                       : 'What was this?',
                   style: theme.textTheme.titleLarge,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(_summary(workout), style: theme.textTheme.bodySmall),
                 if (workout.origin.isDetection)
-                  const Text(
-                    'Detected times are approximate. Sparse history may not identify the activity; your correction is kept.',
+                  Text(
+                    'Detected times are approximate.',
+                    style: theme.textTheme.bodySmall,
                   ),
                 const SizedBox(height: 4),
                 Text(
@@ -102,15 +103,13 @@ class _WorkoutSheet extends ConsumerWidget {
                       : workout.caloriesFromHeartRate
                       ? '${workout.calories} kcal, worked out from your heart '
                             'rate.'
-                      : '${workout.calories} kcal, counted from steps — the '
-                            'energy can vary with activity and sensor quality. '
-                            '',
+                      : '${workout.calories} kcal, estimated from steps.',
                   style: theme.textTheme.bodySmall,
                 ),
                 if (guess != null &&
                     !workout.confirmed &&
                     workout.origin.isDetection) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   Notice(
                     message: guess.reason,
                     accent: colors.awake,
@@ -118,7 +117,7 @@ class _WorkoutSheet extends ConsumerWidget {
                   ),
                 ],
                 if (suggestion != null) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
@@ -139,7 +138,7 @@ class _WorkoutSheet extends ConsumerWidget {
                       : 'Pick the closest',
                   style: theme.textTheme.bodySmall,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 WorkoutKindCards(
                   selected: workout.confirmed ? workout.kind : null,
                   allowClear: false,
@@ -147,14 +146,16 @@ class _WorkoutSheet extends ConsumerWidget {
                     if (kind != null) _label(context, ref, kind);
                   },
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 const Rule(),
                 const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: () => _dismiss(context, ref),
-                  icon: const Icon(Icons.block, size: 17),
+                  icon: const Icon(Icons.block, size: 18),
                   label: const Text('Not a workout'),
-                  style: TextButton.styleFrom(foregroundColor: colors.inkMuted),
+                  style: AppTheme.inlineAction.copyWith(
+                    foregroundColor: WidgetStatePropertyAll(colors.inkMuted),
+                  ),
                 ),
               ],
             );

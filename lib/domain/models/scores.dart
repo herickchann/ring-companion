@@ -22,12 +22,24 @@ class ScoreContributor {
     this.baseline,
   });
 
+  /// Identifies the input in stored scores, so it never changes. [title] is
+  /// what people read.
   final String label;
   final double earned;
   final double weight;
   final String detail;
   final double? value;
   final double? baseline;
+
+  String get title => titleOf(label);
+
+  static String titleOf(String label) => switch (label) {
+    'Ring HRV deviation' => 'Heart rate variability',
+    'Sleep balance' => 'Recent sleep',
+    'Confirmed workout time' => 'Workout time',
+    'Confirmed training days' => 'Workout days',
+    _ => label,
+  };
 
   /// 0..1 share of this contributor's available points that were earned.
   double get ratio => weight <= 0 ? 0 : (earned / weight).clamp(0.0, 1.0);
@@ -168,9 +180,6 @@ class ReadinessEvidence {
   final String? heartCoverage;
   final List<String> coverage;
   bool get provisional => baselineDays < 21;
-  String get summary =>
-      '${availableWeight.round()}% of planned inputs available'
-      '${provisional ? ' · provisional baseline' : ''}';
   Map<String, Object?> toJson() => {
     'availableWeight': availableWeight,
     'baselineDays': baselineDays,

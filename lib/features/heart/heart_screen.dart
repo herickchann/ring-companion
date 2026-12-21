@@ -28,7 +28,7 @@ import 'package:go_router/go_router.dart';
 /// screen reachable from Settings. They are one subject, so they are one page,
 /// and the live measurement is the button on it.
 const _signalTitles = {
-  'hrv': 'Ring HRV',
+  'hrv': 'HRV',
   'oxygen': 'Oxygen ranges',
   'temperature': 'Skin temperature',
   'stress': 'Ring stress',
@@ -130,17 +130,17 @@ class _HeartDay extends ConsumerWidget {
                 ? null
                 : 'Dashed line is your resting rate',
           ),
-          const Gap(22),
+          const Gap(24),
           FactRow(
             facts: [
               _currentReading(status, metrics, isToday: isToday),
               Fact(
-                label: 'Ring HRV',
+                label: 'HRV',
                 value: metrics?.averageHrv?.round().toString(),
                 unit: 'units',
               ),
               Fact(
-                label: 'Oxygen midpoint',
+                label: 'Oxygen',
                 value: metrics?.averageSpO2?.round().toString(),
                 unit: '%',
               ),
@@ -157,7 +157,7 @@ class _HeartDay extends ConsumerWidget {
               child: const Text('Take a reading'),
             ),
           ],
-          const Gap(8),
+          const Gap(12),
           MoreDetails(
             summary: 'Readiness, HRV, blood oxygen, temperature and stress',
             children: [
@@ -296,8 +296,7 @@ class _BodySignals extends StatelessWidget {
           ),
           const Gap(12),
           Text(switch (only) {
-            'oxygen' =>
-              'The range across hourly records, not a continuous oxygen measurement.',
+            'oxygen' => 'Hourly ranges, not a continuous reading.',
             'temperature' =>
               'Overnight skin temperature. Compare changes with your own usual range.',
             _ =>
@@ -307,7 +306,7 @@ class _BodySignals extends StatelessWidget {
         if ((only == null || only == 'hrv') && hrv.isNotEmpty) ...[
           const Gap(28),
           _ChartBlock(
-            title: 'Ring HRV · vendor units',
+            title: 'Heart rate variability',
             color: colors.readiness,
             child: SeriesChart(
               points: hrv,
@@ -331,7 +330,7 @@ class _BodySignals extends StatelessWidget {
                   'Dashed line marks 90%.',
             ),
           ),
-          const Gap(10),
+          const Gap(12),
           FactList(
             rows: [
               if (metrics.lowestSpO2 != null)
@@ -341,7 +340,7 @@ class _BodySignals extends StatelessWidget {
               // question for a clinician, and the app does not pretend
               // otherwise.
               (
-                'Ranges with a minimum below 90%',
+                'Hours that dipped below 90%',
                 '${metrics.spO2Samples.where((s) => s.min < 90).length}',
               ),
             ],
@@ -358,9 +357,7 @@ class _BodySignals extends StatelessWidget {
               color: colors.awake,
               unit: ' °C',
               decimals: 1,
-              referenceLabel:
-                  'Only the shape matters — finger temperature '
-                  'is meaningful as a change, not a value.',
+              referenceLabel: 'Watch how it changes, not the number itself.',
             ),
           ),
         ],
@@ -412,8 +409,8 @@ class _ChartBlock extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 7,
-              height: 7,
+              width: 8,
+              height: 8,
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(2),
@@ -421,14 +418,11 @@ class _ChartBlock extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                title.toUpperCase(),
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
+              child: Text(title, style: Theme.of(context).textTheme.titleSmall),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         child,
       ],
     );

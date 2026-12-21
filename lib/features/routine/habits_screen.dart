@@ -113,10 +113,10 @@ class HabitsScreen extends ConsumerWidget {
                     icon: const Icon(Icons.add),
                     label: const Text('Log an event'),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   if (entries.isEmpty)
                     const Text(
-                      'Record caffeine, meals, period starts, energy, how rested you feel, or work and free days.',
+                      'Log things like caffeine, meals, energy or days off.',
                     ),
                   for (final entry in entries.take(150))
                     ListTile(
@@ -157,19 +157,22 @@ class HabitsScreen extends ConsumerWidget {
                         : 'No caffeine logged',
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                  const SizedBox(height: 8),
                   Text(
-                    'Model range: ${estimate.low.round()}–${estimate.high.round()} mg',
+                    'Likely range: ${estimate.low.round()}–${estimate.high.round()} mg',
                   ),
-                  const Text(
-                    'Estimated from your logs. The ring does not measure caffeine or your metabolism. The range reflects different half-life assumptions, not a personal confidence interval.',
+                  const SizedBox(height: 4),
+                  Text(
+                    'An estimate from what you logged. Your ring can’t measure caffeine, and everyone clears it at a different speed.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (schedule != null) ...[
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     Text(
                       'At bedtime: about ${const CaffeineService().estimate(entries, schedule.bedtime, halfLifeHours: halfLife).milligrams.round()} mg',
                     ),
                     Text(
-                      'Planning cutoff: ${Format.time(const CaffeineService().cutoff(schedule.bedtime, leadHours: lead))}',
+                      'Last coffee by: ${Format.time(const CaffeineService().cutoff(schedule.bedtime, leadHours: lead))}',
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -193,7 +196,7 @@ class HabitsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 20),
                   _CaffeineSlider(
-                    title: 'Assumed half-life',
+                    title: 'Caffeine half-life',
                     value: halfLife,
                     min: 1.5,
                     max: 9.5,
@@ -201,7 +204,7 @@ class HabitsScreen extends ConsumerWidget {
                     onSave: (value) => saveSetting('caffeineHalfLife', value),
                   ),
                   _CaffeineSlider(
-                    title: 'Cutoff lead before bed',
+                    title: 'Stop before bed',
                     value: lead,
                     min: 4,
                     max: 12,
@@ -222,8 +225,10 @@ class HabitsScreen extends ConsumerWidget {
                     },
                   ),
                 ],
-                const Text(
-                  'A cutoff is an editable planning choice, not a guarantee of unaffected sleep. Scheduled reminders are refreshed when the app runs.',
+                const SizedBox(height: 8),
+                Text(
+                  'A guide, not a guarantee. You can change it any time.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
@@ -567,8 +572,9 @@ class _BreathingSessionState extends ConsumerState<_BreathingSession> {
         child: Text(_timer == null ? 'Start' : 'Stop'),
       ),
       const SizedBox(height: 16),
-      const Text(
-        'Follow the pace only if comfortable, or breathe normally. This timer does not measure breathing rate, prove physiological recovery, or change your readiness score.',
+      Text(
+        'Follow along if it feels comfortable. This won’t change your readiness score.',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     ],
   );

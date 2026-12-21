@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 
 enum _SuggestionOption { about, snooze, hide }
 
@@ -54,7 +55,7 @@ class InsightCard extends ConsumerWidget {
         accent: context.colors.readiness,
         padding: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,7 +65,9 @@ class InsightCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       'Suggested next step',
-                      style: Theme.of(context).textTheme.labelMedium,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: context.colors.accent,
+                      ),
                     ),
                   ),
                   PopupMenuButton<_SuggestionOption>(
@@ -91,10 +94,15 @@ class InsightCard extends ConsumerWidget {
                 insight.title,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 8),
-              Text(insight.detail),
               const SizedBox(height: 4),
+              Text(
+                insight.detail,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
               TextButton.icon(
+                style: AppTheme.inlineAction,
                 onPressed: () => context.push(insight.route),
                 icon: const Icon(Icons.arrow_forward, size: 18),
                 iconAlignment: IconAlignment.end,

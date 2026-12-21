@@ -1,3 +1,9 @@
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/section.dart';
+import 'package:go_router/go_router.dart';
+import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/domain/services/sleep_debt_service.dart';
+import 'package:ring_companion/features/sleep/sleep_debt_card.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/domain/models/journal_entry.dart';
@@ -7,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:drift/drift.dart' show Value;
 
@@ -97,7 +104,7 @@ class ScheduleScreen extends ConsumerWidget {
         ),
         if (scheduleState.hasValue) ...[
           const Text(
-            'Choose a wake time and sleep goal. Your plan guides bedtime suggestions and wind-down reminders.',
+            'Set a wake time and a goal, and we’ll suggest when to go to bed.',
           ),
           const SizedBox(height: 8),
           Text(
@@ -113,8 +120,11 @@ class ScheduleScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (schedule != null)
-            Text('Wind down around ${time(schedule.windDown)}.'),
-          const SizedBox(height: 16),
+            Text(
+              'Wind down around ${time(schedule.windDown)}.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          const SizedBox(height: 12),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
@@ -127,19 +137,21 @@ class ScheduleScreen extends ConsumerWidget {
                 settings['wakeMinutes'] as int? ?? schedule?.wakeMinutes ?? 420,
               ),
             ),
-            trailing: const Icon(Icons.edit_outlined),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
             onTap: () => pick(
               'wakeMinutes',
               settings['wakeMinutes'] as int? ?? schedule?.wakeMinutes ?? 420,
             ),
           ),
+          const Rule(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Sleep goal'),
             subtitle: Text(Format.duration(profile?.sleepGoalMinutes ?? 480)),
-            trailing: const Icon(Icons.edit_outlined),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
             onTap: profile == null ? null : pickGoal,
           ),
+          const Rule(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Bedtime'),
@@ -155,16 +167,19 @@ class ScheduleScreen extends ConsumerWidget {
                       ? 1380
                       : schedule.bedtime.hour * 60 + schedule.bedtime.minute),
             ),
-            trailing: const Icon(Icons.edit_outlined),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
           ),
           if (settings['bedtimeMinutes'] != null)
             TextButton(
+              style: AppTheme.inlineAction,
               onPressed: () => save('bedtimeMinutes', null),
               child: const Text('Use calculated bedtime'),
             ),
+          const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             isExpanded: true,
             itemHeight: null,
+            style: Theme.of(context).textTheme.bodyLarge,
             initialValue: settings['scheduleType'] as String? ?? 'regular',
             decoration: const InputDecoration(labelText: 'Schedule'),
             items: const [
@@ -180,36 +195,32 @@ class ScheduleScreen extends ConsumerWidget {
             ],
             onChanged: (v) => save('scheduleType', v),
           ),
-          const Divider(height: 32),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(top: 12, bottom: 16),
-            expandedCrossAxisAlignment: CrossAxisAlignment.start,
-            title: const Text('Your sleep patterns'),
-            subtitle: Text(
-              schedule?.recordedDays == 0
-                  ? 'Builds as sleep is recorded'
-                  : '${schedule?.recordedDays ?? 0} of the past 7 days recorded',
-            ),
+          const SizedBox(height: 16),
+          DisclosureRow(
+            storageKey: 'sleep-patterns',
+            title: 'Your sleep patterns',
+            subtitle: schedule?.recordedDays == 0
+                ? 'Builds as sleep is recorded'
+                : '${schedule?.recordedDays ?? 0} of the past 7 days recorded',
             children: [
               Text(
                 workFree == null
-                    ? 'Work/free-day comparison needs at least 3 recorded sleeps in each group. Log day types in Habits.'
-                    : 'Free-day sleep midpoint is ${workFree.abs().round()} min ${workFree >= 0 ? 'later' : 'earlier'} than workdays. This describes your schedule, not a measured chronotype.',
+                    ? 'Log work and free days in Habits to compare them. It takes 3 nights of each.'
+                    : 'On free days, the middle of your sleep is ${workFree.abs().round()} min ${workFree >= 0 ? 'later' : 'earlier'} than on workdays.',
               ),
               if (schedule != null) ...[
-                Text(
-                  schedule.recordedDays == 0
-                      ? 'Sleep-goal shortfall: unavailable'
-                      : 'Recorded sleep-goal shortfall: ${schedule.shortfallMinutes ~/ 60}h ${schedule.shortfallMinutes % 60}m',
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Sleep debt'),
+                  subtitle: Text(
+                    schedule.debt.isReady
+                        ? '${Format.duration(schedule.debt.minutes)} over the past ${SleepDebtService.windowDays} nights'
+                        : SleepDebtBadge.learning(schedule.debt),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(AppRoutes.sleepDebt),
                 ),
-                Text(
-                  '${schedule.recordedDays} of the past 7 days recorded · goal ${profile?.sleepGoalMinutes ?? 480} min',
-                ),
-                const Text(
-                  'Missing days stay unknown. Confirmed naps count once; extra sleep does not automatically erase prior shortfall. This compares with your chosen goal, not measured sleep need.',
-                ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 Text(
                   'Bedtime spread: ${schedule.bedtimeSpread == null ? 'Learning' : '${schedule.bedtimeSpread!.round()} min'}',
                 ),
@@ -219,8 +230,9 @@ class ScheduleScreen extends ConsumerWidget {
                 Text(
                   'Midpoint spread: ${schedule.midpointSpread == null ? 'Learning' : '${schedule.midpointSpread!.round()} min'}',
                 ),
+                const SizedBox(height: 12),
                 const Text(
-                  'Spread uses recorded sleep times around the 24-hour clock. Shift and daytime sleep are supported without a nighttime penalty.',
+                  'Spread is how much your times vary from night to night.',
                 ),
               ],
             ],

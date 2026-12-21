@@ -8,7 +8,7 @@ import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
 import 'package:ring_companion/data/colmi/colmi_ota_engine.dart';
 import 'package:ring_companion/domain/models/firmware_image.dart';
-import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/domain/models/battery_report.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:file_picker/file_picker.dart';
@@ -95,8 +95,7 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
           .probeFirmwareSupport();
       _say(
         supported
-            ? 'The ring accepted the first step of an update, so it does '
-                  'speak this protocol. Nothing was written to it.'
+            ? 'Your ring responds to updates. Nothing was written to it.'
             : 'The ring did not answer. It may not accept firmware from '
                   'this app.',
         bad: !supported,
@@ -147,29 +146,25 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
     final theme = Theme.of(context);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     if (!const bool.fromEnvironment('ENABLE_EXPERIMENTAL_OTA')) {
-      return AppScreen(
+      return DetailScreen(
         title: 'Firmware',
-        slivers: [
-          ScreenContent(
+        children: [
+          SettingGroup(
+            title: 'Your ring',
             children: [
-              SettingGroup(
-                title: 'Your ring',
-                children: [
-                  SettingRow(
-                    title: 'Installed firmware',
-                    value: status.firmwareRevision ?? 'Connect to read',
-                  ),
-                  SettingRow(
-                    title: 'Hardware',
-                    value: status.hardwareRevision ?? 'Connect to read',
-                  ),
-                ],
+              SettingRow(
+                title: 'Installed firmware',
+                value: status.firmwareRevision ?? 'Connect to read',
               ),
-              const Gap.section(),
-              const Text(
-                'Firmware updates are managed through the manufacturer’s app. This version of RingBuddy does not install firmware files.',
+              SettingRow(
+                title: 'Hardware',
+                value: status.hardwareRevision ?? 'Connect to read',
               ),
             ],
+          ),
+          const Gap.section(),
+          const Text(
+            'Firmware updates are done in the manufacturer’s app, not here.',
           ),
         ],
       );
@@ -178,139 +173,112 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
     final verdict = image?.verdictFor(status.hardwareRevision);
     final running = _progress.isRunning;
 
-    return AppScreen(
+    return DetailScreen(
       title: 'Firmware',
-      slivers: [
-        ScreenContent(
+      children: [
+        SettingGroup(
+          title: 'On the ring',
+          footer:
+              'Your hardware version tells you which firmware files fit this ring.',
           children: [
-            SettingGroup(
-              title: 'On the ring',
-              footer:
-                  'The hardware revision is what says which firmware '
-                  'files belong to this ring. Vendor builds are published '
-                  'under a folder named for it, and their filenames start '
-                  'with the same model.',
-              children: [
-                SettingRow(
-                  title: 'Installed',
-                  value: status.firmwareRevision ?? 'Unknown',
-                ),
-                SettingRow(
-                  title: 'Hardware',
-                  value: status.hardwareRevision ?? 'Unknown',
-                ),
-              ],
+            SettingRow(
+              title: 'Installed',
+              value: status.firmwareRevision ?? 'Unknown',
             ),
-            const Gap.section(),
-            Notice(
-              accent: colors.alert,
-              icon: Icons.warning_amber_rounded,
-              emphasis: true,
-              message:
-                  'The ring checks only that what arrives matches the '
-                  'length and checksums it was told to expect — both '
-                  'computed from the file you choose. It cannot tell whether '
-                  'the firmware is meant for it, and installing one that is '
-                  'not will leave it unrecoverable.',
+            SettingRow(
+              title: 'Hardware',
+              value: status.hardwareRevision ?? 'Unknown',
             ),
-            const Gap(18),
-            Text(
-              'This app has no way to find out whether a newer firmware '
-              'exists for your ring, so it does not pretend to: the vendor '
-              'app asks a signed service for that, and the files are '
-              'published without an index. What this screen does is install '
-              'a file you already have.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.inkFaint,
-              ),
-            ),
-            const Gap.section(),
-            const SectionHeader(
-              'Check first',
-              subtitle:
-                  'Sends the opening step of an update and listens for '
-                  'the answer. No firmware is offered and nothing is '
-                  'written.',
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonal(
-                onPressed: status.isConnected && !_busy && !running
-                    ? _probe
-                    : null,
-                child: const Text('Check the ring accepts updates'),
-              ),
-            ),
-            const Gap.section(),
-            const SectionHeader('Install a file'),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                onPressed: _busy || running ? null : _pickFile,
-                child: Text(
-                  image == null ? 'Choose a file…' : 'Choose another',
-                ),
-              ),
-            ),
-            if (image != null) ...[
-              const Gap(16),
-              _FileSummary(image: image, verdict: verdict!),
-            ],
-            const Gap(18),
-            if (running) ...[
-              LinearProgressIndicator(
-                value: _progress.phase == OtaPhase.sending
-                    ? _progress.fraction
-                    : null,
-                minHeight: 3,
-                backgroundColor: colors.line,
-                color: colors.deep,
-              ),
-              const Gap(10),
-              Text(
-                _progress.label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.inkMuted,
-                ),
-              ),
-              const Gap(6),
-              Text(
-                'Keep the ring still and close to this device. Do not close '
-                'the app.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.inkFaint,
-                ),
-              ),
-            ] else
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton(
-                  onPressed:
-                      image != null &&
-                          !verdict!.isRefusal &&
-                          status.isConnected &&
-                          !_busy
-                      ? () => _install(status)
-                      : null,
-                  child: const Text('Install on the ring'),
-                ),
-              ),
-            if (!status.isConnected) ...[
-              const Gap(12),
-              Text(
-                'Connect your ring before installing firmware.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (_outcome != null) ...[
-              const Gap(20),
-              Notice(
-                accent: _outcomeIsBad ? colors.alert : colors.deep,
-                message: _outcome!,
-              ),
-            ],
           ],
         ),
+        const Gap.section(),
+        Notice(
+          accent: colors.alert,
+          icon: Icons.warning_amber_rounded,
+          emphasis: true,
+          message:
+              'The ring can’t tell whether a file is meant for it. Installing the wrong one will permanently break it.',
+        ),
+        const Gap(16),
+        Text(
+          'RingBuddy can’t check for new versions. It only installs a file you already have.',
+          style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
+        ),
+        const Gap.section(),
+        const SectionHeader(
+          'Check first',
+          subtitle:
+              'Checks whether the ring responds to updates. Nothing is written.',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            onPressed: status.isConnected && !_busy && !running ? _probe : null,
+            child: const Text('Check the ring accepts updates'),
+          ),
+        ),
+        const Gap.section(),
+        const SectionHeader('Install a file'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: _busy || running ? null : _pickFile,
+            child: Text(image == null ? 'Choose a file…' : 'Choose another'),
+          ),
+        ),
+        if (image != null) ...[
+          const Gap(16),
+          _FileSummary(image: image, verdict: verdict!),
+        ],
+        const Gap(16),
+        if (running) ...[
+          LinearProgressIndicator(
+            value: _progress.phase == OtaPhase.sending
+                ? _progress.fraction
+                : null,
+            minHeight: 3,
+            backgroundColor: colors.line,
+            color: colors.deep,
+          ),
+          const Gap(12),
+          Text(
+            _progress.label,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkMuted),
+          ),
+          const Gap(4),
+          Text(
+            'Keep the ring still and close to this device. Do not close '
+            'the app.',
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
+          ),
+        ] else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
+              onPressed:
+                  image != null &&
+                      !verdict!.isRefusal &&
+                      status.isConnected &&
+                      !_busy
+                  ? () => _install(status)
+                  : null,
+              child: const Text('Install on the ring'),
+            ),
+          ),
+        if (!status.isConnected) ...[
+          const Gap(12),
+          Text(
+            'Connect your ring before installing firmware.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (_outcome != null) ...[
+          const Gap(20),
+          Notice(
+            accent: _outcomeIsBad ? colors.alert : colors.deep,
+            message: _outcome!,
+          ),
+        ],
       ],
     );
   }
@@ -335,19 +303,15 @@ class _FileSummary extends StatelessWidget {
         colors.deep,
       ),
       FirmwareVerdict.wrongModel => (
-        'This file names a different model than your ring reports. '
-            'Installing it would brick the ring, so it will not be sent.',
+        'This file is for a different ring model. Installing it would permanently break your ring, so it won’t be sent.',
         colors.alert,
       ),
       FirmwareVerdict.unknownRing => (
-        'Your ring has not reported a hardware revision, so there is '
-            'nothing to check this file against. Connect the ring, or be '
-            'certain yourself.',
+        'We don’t know your ring’s hardware version, so we can’t check this file. Connect the ring, or be certain yourself.',
         colors.awake,
       ),
       FirmwareVerdict.unnamed => (
-        'This filename does not say which model it is for. Only continue '
-            'if you know where it came from.',
+        'The filename doesn’t say which model it’s for. Only go on if you trust where it came from.',
         colors.awake,
       ),
       FirmwareVerdict.implausibleSize => (
@@ -361,12 +325,12 @@ class _FileSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(image.name, style: theme.textTheme.bodyLarge),
-        const SizedBox(height: 3),
+        const SizedBox(height: 4),
         Text(
           '$kilobytes KB',
           style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Notice(accent: accent, message: message),
       ],
     );
@@ -402,22 +366,19 @@ class _ConfirmDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'The ring will be rewritten with ${image.name} and restarted. '
-            'If the file is not meant for this ring, it will not come back.',
+            'This writes ${image.name} to your ring and restarts it. The wrong file will permanently break the ring.',
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
             'Ring: ${status.deviceName ?? 'Colmi ring'} · '
             '${status.hardwareRevision ?? 'unknown hardware'}\n'
             'Installed now: ${status.firmwareRevision ?? 'unknown'}',
           ),
           if (lowPower) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
-              'Your ring\'s charge has started dropping — it reports '
-              '${battery.level}%, down for '
-              '${Format.elapsed(battery.steadySince)}. Charge it first: an '
-              'upload that stops half-way is not recoverable.',
+              'Your ring is at ${battery.level}% and dropping. Charge it '
+              'first. If it dies partway through, it can’t be recovered.',
               style: TextStyle(color: context.colors.alert),
             ),
           ],

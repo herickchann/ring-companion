@@ -3,14 +3,18 @@ import 'package:ring_companion/core/widgets/day_history_screen.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/features/routine/movement_controls.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/day_bar_chart.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
 import 'package:ring_companion/core/widgets/more_details.dart';
@@ -87,8 +91,8 @@ class _ActivityDay extends ConsumerWidget {
           DetailHeadline(
             eyebrow: 'Steps',
             color: colors.activity,
-            figure: HeroFigure.value(
-              steps == null ? null : Format.count(steps),
+            figure: AnimatedTotal(
+              value: steps,
               unit: 'steps',
               size: HeroFigure.pageSize,
             ),
@@ -100,7 +104,7 @@ class _ActivityDay extends ConsumerWidget {
                     height: 6,
                   ),
             sentence: restMode
-                ? 'Rest mode is on. Movement is recorded without a target.'
+                ? 'Rest mode is on, so there’s no goal today.'
                 : DayBrief.activitySentence(
                     steps ?? 0,
                     goal: goal ?? profile.stepGoal,
@@ -113,7 +117,7 @@ class _ActivityDay extends ConsumerWidget {
             color: colors.activity,
             date: date,
           ),
-          const Gap(22),
+          const Gap(24),
           FactRow(
             facts: [
               Fact(
@@ -139,18 +143,25 @@ class _ActivityDay extends ConsumerWidget {
               ),
             ],
           ),
-          const Gap(8),
-          if (isToday)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => showMovementControlsSheet(context),
-                icon: const Icon(Icons.tune, size: 18),
-                label: const Text('Movement goals'),
-              ),
+          const Gap(12),
+          DashboardPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: [
+                const _RecordRow(),
+                if (isToday) ...[
+                  const Rule(),
+                  SettingRow(
+                    icon: Icons.tune,
+                    title: 'Movement goals',
+                    subtitle: 'Daily step target and rest mode',
+                    onTap: () => showMovementControlsSheet(context),
+                  ),
+                ],
+              ],
             ),
-          const _RecordRow(),
-          const Gap(8),
+          ),
+          const Gap(12),
           MoreDetails(
             summary: 'Score, workouts and this week',
             children: [
@@ -185,6 +196,7 @@ class _ActivityDay extends ConsumerWidget {
                 subtitle: 'Recorded, detected, and imported workouts.',
               ),
               _Workouts(workouts: workouts),
+              if (workouts.isEmpty) const Gap(12),
               const Rule(),
               SettingRow(
                 icon: Icons.insights_outlined,
@@ -226,7 +238,7 @@ class _RecordRow extends ConsumerWidget {
           : 'Recording${active.kind == null ? '' : ' · ${active.kind!.label}'}',
       subtitle: active == null
           ? 'Start one here and it learns what you do'
-          : 'Since ${Format.time(active.start)} — tap to open',
+          : 'Since ${Format.time(active.start)} · tap to open',
       onTap: () => context.push(AppRoutes.workout),
     );
   }
@@ -247,28 +259,27 @@ class _Workouts extends StatelessWidget {
         icon: Icons.directions_run,
         title: 'No workouts on this day',
         message:
-            'Twenty minutes of sustained movement, or a stretch of '
-            'raised heart rate, is enough to be picked up.',
+            'About twenty minutes of steady movement or a raised heart rate gets picked up.',
       );
     }
 
     return Column(
       children: [
         for (var i = 0; i < workouts.length; i++) ...[
-          if (i > 0) const Rule(indent: 47),
+          if (i > 0) const Rule(indent: 48),
           InkWell(
             onTap: () => showWorkoutSheet(context, workouts[i]),
             borderRadius: BorderRadius.circular(10),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: AppTheme.rowPadding,
               child: Row(
                 children: [
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: colors.activity.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
                       workouts[i].kind.icon,
@@ -276,7 +287,7 @@ class _Workouts extends StatelessWidget {
                       color: colors.activity,
                     ),
                   ),
-                  const SizedBox(width: 13),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,10 +311,9 @@ class _Workouts extends StatelessWidget {
                           Text(
                             workouts[i].origin == WorkoutOrigin.imported
                                 ? 'Imported workout'
-                                : 'Best guess — tap to say what it was',
+                                : 'Best guess. Tap to say what it was',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.inkFaint,
-                              fontSize: 11,
                             ),
                           ),
                         ],
@@ -362,112 +372,122 @@ class _WeekSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: chartHeight + capHeight + footHeight,
-          child: Stack(
-            children: [
-              // The goal, drawn once across the week rather than repeated as
-              // a caption under each bar.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: footHeight + chartHeight * goalFraction,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: CustomPaint(
-                        size: const Size(double.infinity, 1),
-                        painter: _DashedRule(color: colors.lineStrong),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Goal',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 10,
-                        color: colors.inkFaint,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+        // Seven columns leave no room for larger ticks, and the painted charts
+        // keep theirs fixed too.
+        MediaQuery.withNoTextScaling(
+          child: DrawIn(
+            replay: ordered.last.date,
+            duration: Motion.cascade,
+            curve: Curves.linear,
+            builder: (context, progress) => SizedBox(
+              height: chartHeight + capHeight + footHeight,
+              child: Stack(
                 children: [
-                  for (final day in ordered)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              day.steps >= 1000
-                                  ? '${(day.steps / 1000).toStringAsFixed(1)}k'
-                                  : '${day.steps}',
-                              style: AppTheme.numeral(
-                                theme.textTheme.bodySmall,
-                              )?.copyWith(fontSize: 10),
-                            ),
-                            const SizedBox(height: 4),
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: day.steps / ceiling),
-                              duration: const Duration(milliseconds: 700),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, value, _) => Container(
-                                height: (value * chartHeight).clamp(
-                                  3,
-                                  chartHeight,
-                                ),
-                                decoration: BoxDecoration(
-                                  // A day that met the goal is filled; one
-                                  // that fell short is held back, so the week
-                                  // can be counted at a glance.
-                                  color: day.steps >= profile.stepGoal
-                                      ? colors.activity
-                                      : colors.activity.withValues(alpha: 0.38),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              Format.weekday(day.date),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
+                  // The goal, drawn once across the week rather than repeated as
+                  // a caption under each bar.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: footHeight + chartHeight * goalFraction,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: CustomPaint(
+                            size: const Size(double.infinity, 1),
+                            painter: _DashedRule(color: colors.lineStrong),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Goal',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: AppTheme.chartLabelSize,
+                            color: colors.inkFaint,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final (index, day) in ordered.indexed)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  day.steps >= 1000
+                                      ? '${(day.steps / 1000).toStringAsFixed(1)}k'
+                                      : '${day.steps}',
+                                  style:
+                                      AppTheme.numeral(
+                                        theme.textTheme.bodySmall,
+                                      )?.copyWith(
+                                        fontSize: AppTheme.chartLabelSize,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  height:
+                                      (day.steps /
+                                              ceiling *
+                                              chartHeight *
+                                              Motion.stagger(
+                                                progress,
+                                                index,
+                                                ordered.length,
+                                              ))
+                                          .clamp(3, chartHeight),
+                                  decoration: BoxDecoration(
+                                    // A day that met the goal is filled and
+                                    // lit; one that fell short is held back, so
+                                    // the week can be counted at a glance.
+                                    color: day.steps >= profile.stepGoal
+                                        ? colors.activity
+                                        : colors.activity.withValues(
+                                            alpha: 0.38,
+                                          ),
+                                    borderRadius: BorderRadius.circular(3),
+                                    boxShadow: day.steps >= profile.stepGoal
+                                        ? glowShadow(context, colors.activity)
+                                        : null,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  Format.weekday(day.date),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: AppTheme.chartLabelSize,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
-        const Gap(26),
-        StatGrid(
-          columns: 3,
-          children: [
-            MetricTile(
-              label: 'Total steps',
-              value: Format.count(
-                ordered.fold<int>(0, (sum, day) => sum + day.steps),
-              ),
-            ),
-            MetricTile(
+        const Gap(24),
+        FactRow(
+          facts: [
+            Fact(
               label: 'Active time',
               value: Format.duration(
                 ordered.fold<int>(0, (sum, day) => sum + day.activeMinutes),
               ),
             ),
-            MetricTile(
+            Fact(
               label: 'Goal met',
               value:
                   '${ordered.where((d) => d.steps >= profile.stepGoal).length}'
                   '/${ordered.length}',
-              accent: colors.activity,
             ),
           ],
         ),

@@ -28,12 +28,7 @@ List<PlannedReminder> planReminders({
     );
     if (bedtimeEnabled && windDown.isAfter(now)) {
       reminders.add(
-        PlannedReminder(
-          500 + i,
-          windDown,
-          'Wind down',
-          'Your planned sleep window is approaching.',
-        ),
+        PlannedReminder(500 + i, windDown, 'Wind down', 'Almost time for bed.'),
       );
     }
     if (caffeineEnabled && cutoff.isAfter(now)) {
@@ -42,7 +37,7 @@ List<PlannedReminder> planReminders({
           700 + i,
           cutoff,
           'Your caffeine planning cutoff',
-          'A reminder based on your chosen bedtime and assumptions.',
+          'Time for your last coffee, if you want to sleep on schedule.',
         ),
       );
     }

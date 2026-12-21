@@ -14,7 +14,7 @@ Future<void> showMovementControlsSheet(BuildContext context) =>
       useSafeArea: true,
       showDragHandle: true,
       builder: (context) => SingleChildScrollView(
-        padding: AppTheme.contentPadding,
+        padding: AppTheme.sheetPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -141,7 +141,7 @@ class _MovementControlsState extends ConsumerState<MovementControls> {
               title: 'Today’s step goal',
               subtitle: hasOverride
                   ? 'Your chosen target for today'
-                  : 'Based on your settings and available recovery signals',
+                  : 'Adjusted to how you’ve recovered',
               value: '${Format.count(goal!.steps!)} steps',
               icon: Icons.directions_walk,
               enabled: !_saving,
@@ -149,6 +149,7 @@ class _MovementControlsState extends ConsumerState<MovementControls> {
             ),
           if (hasOverride && goal?.steps != null)
             TextButton(
+              style: AppTheme.inlineAction,
               onPressed: _saving
                   ? null
                   : () => _save('goalOverrideSteps', null),

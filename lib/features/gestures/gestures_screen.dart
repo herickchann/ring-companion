@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
 
@@ -9,6 +10,7 @@ import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/services/gesture_recognizer.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,13 +35,24 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
   GestureMatch? _lastMatch;
   StreamSubscription<AccelerometerSample>? _accelSubscription;
 
+  /// Held from the start because `ref` can no longer be read in [dispose],
+  /// which still has to stop the sensor.
+  late final RingRepository _repository;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = ref.read(ringRepositoryProvider);
+  }
+
   @override
   void dispose() {
     _accelSubscription?.cancel();
     _nameController.dispose();
     _actionController.dispose();
-    final repository = ref.read(ringRepositoryProvider);
-    unawaited(repository.stopRawSensor());
+    // Deferred because stopping pushes a new status, which must not rebuild an
+    // element that is mid-disposal.
+    Future<void>.microtask(_repository.stopRawSensor);
     super.dispose();
   }
 
@@ -54,6 +67,7 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
 
     if (!repository.currentStatus.rawSensorActive) {
       await repository.startRawSensor();
+      if (!mounted) return;
     }
 
     setState(() {
@@ -131,7 +145,7 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
     return templatesAsync.when(
       loading: () => const Scaffold(body: Center(child: HealthLoading())),
       error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Gestures')),
+        appBar: AppBar(title: const Text('Gesture trainer')),
         body: Center(child: Text('Could not load gestures: $error')),
       ),
       data: (templates) {
@@ -139,151 +153,133 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
           _listenForMatches(templates);
         }
 
-        return AppScreen(
+        return DetailScreen(
           title: 'Gesture trainer',
-          slivers: [
-            ScreenContent(
-              children: [
-                if (!status.isConnected)
-                  Text(
-                    'Connect your ring from the Ring tab to train a gesture.',
-                    style: theme.textTheme.bodyMedium,
-                  )
-                else ...[
-                  const SectionHeader(
-                    'Record a gesture',
-                    rule: false,
-                    subtitle:
-                        'Wear the ring snugly, enable raw motion, then '
-                        'record a deliberate flick or twist. The app stores '
-                        'the axis profile and matches it live.',
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!status.isConnected)
+              Text(
+                'Connect your ring from the Ring tab to train a gesture.',
+                style: theme.textTheme.bodyMedium,
+              )
+            else ...[
+              const SectionHeader(
+                'Record a gesture',
+                rule: false,
+                subtitle:
+                    'Wear the ring snugly, turn on raw motion, then record a clear flick or twist.',
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _nameController,
-                              decoration: const InputDecoration(
-                                labelText: 'Gesture name',
-                                hintText: 'Double tap',
-                              ),
-                            ),
+                      Expanded(
+                        child: TextField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Gesture name',
+                            hintText: 'Double tap',
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _actionController,
-                        decoration: const InputDecoration(
-                          labelText: 'Action label (optional)',
-                          hintText: 'Sync ring',
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Switch(
-                            value: status.rawSensorActive,
-                            onChanged: (value) => value
-                                ? repository.startRawSensor()
-                                : repository.stopRawSensor(),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              status.rawSensorActive
-                                  ? 'Raw accelerometer on'
-                                  : 'Enable raw accelerometer',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          FilledButton.tonal(
-                            onPressed: status.rawSensorActive
-                                ? () => _toggleRecording(repository)
-                                : null,
-                            child: Text(
-                              _recordingActive ? 'Stop recording' : 'Record',
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          FilledButton(
-                            onPressed: _recording.length >= 20
-                                ? _saveGesture
-                                : null,
-                            child: const Text('Save'),
-                          ),
-                        ],
-                      ),
-                      if (_recordingActive || _recording.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          '${_recording.length} frames captured',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
                     ],
                   ),
-                  if (_lastMatch != null) ...[
-                    const Gap(24),
-                    Notice(
-                      message:
-                          'Matched "${_lastMatch!.template.name}" '
-                          '(${(100 * _lastMatch!.confidence).round()}%)',
-                      accent: colors.deep,
-                      icon: Icons.gesture,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _actionController,
+                    decoration: const InputDecoration(
+                      labelText: 'Action label (optional)',
+                      hintText: 'Sync ring',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SettingSwitch(
+                    title: 'Raw accelerometer',
+                    subtitle: 'Needed to record and match motions',
+                    value: status.rawSensorActive,
+                    onChanged: (value) => value
+                        ? repository.startRawSensor()
+                        : repository.stopRawSensor(),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: status.rawSensorActive
+                            ? () => _toggleRecording(repository)
+                            : null,
+                        child: Text(
+                          _recordingActive ? 'Stop recording' : 'Record',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: _recording.length >= 20
+                            ? _saveGesture
+                            : null,
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                  if (_recordingActive || _recording.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '${_recording.length} frames captured',
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
-                  const Gap.section(),
-                  const SectionHeader('Saved gestures'),
-                  if (templates.isEmpty)
-                    const EmptyState(
-                      icon: Icons.gesture_outlined,
-                      title: 'No gestures yet',
-                      message: 'Record your first motion above.',
-                    )
-                  else
-                    for (var i = 0; i < templates.length; i++) ...[
-                      if (i > 0) const Rule(),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    templates[i].name,
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  if (templates[i].action.isNotEmpty)
-                                    Text(
-                                      templates[i].action,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () =>
-                                  _deleteGesture(templates[i].name),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                 ],
+              ),
+              if (_lastMatch != null) ...[
+                const Gap(24),
+                Notice(
+                  message:
+                      'Matched "${_lastMatch!.template.name}" '
+                      '(${(100 * _lastMatch!.confidence).round()}%)',
+                  accent: colors.deep,
+                  icon: Icons.gesture,
+                ),
               ],
-            ),
+              const Gap.section(),
+              const SectionHeader('Saved gestures'),
+              if (templates.isEmpty)
+                const EmptyState(
+                  icon: Icons.gesture_outlined,
+                  title: 'No gestures yet',
+                  message: 'Record your first motion above.',
+                )
+              else
+                for (var i = 0; i < templates.length; i++) ...[
+                  if (i > 0) const Rule(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                templates[i].name,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (templates[i].action.isNotEmpty)
+                                Text(
+                                  templates[i].action,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _deleteGesture(templates[i].name),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+            ],
           ],
         );
       },

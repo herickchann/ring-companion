@@ -63,16 +63,14 @@ class WorkoutGuess {
   /// Why, in a sentence — the part that makes a guess something the wearer can
   /// agree or disagree with, instead of a label that appeared.
   String get reason => kind == WorkoutKind.other
-      ? 'It does not clearly match any one activity yet. Tell it what this '
-            'was and it will know the next time.'
+      ? 'Hard to say what this was. Label it and it’ll know next time.'
       : _reason;
 
   String get _reason => switch (basis) {
     GuessBasis.preset =>
-      'Steps and heart rate fit what ${kind.label.toLowerCase()} usually '
-          'looks like. Tell it what this was and it will learn yours.',
+      'Looks like ${kind.label.toLowerCase()} from your steps and heart rate.',
     GuessBasis.blended =>
-      'Fits ${kind.label.toLowerCase()} — it resembles '
+      'Looks like ${kind.label.toLowerCase()}, close to '
           '${examples == 1 ? 'the one session' : '$examples of your sessions'} '
           "you've labelled, and the usual pattern.",
     GuessBasis.personal =>

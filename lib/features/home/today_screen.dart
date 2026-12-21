@@ -1,3 +1,5 @@
+import 'package:ring_companion/core/widgets/setting_row.dart';
+import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/features/home/recovery_check_in_card.dart';
 import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
@@ -10,10 +12,10 @@ import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
-import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
 import 'package:ring_companion/core/widgets/ring_glyph.dart';
 import 'package:ring_companion/core/widgets/series_chart.dart';
@@ -122,8 +124,8 @@ class TodayScreen extends ConsumerWidget {
           glyph: RingGlyphKind.activity,
           label: 'Activity',
           color: colors.activity,
-          figure: HeroFigure.value(
-            steps == null ? null : Format.count(steps),
+          figure: AnimatedTotal(
+            value: steps,
             unit: compact ? null : 'steps',
             size: size,
           ),
@@ -142,10 +144,8 @@ class TodayScreen extends ConsumerWidget {
                   height: 6,
                 ),
           action: TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: colors.activity,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: const Size(0, 48),
+            style: AppTheme.inlineAction.copyWith(
+              foregroundColor: WidgetStatePropertyAll(colors.activity),
             ),
             onPressed: () => context.push(AppRoutes.workout),
             icon: Icon(
@@ -164,8 +164,6 @@ class TodayScreen extends ConsumerWidget {
     }
 
     return AppScreen(
-      title: 'Today',
-      showHeader: false,
       onRefresh: () => repository.syncNow(),
       slivers: [
         ScreenContent(
@@ -180,8 +178,8 @@ class TodayScreen extends ConsumerWidget {
               ),
             ),
             const RecoveryCheckInCard(),
-            const Gap(16),
-            if (!status.isPaired) ...[_PairPrompt(), const Gap(16)],
+            const Gap(12),
+            if (!status.isPaired) ...[_PairPrompt(), const Gap(12)],
             // Offline status stays in the page flow, separate from sync progress.
             const RingConnectionStatus(),
             ConnectionCard(status: status),
@@ -211,12 +209,12 @@ class TodayScreen extends ConsumerWidget {
                             color: colors.accent,
                           ),
                         ),
-                        const Gap(10),
+                        const Gap(12),
                         Text(
                           'Last night’s sleep',
                           style: theme.textTheme.titleLarge,
                         ),
-                        const Gap(6),
+                        const Gap(4),
                         Text(
                           DayBrief.sleepSentence(
                             session,
@@ -228,7 +226,7 @@ class TodayScreen extends ConsumerWidget {
                           ),
                         ),
                         if (status.sync.finishedAt != null) ...[
-                          const Gap(14),
+                          const Gap(12),
                           Text(
                             'Last synced ${Format.time(status.sync.finishedAt!)}',
                             style: theme.textTheme.bodySmall,
@@ -293,9 +291,8 @@ class TodayScreen extends ConsumerWidget {
                       metrics.averageHrv != null ||
                       metrics.averageStress != null ||
                       metrics.spO2Samples.isNotEmpty)) ...[
-                const Gap(28),
-                Text('Body readings', style: theme.textTheme.titleMedium),
-                const Gap(16),
+                const Gap.section(),
+                const SectionHeader('Body readings'),
                 DashboardPanel(
                   child: StatGrid(
                     columns: MediaQuery.textScalerOf(context).scale(1) > 1.2
@@ -314,9 +311,9 @@ class TodayScreen extends ConsumerWidget {
                         ),
                       if (metrics.averageHrv != null)
                         MetricTile(
-                          label: 'Ring HRV',
+                          label: 'HRV',
                           value: metrics.averageHrv!.round().toString(),
-                          detail: 'Ring-reported index',
+                          detail: 'From your ring',
                           onTap: () => context.push(
                             AppRoutes.heart(today, signal: 'hrv'),
                           ),
@@ -328,7 +325,7 @@ class TodayScreen extends ConsumerWidget {
                               '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
                               '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
                           unit: '%',
-                          detail: 'Reported hourly ranges',
+                          detail: 'Low to high',
                           onTap: () => context.push(
                             AppRoutes.heart(today, signal: 'oxygen'),
                           ),
@@ -337,7 +334,7 @@ class TodayScreen extends ConsumerWidget {
                         MetricTile(
                           label: 'Ring stress',
                           value: metrics.averageStress!.round().toString(),
-                          detail: 'Ring-reported index',
+                          detail: 'From your ring',
                           onTap: () => context.push(
                             AppRoutes.heart(today, signal: 'stress'),
                           ),
@@ -367,17 +364,13 @@ class TodayScreen extends ConsumerWidget {
 
 class _PairPrompt extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => GlassSurface(
-    radius: 16,
-    child: Material(
-      color: Colors.transparent,
-      child: ListTile(
-        leading: const Icon(Icons.add_circle_outline),
-        title: const Text('Pair your ring'),
-        subtitle: const Text('Start recording sleep, heart rate and activity'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push(AppRoutes.pairing),
-      ),
+  Widget build(BuildContext context) => DashboardPanel(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: SettingRow(
+      icon: Icons.add_circle_outline,
+      title: 'Pair your ring',
+      subtitle: 'Start recording sleep, heart rate and activity',
+      onTap: () => context.push(AppRoutes.pairing),
     ),
   );
 }
@@ -418,7 +411,7 @@ class _BodyWatch extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 2, right: 11),
+                padding: const EdgeInsets.only(top: 2, right: 12),
                 child: Icon(Icons.thermostat_outlined, size: 18, color: accent),
               ),
               Expanded(
@@ -482,7 +475,7 @@ class _WorkoutAsk extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 2, right: 11),
+                padding: const EdgeInsets.only(top: 2, right: 12),
                 child: Icon(workout.kind.icon, size: 18, color: colors.awake),
               ),
               Expanded(

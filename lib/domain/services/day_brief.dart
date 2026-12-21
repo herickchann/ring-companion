@@ -60,8 +60,7 @@ class DayBrief {
     MetricBaseline? baseline,
   }) {
     if (session == null || session.asleepMinutes <= 0) {
-      return 'No sleep recorded for this night. Wear the ring to bed and '
-          'sync in the morning.';
+      return 'No sleep recorded for this night.';
     }
     final length = sleepCaption(
       session,
@@ -69,7 +68,7 @@ class DayBrief {
       baseline: baseline,
     );
     if (!session.hasUsableStages) {
-      return '$length. Stage coverage is too limited to assess wake-ups.';
+      return '$length. There isn’t enough detail to count wake-ups.';
     }
     final rest = switch (session.wakeEpisodes) {
       0 => 'and unbroken',
@@ -88,7 +87,7 @@ class DayBrief {
   }) {
     if (resting == null) {
       return nightSamples > 0
-          ? 'Not enough usable overnight data'
+          ? 'Not enough readings overnight'
           : 'Wear your ring overnight';
     }
     return switch (_heartBand(resting, baseline)) {
@@ -109,26 +108,19 @@ class DayBrief {
     if (resting == null) {
       if (unavailableReason != null) return unavailableReason;
       return nightSamples > 0
-          ? 'Your ring logged $nightSamples readings overnight, but too few '
-                'were usable for a resting estimate. Check sensor settings '
-                'and sync again.'
-          : 'Resting heart rate comes from the ring’s overnight readings. '
-                'Wear it to bed to see yours.';
+          ? 'Your ring took $nightSamples readings overnight, but too few were usable. Try a snugger fit tonight.'
+          : 'Wear your ring to bed to see this.';
     }
     return switch (_heartBand(resting, baseline)) {
-      _HeartBand.lower =>
-        'Lower than your usual. Read this alongside your other signals and how you feel.',
+      _HeartBand.lower => 'Lower than your usual.',
       _HeartBand.usual => 'Right around your usual.',
       _HeartBand.higher =>
         'Higher than your usual. Stress, alcohol or a '
             'late meal can all push it up.',
       _HeartBand.muchHigher =>
-        'Well above your usual. Strain, short sleep '
-            'or an oncoming illness can all raise it, so an easier day may '
-            'help.',
+        'Well above your usual. Poor sleep, a hard day or getting ill can all do that, so take it easier if you can.',
       null =>
-        'Measured overnight. After a few more nights it will be '
-            'compared against your usual.',
+        'Measured overnight. A few more nights and you’ll see how it compares.',
     };
   }
 

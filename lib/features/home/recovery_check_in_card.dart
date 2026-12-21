@@ -1,8 +1,10 @@
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/domain/services/strain_watch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/domain/models/recovery_check_in.dart';
 import 'package:ring_companion/domain/models/scores.dart';
@@ -31,6 +33,7 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DashboardPanel(
+          padding: AppTheme.cardListPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -38,18 +41,22 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
                 'How do you feel?',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 existing == null
-                    ? 'An optional daily check-in helps compare your experience with your ring. Try answering before viewing readiness.'
-                    : 'Today’s check-in is saved on this device. Your experience matters alongside the readings.',
+                    ? 'A quick check-in, best done before you look at your readiness.'
+                    : 'Thanks. Today’s check-in is saved.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: context.colors.inkMuted,
+                ),
               ),
               if (entries.hasError)
                 const Text('Check-ins could not be loaded. Try again.'),
               Wrap(
-                spacing: 12,
+                spacing: 24,
                 children: [
                   TextButton(
+                    style: AppTheme.inlineAction,
                     onPressed: opening || entries.isLoading || entries.hasError
                         ? null
                         : () => _open(existing),
@@ -63,11 +70,13 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
                   ),
                   if (existing == null && revealedDay != day)
                     TextButton(
+                      style: AppTheme.inlineAction,
                       onPressed: () => setState(() => revealedDay = day),
                       child: const Text('View readiness'),
                     ),
                   if (entries.hasError)
                     TextButton(
+                      style: AppTheme.inlineAction,
                       onPressed: () => ref.invalidate(recoveryCheckInsProvider),
                       child: const Text('Retry'),
                     ),
@@ -137,7 +146,7 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Could not load today’s assessment. Please retry.'),
+            content: Text('Couldn’t load today’s readiness. Try again.'),
           ),
         );
       }
@@ -197,6 +206,7 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
     children: [
       const SizedBox(height: 16),
       Text(title, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 4),
       Wrap(
         spacing: 8,
         children: [
@@ -213,22 +223,18 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+      padding: AppTheme.sheetPadding.add(
+        EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          Text('Daily check-in', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
           Text(
-            'Daily check-in',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const Text(
-            'Describe how you feel now. These answers do not change your readiness score.',
+            'This won’t change your readiness score.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           choices(
             'Fatigue',
@@ -264,7 +270,11 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
               (v) => viewed = v == 1,
             ),
           const SizedBox(height: 16),
-          const Text('Context (optional)'),
+          Text(
+            'Context (optional)',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             children: [
@@ -287,6 +297,7 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
                 ),
             ],
           ),
+          const SizedBox(height: 16),
           TextField(
             controller: note,
             maxLength: 500,
@@ -298,7 +309,7 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
           ),
           if (widget.existing != null)
             const Text(
-              'Corrections preserve the original assessment and are excluded from evaluation.',
+              'You can fix this later, but edited days aren’t used in the comparison.',
             ),
           if (error != null)
             Text(
@@ -349,7 +360,7 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
         setState(() {
           saving = false;
           error =
-              'Could not save. If the day changed, reopen the check-in; otherwise retry.';
+              'Couldn’t save. Try again, or reopen the check-in if it’s a new day.';
         });
       }
     }

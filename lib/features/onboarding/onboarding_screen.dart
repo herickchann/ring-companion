@@ -79,7 +79,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              padding: const EdgeInsets.fromLTRB(17, 16, 17, 8),
               child: Row(
                 children: [
                   for (var i = 0; i < 4; i++)
@@ -155,16 +155,15 @@ class _Welcome extends StatelessWidget {
             'Your ring.\nYour data.\nYour buddy.',
             style: theme.textTheme.displaySmall,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
-            'Sleep stages, HRV, resting heart rate, skin temperature and '
-            'activity — read straight off your ring and kept on this device.',
+            'Sleep, heart rate, temperature and activity, straight from your ring and kept on this device.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: colors.inkMuted,
               height: 1.5,
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 24),
           _Point(
             icon: Icons.lock_outline,
             // Health Connect sharing is off until switched on, but "nothing
@@ -175,18 +174,15 @@ class _Welcome extends StatelessWidget {
           ),
           _Point(
             icon: Icons.insights_outlined,
-            text:
-                'Scores compare each day against your own baseline, so '
-                'they stay hidden until there is enough history to mean '
-                'something.',
+            text: 'Scores need about a week to learn what’s normal for you.',
           ),
           _Point(icon: Icons.bluetooth, text: BlePermissions.explanation()),
           const Spacer(),
           FilledButton(onPressed: onNext, child: const Text('Connect my ring')),
           TextButton(onPressed: onSkip, child: const Text('Explore first')),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
-            'RINGBUDDY · PRIVATE BY DESIGN',
+            'RingBuddy · Private by design',
             style: theme.textTheme.labelSmall,
           ),
         ],
@@ -205,12 +201,12 @@ class _Point extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 17, color: context.colors.accent),
-          const SizedBox(width: 13),
+          Icon(icon, size: 18, color: context.colors.accent),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               text,
@@ -268,8 +264,7 @@ class _ProfileStep extends StatelessWidget {
           Text('About you', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
-            'The ring calculates calories and distance on-device, so these '
-            'get pushed across to it.',
+            'Your ring uses these to work out calories and distance.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 24),
@@ -355,7 +350,7 @@ class _Slider extends StatelessWidget {
           max: max.toDouble(),
           onChanged: (next) => onChanged(next.round()),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
       ],
     );
   }
@@ -387,15 +382,13 @@ class _BackfillStep extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             finished
-                ? 'Your history is in. Scores appear once there are seven '
-                      'nights to compare against.'
-                : 'Pulling the last week of sleep, heart rate and activity. '
-                      'This takes a minute or two the first time.',
+                ? 'You’re all set. Scores show up after seven nights.'
+                : 'Getting your last week from the ring. The first time takes a minute or two.',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 32),
           Center(child: SyncSonar(progress: status.sync, size: 120)),
-          const SizedBox(height: 30),
+          const SizedBox(height: 32),
           SyncStageList(progress: status.sync),
           const Spacer(),
           FilledButton(
@@ -415,7 +408,12 @@ class _StepLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          24,
+          AppTheme.gutter,
+          28,
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minHeight: (constraints.maxHeight - 52).clamp(0, double.infinity),

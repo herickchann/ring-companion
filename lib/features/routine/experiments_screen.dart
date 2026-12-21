@@ -1,6 +1,5 @@
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
-import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/data/local/app_database.dart';
@@ -8,18 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:ring_companion/domain/models/experiment_run.dart';
 import 'package:ring_companion/domain/services/experiment_service.dart';
 
-final experimentServiceProvider = Provider(
-  (ref) => ExperimentService(ref.watch(appDatabaseProvider)),
-);
-final experimentRunsProvider = FutureProvider((ref) {
-  ref.watch(localDocumentsProvider);
-  return ref.watch(experimentServiceProvider).runs();
-});
 final experimentResultProvider =
     FutureProvider.family<ExperimentResult, String>((ref, id) async {
       ref.watch(minuteClockProvider);
@@ -69,7 +62,7 @@ class ExperimentsScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'We compare the prior 14 recorded nights with nights after you follow this habit. Choose one primary outcome before starting. Missing days stay unknown.',
+                    'We’ll compare your last 14 nights with the nights after you follow this habit. Pick one thing to measure.',
                   ),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
@@ -100,13 +93,13 @@ class ExperimentsScreen extends ConsumerWidget {
                       ),
                       DropdownMenuItem(
                         value: BaselineMetric.hrv,
-                        child: Text('Ring HRV (vendor units)'),
+                        child: Text('Heart rate variability'),
                       ),
                     ],
                     onChanged: (v) => setState(() => metric = v!),
                   ),
                   const Text(
-                    'Keep other routines as steady as practical. Tag travel or feeling unwell; those days and the following night are excluded. No result proves causation.',
+                    'Keep the rest of your routine steady. Tag travel and sick days so they’re left out.',
                   ),
                 ],
               ),
@@ -159,98 +152,98 @@ class ExperimentsScreen extends ConsumerWidget {
             const Padding(
               padding: EdgeInsets.only(top: 16),
               child: Text(
-                'Try a consistent wake time or an earlier caffeine cutoff. Log each day you followed it; the result needs at least 7 usable baseline and 7 adherent outcome days.',
+                'Try a steady wake time or an earlier last coffee. Log it each day, and you’ll need at least 7 days to see a result.',
               ),
             ),
           for (final run in runs)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: GlassSurface(
-                radius: 18,
-                child: Material(
-                  color: Colors.transparent,
-                  child: Padding(
-                    padding: AppTheme.cardPadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          run.habit,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          'Primary outcome: ${BaselineMetric.labelOf(run.metric)}\n${run.start.toString().split(' ').first} – ${run.end.toString().split(' ').first}',
-                        ),
-                        if (!run.stopped &&
-                            !today.isBefore(run.start) &&
-                            today.isBefore(run.end)) ...[
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('I followed the habit today'),
-                            value: run.adherentDays.contains(
-                              today.toIso8601String(),
-                            ),
-                            onChanged: (v) => ref
-                                .read(experimentServiceProvider)
-                                .markDay(run, today, v ?? false),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: today,
-                                firstDate: run.start,
-                                lastDate: today,
-                              );
-                              if (date != null) {
-                                await ref
-                                    .read(experimentServiceProvider)
-                                    .markDay(
-                                      run,
-                                      date,
-                                      !run.adherentDays.contains(
-                                        date.toIso8601String(),
-                                      ),
-                                    );
-                              }
-                            },
-                            child: const Text('Correct another day'),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                ref.read(experimentServiceProvider).stop(run),
-                            child: const Text('Stop experiment'),
-                          ),
-                        ],
-                        ref
-                            .watch(experimentResultProvider(run.id))
-                            .when(
-                              data: (r) => Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(r.message),
-                                  Text(
-                                    '${r.baselineCount} baseline · ${r.habitCount} usable habit nights · ${r.adherentCount} days marked · ${r.confoundedDays} context days excluded',
-                                  ),
-                                  if (r.canCompare)
-                                    Text(
-                                      'Baseline mean ${r.baselineMean!.toStringAsFixed(1)} → habit mean ${r.habitMean!.toStringAsFixed(1)}\nObserved difference ${r.difference! >= 0 ? '+' : ''}${r.difference!.toStringAsFixed(1)} ${run.metric == BaselineMetric.sleepDuration
-                                          ? 'min'
-                                          : run.metric == BaselineMetric.hrv
-                                          ? 'vendor units'
-                                          : 'bpm'}',
-                                    ),
-                                ],
-                              ),
-                              loading: () =>
-                                  const Center(child: HealthLoading(size: 32)),
-                              error: (_, _) => const Text(
-                                'Could not load the comparison. Your experiment is still saved.',
-                              ),
-                            ),
-                      ],
+              child: DashboardPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      run.habit,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Measuring: ${BaselineMetric.labelOf(run.metric)}\n${run.start.toString().split(' ').first} – ${run.end.toString().split(' ').first}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (!run.stopped &&
+                        !today.isBefore(run.start) &&
+                        today.isBefore(run.end)) ...[
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('I followed the habit today'),
+                        value: run.adherentDays.contains(
+                          today.toIso8601String(),
+                        ),
+                        onChanged: (v) => ref
+                            .read(experimentServiceProvider)
+                            .markDay(run, today, v ?? false),
+                      ),
+                      TextButton(
+                        style: AppTheme.inlineAction,
+                        onPressed: () async {
+                          final date = await showDatePicker(
+                            context: context,
+                            initialDate: today,
+                            firstDate: run.start,
+                            lastDate: today,
+                          );
+                          if (date != null) {
+                            await ref
+                                .read(experimentServiceProvider)
+                                .markDay(
+                                  run,
+                                  date,
+                                  !run.adherentDays.contains(
+                                    date.toIso8601String(),
+                                  ),
+                                );
+                          }
+                        },
+                        child: const Text('Correct another day'),
+                      ),
+                      TextButton(
+                        style: AppTheme.inlineAction,
+                        onPressed: () =>
+                            ref.read(experimentServiceProvider).stop(run),
+                        child: const Text('Stop experiment'),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    ref
+                        .watch(experimentResultProvider(run.id))
+                        .when(
+                          data: (r) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(r.message),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${r.baselineCount} nights before · ${r.habitCount} nights after · ${r.adherentCount} days followed · ${r.confoundedDays} left out',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (r.canCompare)
+                                Text(
+                                  'Average before ${r.baselineMean!.toStringAsFixed(1)} → after ${r.habitMean!.toStringAsFixed(1)}\nDifference ${r.difference! >= 0 ? '+' : ''}${r.difference!.toStringAsFixed(1)} ${run.metric == BaselineMetric.sleepDuration
+                                      ? 'min'
+                                      : run.metric == BaselineMetric.hrv
+                                      ? 'units'
+                                      : 'bpm'}',
+                                ),
+                            ],
+                          ),
+                          loading: () =>
+                              const Center(child: HealthLoading(size: 32)),
+                          error: (_, _) => const Text(
+                            'Could not load the comparison. Your experiment is still saved.',
+                          ),
+                        ),
+                  ],
                 ),
               ),
             ),
