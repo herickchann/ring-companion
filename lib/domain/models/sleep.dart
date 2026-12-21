@@ -59,12 +59,18 @@ class SleepSession {
     this.originalEnd,
     this.originalSegments,
     this.napConfirmed = false,
+    this.utcOffset,
   });
 
   final DateTime? originalStart;
   final DateTime? originalEnd;
   final List<SleepSegment>? originalSegments;
   final bool napConfirmed;
+
+  /// The UTC offset where the wearer slept, or null when only the phone's own
+  /// time zone is known. A night abroad keeps its local clock times after the
+  /// trip, so it stays on the right day and its bedtime stays a bedtime.
+  final Duration? utcOffset;
   DateTime get recordStart => originalStart ?? start;
   DateTime get recordEnd => originalEnd ?? end;
   List<SleepSegment> get recordSegments => originalSegments ?? segments;
@@ -73,7 +79,46 @@ class SleepSession {
   final List<SleepSegment> segments;
 
   /// The calendar day a night belongs to: the morning you woke up.
-  DateTime get night => DateTime(end.year, end.month, end.day);
+  DateTime get night {
+    final woke = wakeTime;
+    return DateTime(woke.year, woke.month, woke.day);
+  }
+
+  /// [start] and [end] as a clock on the wall showed them.
+  DateTime get bedtime => clockTime(start);
+  DateTime get wakeTime => clockTime(end);
+
+  /// What the clock read, where the wearer slept, at [moment]. For showing and
+  /// comparing times of day; it is not itself a moment.
+  DateTime clockTime(DateTime moment) {
+    final offset = utcOffset;
+    if (offset == null || offset == moment.timeZoneOffset) return moment;
+    final clock = moment.toUtc().add(offset);
+    return DateTime(
+      clock.year,
+      clock.month,
+      clock.day,
+      clock.hour,
+      clock.minute,
+      clock.second,
+      clock.millisecond,
+    );
+  }
+
+  /// The moment at which [clockTime] read [clock].
+  DateTime momentOf(DateTime clock) {
+    final offset = utcOffset;
+    if (offset == null || offset == clock.timeZoneOffset) return clock;
+    return DateTime.utc(
+      clock.year,
+      clock.month,
+      clock.day,
+      clock.hour,
+      clock.minute,
+      clock.second,
+      clock.millisecond,
+    ).subtract(offset).toLocal();
+  }
 
   Duration get timeInBed => end.difference(start);
 
@@ -103,6 +148,35 @@ class SleepSession {
   }
 
   int get asleepMinutes => stagedAsleepMinutes + manualSleepMinutes;
+
+  /// When sleep happened: the staged spans plus any time added by hand.
+  Iterable<({DateTime start, DateTime end})> get _asleepSpans => [
+    for (final segment in segments)
+      if (segment.stage.isAsleep) (start: segment.start, end: segment.end),
+    if (start.isBefore(recordStart))
+      (start: start, end: end.isBefore(recordStart) ? end : recordStart),
+    if (end.isAfter(recordEnd))
+      (start: start.isAfter(recordEnd) ? start : recordEnd, end: end),
+  ];
+
+  /// Minutes asleep across [sessions], so overlapping naps never add twice.
+  static int unionMinutes(Iterable<SleepSession> sessions) {
+    final spans = sessions.expand((s) => s._asleepSpans).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    DateTime? start, end;
+    var total = 0;
+    for (final span in spans) {
+      if (end == null || span.start.isAfter(end)) {
+        if (end != null) total += end.difference(start!).inMinutes;
+        start = span.start;
+        end = span.end;
+      } else if (span.end.isAfter(end)) {
+        end = span.end;
+      }
+    }
+    if (end != null) total += end.difference(start!).inMinutes;
+    return total;
+  }
 
   int get awakeMinutes => minutesIn(SleepStage.awake);
 
@@ -222,6 +296,7 @@ class SleepSession {
       originalEnd: corrected ? recordEnd : null,
       originalSegments: corrected ? recordSegments : null,
       napConfirmed: confirmedNap ?? napConfirmed,
+      utcOffset: utcOffset,
     );
   }
 

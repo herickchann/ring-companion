@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:ring_companion/data/colmi/capture_replay.dart';
 
 Future<void> main(List<String> args) async {
-  final includeDetails =
-      args.length == 2 && args.first == '--sleep-temperature';
-  if (args.length != 1 && !includeDetails) {
+  final option = args.length == 2 ? args.first : null;
+  final includeDetails = option == '--sleep-temperature';
+  final includePushes = option == '--pushes';
+  if (args.length != 1 && !includeDetails && !includePushes) {
     stderr.writeln(
-      'Usage: dart run bin/replay_capture.dart [--sleep-temperature] /path/to/capture.jsonl',
+      'Usage: dart run bin/replay_capture.dart [--sleep-temperature | --pushes] /path/to/capture.jsonl',
     );
     exitCode = 64;
     return;
@@ -18,7 +19,10 @@ Future<void> main(List<String> args) async {
     exitCode = 65;
     return;
   }
-  final replay = CaptureReplay(includeSleepAndTemperature: includeDetails);
+  final replay = CaptureReplay(
+    includeSleepAndTemperature: includeDetails,
+    includePushes: includePushes,
+  );
   await for (final line
       in file
           .openRead()

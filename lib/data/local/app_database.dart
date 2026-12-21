@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ring_companion/data/colmi/ring_clock.dart';
 import 'package:ring_companion/data/local/tables.dart';
 import 'package:ring_companion/domain/models/gesture_storage.dart';
 import 'package:ring_companion/domain/models/ring_alarm.dart';
@@ -240,6 +241,8 @@ class AppDatabase extends _$AppDatabase {
 
   Stream<DeviceRow?> watchActiveDevice() => _activeDevice().watchSingleOrNull();
 
+  /// Files the ring in use, and restarts calibration when it is not the ring,
+  /// or not the firmware, that the existing history came from.
   Future<void> savePairedDevice({
     required String deviceId,
     required String name,
@@ -247,11 +250,15 @@ class AppDatabase extends _$AppDatabase {
     String? hardwareRevision,
   }) => transaction(() async {
     final active = await getActiveDevice();
-    if (active != null &&
-        (active.deviceId != deviceId ||
-            (active.firmwareRevision != null &&
+    final forgotten = active == null ? await document(_forgottenRing) : null;
+    final previousId = active?.deviceId ?? forgotten?['deviceId'];
+    final previousFirmware =
+        active?.firmwareRevision ?? forgotten?['firmwareRevision'];
+    if (previousId != null &&
+        (previousId != deviceId ||
+            (previousFirmware != null &&
                 firmwareRevision != null &&
-                active.firmwareRevision != firmwareRevision))) {
+                previousFirmware != firmwareRevision))) {
       await putDocument('calibration-origin', {
         'deviceId': deviceId,
         'since': DateTime.now().toUtc().toIso8601String(),
@@ -269,6 +276,7 @@ class AppDatabase extends _$AppDatabase {
         isActive: const Value(true),
       ),
     );
+    await removeDocument(_forgottenRing);
   });
 
   /// Records what the user said their ring's finish is.
@@ -364,9 +372,23 @@ class AppDatabase extends _$AppDatabase {
             ..limit(limit))
           .get();
 
-  Future<void> forgetDevice(String deviceId) async {
+  /// The ring most recently forgotten. Its history stays, so the next pairing
+  /// needs to know whether that history came from the same ring.
+  /// Documents holding each ring's record of clock changes, by device.
+  static const ringClockPrefix = 'ring-clock:';
+
+  static const _forgottenRing = 'forgotten-ring';
+
+  Future<void> forgetDevice(String deviceId) => transaction(() async {
+    final active = await getActiveDevice();
+    if (active != null && active.deviceId == deviceId) {
+      await putDocument(_forgottenRing, {
+        'deviceId': deviceId,
+        'firmwareRevision': active.firmwareRevision,
+      }, healthData: false);
+    }
     await (delete(devices)..where((t) => t.deviceId.equals(deviceId))).go();
-  }
+  });
 
   // ----------------------------------------------------------- sample writes
 
@@ -667,9 +689,10 @@ class AppDatabase extends _$AppDatabase {
               ),
             ))
             .get();
+    final zones = await _sleepZones();
     final sessions = <SleepSession>[];
     for (final row in rows) {
-      final s = await _hydrateSession(row);
+      final s = await _hydrateSession(row, zones);
       if (s.night == day) sessions.add(s);
     }
     sessions.sort((a, b) => b.asleepMinutes.compareTo(a.asleepMinutes));
@@ -697,8 +720,8 @@ class AppDatabase extends _$AppDatabase {
     await putDocument(
       'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
       {
-        'start': start.toIso8601String(),
-        'end': end.toIso8601String(),
+        'start': start.toUtc().toIso8601String(),
+        'end': end.toUtc().toIso8601String(),
         'napConfirmed': confirmedNap ?? session.napConfirmed,
       },
     );
@@ -711,7 +734,9 @@ class AppDatabase extends _$AppDatabase {
     await removeDocument(
       'sleep-edit:${session.recordStart.millisecondsSinceEpoch}',
     );
-    return original?.night;
+    return original == null
+        ? null
+        : (await _hydrateSession(original, await _sleepZones())).night;
   }
 
   Future<List<SleepSession>> sleepSessionsBetween(
@@ -732,9 +757,10 @@ class AppDatabase extends _$AppDatabase {
               )
               ..orderBy([(t) => OrderingTerm(expression: t.night)]))
             .get();
+    final zones = await _sleepZones();
     final sessions = <SleepSession>[];
     for (final row in rows) {
-      final session = await _hydrateSession(row);
+      final session = await _hydrateSession(row, zones);
       if (!session.night.isBefore(startOfDay(from)) &&
           session.night.isBefore(to)) {
         sessions.add(session);
@@ -743,12 +769,66 @@ class AppDatabase extends _$AppDatabase {
     return sessions;
   }
 
-  Future<SleepSession> _hydrateSession(SleepSessionRow row) async {
+  /// The full sleep record. Segments and corrections are read in one pass
+  /// each rather than once per night, which a year of nights would feel.
+  Future<List<SleepSession>> allSleepSessions() async {
+    final rows = await select(sleepSessions).get();
+    final segments = <DateTime, List<SleepStageRow>>{};
+    for (final segment in await (select(
+      sleepStageSegments,
+    )..orderBy([(t) => OrderingTerm(expression: t.timestamp)])).get()) {
+      segments.putIfAbsent(segment.sessionStart, () => []).add(segment);
+    }
+    final zones = await _sleepZones();
+    final edits = {
+      for (final row in await documentsWithPrefix('sleep-edit:'))
+        row.key: (jsonDecode(row.payload) as Map).cast<String, dynamic>(),
+    };
+    return [
+      for (final row in rows)
+        _sessionFrom(
+          row,
+          segments[row.start] ?? const [],
+          edits['sleep-edit:${row.start.millisecondsSinceEpoch}'],
+          zones.offsetAt(row.start),
+        ),
+    ];
+  }
+
+  /// Which time zone the wearer was in, and when, from the ring's clock.
+  Future<RingClock> _sleepZones() async {
+    final settings = [
+      for (final row in await documentsWithPrefix(ringClockPrefix))
+        ...RingClock.fromJson(
+          (jsonDecode(row.payload) as Map).cast<String, dynamic>(),
+        ).settings,
+    ]..sort((a, b) => a.setAt.compareTo(b.setAt));
+    return RingClock(settings);
+  }
+
+  Future<SleepSession> _hydrateSession(
+    SleepSessionRow row,
+    RingClock zones,
+  ) async {
     final segments =
         await (select(sleepStageSegments)
               ..where((t) => t.sessionStart.equals(row.start))
               ..orderBy([(t) => OrderingTerm(expression: t.timestamp)]))
             .get();
+    return _sessionFrom(
+      row,
+      segments,
+      await document('sleep-edit:${row.start.millisecondsSinceEpoch}'),
+      zones.offsetAt(row.start),
+    );
+  }
+
+  static SleepSession _sessionFrom(
+    SleepSessionRow row,
+    List<SleepStageRow> segments,
+    Map<String, dynamic>? edit,
+    Duration? utcOffset,
+  ) {
     final original = SleepSession(
       start: row.start,
       end: row.end,
@@ -761,14 +841,12 @@ class AppDatabase extends _$AppDatabase {
             ),
           )
           .toList(),
+      utcOffset: utcOffset,
     ).withBounds(row.start, row.end);
-    final edit = await document(
-      'sleep-edit:${row.start.millisecondsSinceEpoch}',
-    );
     if (edit == null) return original;
     return original.withBounds(
-      DateTime.parse(edit['start'] as String),
-      DateTime.parse(edit['end'] as String),
+      DateTime.parse(edit['start'] as String).toLocal(),
+      DateTime.parse(edit['end'] as String).toLocal(),
       confirmedNap: edit['napConfirmed'] as bool?,
     );
   }

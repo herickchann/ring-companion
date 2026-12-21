@@ -176,55 +176,43 @@ class MetricsRepository {
     String? restingUnavailableReason;
     if (session == null) {
       restingUnavailableReason =
-          'A recorded sleep window is needed for an overnight resting estimate. '
-          'Sync your ring after sleeping.';
+          'No sleep recorded for this night, so there’s no resting heart rate. Sync after you wake up.';
     } else if (loggedHeart.isEmpty) {
       restingUnavailableReason =
-          'No periodic heart-rate readings were recorded during this sleep. '
-          'Check automatic heart-rate tracking and sync your ring.';
+          'No heart rate was recorded while you slept. Check that automatic heart rate is on, then sync.';
     } else if (verifiedHeart.length < HeartRateQuality.minimumRestingSamples &&
         verifiedHeart.length < loggedHeart.length) {
       restingUnavailableReason =
-          'Too few overnight readings could be matched to the current ring '
-          'and firmware reference. Raw readings remain available; sync your '
-          'ring to collect matching data.';
+          'Too few readings could be matched to your current ring. Sync again to collect more.';
     } else if (qualifyingHeart.length <
         HeartRateQuality.minimumRestingSamples) {
       restingUnavailableReason =
-          'Only ${qualifyingHeart.length} usable periodic readings fell within '
-          'recorded sleep. At least ${HeartRateQuality.minimumRestingSamples} '
-          'are needed; awake readings and spot checks are kept separate.';
+          'Only ${qualifyingHeart.length} usable readings while you slept. It takes at least ${HeartRateQuality.minimumRestingSamples}.';
     } else if (hrCoverage.largestGapMinutes > 120) {
       restingUnavailableReason =
-          'The sleep window has a ${hrCoverage.largestGapMinutes}-minute gap '
-          'between usable readings or at its edges. The limit for this '
-          'estimate is 120 minutes.';
+          'There’s a ${hrCoverage.largestGapMinutes}-minute gap in last night’s readings, too long to trust the result.';
     } else if (!hrCoverage.isSufficient) {
       restingUnavailableReason =
-          'Usable readings cover ${hrCoverage.observed} of '
-          '${hrCoverage.expected} hourly sleep windows. At least 70% and '
-          'three covered windows are needed for an overnight estimate.';
+          'Readings cover only ${hrCoverage.observed} of ${hrCoverage.expected} hours of sleep, too few to trust the result.';
     } else if (resting == null) {
       restingUnavailableReason =
-          'No group of three usable readings spans at least ten minutes '
-          'with gaps of an hour or less. Sparse readings cannot establish '
-          'an overnight resting estimate.';
+          'The readings were too spread out to work out a resting heart rate.';
     }
     String coverageSummary(
       String label,
       Iterable<DateTime> times,
       int cadence,
     ) {
-      if (session == null) return '$label: no recorded sleep window';
+      if (session == null) return '$label: no sleep recorded.';
       final coverage = const DataQualityService().coverage(
         times,
         nightStart,
         nightEnd,
         cadence: Duration(minutes: cadence),
       );
-      return '$label: ${coverage.observed}/${coverage.expected} time slots covered; '
-          'largest gap ${coverage.largestGapMinutes} min. '
-          '${coverage.isSufficient ? 'Coverage sufficient' : 'Insufficient coverage'}; sensor accuracy unvalidated.';
+      return '$label: ${coverage.observed} of ${coverage.expected} expected '
+          'readings, longest gap ${coverage.largestGapMinutes} min'
+          '${coverage.isSufficient ? '.' : ', too few to use.'}';
     }
 
     final confirmed = (await _database.workoutsForDay(
@@ -247,14 +235,12 @@ class MetricsRepository {
       nightHeartRateSamples: loggedHeart.length,
       nightHeartRateSummary: session == null
           ? null
-          : '${qualifyingHeart.length} of ${loggedHeart.length} overnight log '
-                'readings usable; ${hrCoverage.observed} of '
-                '${hrCoverage.expected} hourly sleep windows covered.',
+          : '${qualifyingHeart.length} of ${loggedHeart.length} overnight readings usable, across ${hrCoverage.observed} of ${hrCoverage.expected} hours.',
       restingHeartRateUnavailableReason: restingUnavailableReason,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
       overnightCoverage: {
         'hrv': coverageSummary(
-          'Ring HRV',
+          'HRV',
           qualifyingHrv.map((s) => s.timestamp),
           60,
         ),
@@ -277,7 +263,12 @@ class MetricsRepository {
           covered(qualifyingTemperature.map((s) => s.timestamp), 30)
           ? _mean(qualifyingTemperature.map((s) => s.celsius))
           : null,
-      temperatureRange: _temperatureRange(nightTemperature),
+      // A swing needs the whole night: a ring put on halfway through warms by
+      // several degrees, which is not the wearer's temperature moving.
+      temperatureRange:
+          covered(qualifyingTemperature.map((s) => s.timestamp), 30)
+          ? _temperatureRange(qualifyingTemperature)
+          : null,
       heartRateDip: restingUnavailableReason == null
           ? _heartRateDip(awake: beforeBed, asleep: qualifyingHeart)
           : null,

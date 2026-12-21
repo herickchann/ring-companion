@@ -166,19 +166,22 @@ class LivePacketParsers {
     );
   }
 
-  /// `0xA1` — raw accelerometer. Three 12-bit signed axes packed across six
-  /// bytes, scaled to ±4 G.
+  /// `0xA1` / `0x03` — raw accelerometer. Three 12-bit signed axes at ±4 G,
+  /// each sent as its upper eight bits followed by its lower four.
+  ///
+  /// The same stream interleaves oxygen and pulse frames under other
+  /// sub-types. `0x04` is the start command, not a motion frame.
   AccelerometerSample? accelerometer(Uint8List packet) {
     if (packet.length < 8) return null;
-    if (packet[1] != 0x04) return null;
+    if (packet[1] != ColmiRawSensorType.accelerometer) return null;
 
-    int axis(int low, int high) {
-      final raw = ((packet[high] & 0x0f) << 8) | packet[low];
-      // Sign-extend from 12 bits.
-      return (raw & 0x800) != 0 ? raw - 0x1000 : raw;
+    int axis(int high, int low) {
+      final raw = (packet[high] << 4) | (packet[low] & 0x0f);
+      return raw.toSigned(12);
     }
 
-    const scale = 1 / 1024.0;
+    // 12 signed bits across ±4 G is 512 counts to the g.
+    const scale = 1 / 512.0;
     return AccelerometerSample(
       timestamp: DateTime.now(),
       x: axis(6, 7) * scale,

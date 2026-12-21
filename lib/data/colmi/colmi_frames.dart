@@ -92,7 +92,7 @@ class ColmiV1Codec {
     if (rawCommand >= 0x80 && rawCommand != ColmiCommand.rawSensor) {
       return null;
     }
-    // 0xA1 is raw accelerometer; every other command uses only the low 7 bits.
+    // 0xA1 is the raw sensor stream; every other command uses only the low 7 bits.
     final command = rawCommand == ColmiCommand.rawSensor
         ? rawCommand
         : rawCommand & 0x7f;

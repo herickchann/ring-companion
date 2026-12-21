@@ -117,6 +117,13 @@ class ColmiNotificationType {
   static const liveActivity = 0x12;
 }
 
+/// Frame sub-types within the [ColmiCommand.rawSensor] stream.
+class ColmiRawSensorType {
+  ColmiRawSensorType._();
+
+  static const accelerometer = 0x03;
+}
+
 /// Sleep stage codes as emitted inside a `BIG_DATA_TYPE_SLEEP` payload.
 class ColmiSleepStageCode {
   ColmiSleepStageCode._();
@@ -191,6 +198,10 @@ class ColmiLimits {
   /// Stress, HRV and temperature all sample on a 30-minute grid.
   static const halfHourIntervalMinutes = 30;
   static const halfHourSamplesPerDay = 48;
+
+  /// The furthest back the HRV log is asked for: today and six days before,
+  /// the same range Gadgetbridge requests.
+  static const hrvHistoryDaysAgo = 6;
 
   /// Stress/HRV packet 1 carries 12 values, later packets carry 13.
   static const firstLogPacketValues = 12;

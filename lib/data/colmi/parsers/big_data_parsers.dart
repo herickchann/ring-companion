@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:ring_companion/data/colmi/colmi_constants.dart';
 import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/data/colmi/ring_clock.dart';
 import 'package:ring_companion/domain/models/ring_alarm.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
@@ -17,7 +18,11 @@ DateTime _midnightDaysAgo(int daysAgo, DateTime now) {
 /// Start and end are minutes after midnight; when start > end the session
 /// began before midnight, so it belongs to the previous evening.
 class SleepParser {
-  StreamParseResult<SleepSession> parse(Uint8List frame, {DateTime? now}) {
+  StreamParseResult<SleepSession> parse(
+    Uint8List frame, {
+    DateTime? now,
+    RingClock ringClock = const RingClock(),
+  }) {
     if (frame.length < ColmiLimits.v2HeaderLength) {
       return const StreamParseResult.noData();
     }
@@ -43,14 +48,11 @@ class SleepParser {
 
       final midnight = _midnightDaysAgo(daysAgo, clock);
       // A start later than the end means the night began before midnight.
-      final start = midnight.add(
-        Duration(
-          minutes: startMinutes > endMinutes
-              ? startMinutes - 1440
-              : startMinutes,
-        ),
-      );
-      final end = midnight.add(Duration(minutes: endMinutes));
+      final startOffset = startMinutes > endMinutes
+          ? startMinutes - ColmiLimits.minutesPerDay
+          : startMinutes;
+      final start = ringClock.resolve(midnight, startOffset, now: clock);
+      final end = start.add(Duration(minutes: endMinutes - startOffset));
 
       final segments = <SleepSegment>[];
       var cursor = start;
@@ -94,7 +96,11 @@ class SleepParser {
 /// Per day: a `daysAgo` byte followed by 24 hourly `(min, max)` pairs. Both
 /// bounds are kept — the spread is the interesting part overnight.
 class SpO2HistoryParser {
-  StreamParseResult<SpO2Sample> parse(Uint8List frame, {DateTime? now}) {
+  StreamParseResult<SpO2Sample> parse(
+    Uint8List frame, {
+    DateTime? now,
+    RingClock ringClock = const RingClock(),
+  }) {
     if (frame.length < ColmiLimits.v2HeaderLength) {
       return const StreamParseResult.noData();
     }
@@ -120,7 +126,7 @@ class SpO2HistoryParser {
         if (min > 0 && max > 0 && min <= 100 && max <= 100 && min <= max) {
           samples.add(
             SpO2Sample(
-              timestamp: midnight.add(Duration(hours: hour)),
+              timestamp: ringClock.resolve(midnight, hour * 60, now: clock),
               min: min,
               max: max,
             ),
@@ -144,7 +150,11 @@ class SpO2HistoryParser {
 class TemperatureParser {
   static const _minimumFrameLength = 50;
 
-  StreamParseResult<TemperatureSample> parse(Uint8List frame, {DateTime? now}) {
+  StreamParseResult<TemperatureSample> parse(
+    Uint8List frame, {
+    DateTime? now,
+    RingClock ringClock = const RingClock(),
+  }) {
     if (frame.length < ColmiLimits.v2HeaderLength) {
       return const StreamParseResult.noData();
     }
@@ -172,7 +182,7 @@ class TemperatureParser {
         if (onHour > 0) {
           samples.add(
             TemperatureSample(
-              timestamp: midnight.add(Duration(hours: hour)),
+              timestamp: ringClock.resolve(midnight, hour * 60, now: clock),
               celsius: (onHour / 10) + 20,
             ),
           );
@@ -180,7 +190,11 @@ class TemperatureParser {
         if (halfPast > 0) {
           samples.add(
             TemperatureSample(
-              timestamp: midnight.add(Duration(hours: hour, minutes: 30)),
+              timestamp: ringClock.resolve(
+                midnight,
+                hour * 60 + 30,
+                now: clock,
+              ),
               celsius: (halfPast / 10) + 20,
             ),
           );

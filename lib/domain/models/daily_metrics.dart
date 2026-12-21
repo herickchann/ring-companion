@@ -104,8 +104,26 @@ class DailyMetrics {
       stressSamples.isNotEmpty ||
       temperatureSamples.isNotEmpty;
 
-  /// Value lookup by baseline metric key.
-  double? metric(String key) => switch (key) {
+  /// Hours of the day with a heart-rate reading before its totals describe the
+  /// day rather than the part of it the ring was worn for.
+  static const _wornHours = 16;
+
+  /// Whether the ring was on for most of the day. A ring worn only to bed logs
+  /// a few dozen steps, which says nothing about how much its wearer moved.
+  /// Without any heart-rate record there is no evidence either way.
+  bool get wasWornThroughDay =>
+      heartRateSamples.isEmpty ||
+      heartRateSamples.map((s) => s.timestamp.hour).toSet().length >=
+          _wornHours;
+
+  /// Value lookup by baseline metric key, for comparing one day with another.
+  /// Whole-day figures are unknown when the ring was off for much of the day.
+  double? metric(String key) =>
+      BaselineMetric.accumulatesOverDay(key) && !wasWornThroughDay
+      ? null
+      : _valueOf(key);
+
+  double? _valueOf(String key) => switch (key) {
     BaselineMetric.restingHeartRate => restingHeartRate,
     BaselineMetric.hrv => averageHrv,
     BaselineMetric.skinTemperature => skinTemperature,
@@ -115,7 +133,7 @@ class DailyMetrics {
     BaselineMetric.spO2Dips => spO2Dips?.toDouble(),
     BaselineMetric.stress => averageStress,
     BaselineMetric.sleepDuration =>
-      hasSleep ? sleep!.asleepMinutes.toDouble() : null,
+      hasSleep && sleep!.isUsable ? sleep!.asleepMinutes.toDouble() : null,
     BaselineMetric.sleepEfficiency =>
       sleep?.hasUsableStages == true ? sleep!.efficiency * 100 : null,
     BaselineMetric.remShare =>
@@ -135,14 +153,28 @@ class DailyMetrics {
     _ => null,
   };
 
+  /// [metric], except that a figure still accumulating on [today] is unknown.
+  ///
+  /// Half a day of steps is not a low-step day, so comparisons between days
+  /// must wait for the day to finish.
+  double? settledMetric(String key, {required DateTime today}) =>
+      BaselineMetric.accumulatesOverDay(key) &&
+          date.year == today.year &&
+          date.month == today.month &&
+          date.day == today.day
+      ? null
+      : metric(key);
+
   /// Bedtime expressed as minutes from 18:00, so times either side of midnight
   /// stay on a continuous scale and averaging them means something.
   double? get _bedtimeMinutes {
     final session = sleep;
     if (session == null) return null;
-    final minutesFromMidnight = session.start.hour * 60 + session.start.minute;
+    final minutesFromMidnight =
+        session.bedtime.hour * 60 + session.bedtime.minute;
     final shifted = minutesFromMidnight - 18 * 60;
-    return shifted < -12 * 60 ? shifted + 24 * 60 : shifted.toDouble();
+    // The day turns over at noon, so a bedtime near dawn is late, not early.
+    return (shifted < -6 * 60 ? shifted + 24 * 60 : shifted).toDouble();
   }
 }
 
@@ -163,6 +195,10 @@ class BaselineMetric {
   static const remShare = 'remShare';
   static const deepShare = 'deepShare';
   static const bedtimeMinutes = 'bedtimeMinutes';
+
+  /// A [bedtimeMinutes] value as minutes past midnight.
+  static int bedtimeClockMinutes(double value) =>
+      (value.round() + 18 * 60) % (24 * 60);
   static const steps = 'steps';
   static const calories = 'calories';
   static const activeMinutes = 'activeMinutes';
@@ -185,6 +221,22 @@ class BaselineMetric {
     calories,
     activeMinutes,
   ];
+
+  /// Whether a metric covers the calendar day, and so keeps changing until
+  /// midnight, rather than the night that ended that morning.
+  static bool accumulatesOverDay(String key) => switch (key) {
+    steps || calories || activeMinutes || stress => true,
+    _ => false,
+  };
+
+  /// Whether a rise is usually welcome. Null where neither direction is, such
+  /// as temperature, or where the reading is too coarse to judge.
+  static bool? higherIsBetter(String key) => switch (key) {
+    hrv || heartRateDip || sleepDuration || sleepEfficiency => true,
+    steps || activeMinutes => true,
+    restingHeartRate || stress => false,
+    _ => null,
+  };
 
   /// Smallest spread a baseline is allowed to report, per metric.
   ///
@@ -213,12 +265,12 @@ class BaselineMetric {
 
   static String labelOf(String key) => switch (key) {
     restingHeartRate => 'Resting heart rate',
-    hrv => 'Ring HRV',
+    hrv => 'HRV',
     skinTemperature => 'Skin temperature',
     temperatureRange => 'Night temperature swing',
     heartRateDip => 'Heart rate dip',
-    spO2 => 'Oxygen range midpoint',
-    spO2Dips => 'Low-range hours',
+    spO2 => 'Oxygen',
+    spO2Dips => 'Hours with oxygen dips',
     stress => 'Stress',
     sleepDuration => 'Sleep duration',
     sleepEfficiency => 'Sleep efficiency',

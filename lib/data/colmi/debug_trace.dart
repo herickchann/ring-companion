@@ -41,7 +41,7 @@ class DebugTrace {
     Map<String, Object?> metadata = const {},
     Directory? directory,
     int byteLimit = 1024 * 1024,
-    Duration duration = const Duration(minutes: 15),
+    Duration duration = const Duration(minutes: 45),
   }) async {
     await close();
     final root =

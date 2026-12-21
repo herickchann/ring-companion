@@ -14,7 +14,7 @@ See the [Gadgetbridge decoder benchmark](r09-decoder-benchmark.md) for source co
 | Local time zone, UTC offset, phone/ring clock difference | Pending |
 | Capture filenames and comparison diary | Pending |
 
-Enable Ring → Ring diagnostics only for the relevant sync/measurement window. Capture stops at 15 minutes or 1 MB; retain at most three captures. Export deliberately before retention removes an earlier file. Diagnostic files contain sensitive timestamps and sensor data despite identifier redaction. Keep shared fixtures minimal and anonymized. Do not reset, flash, or broadly probe the ring.
+Enable Ring → Ring diagnostics only for the relevant sync/measurement window. Capture stops at 45 minutes or 1 MB; retain at most three captures. Export deliberately before retention removes an earlier file. Diagnostic files contain sensitive timestamps and sensor data despite identifier redaction. Keep shared fixtures minimal and anonymized. Do not reset, flash, or broadly probe the ring.
 
 ## Data contract, per stream
 

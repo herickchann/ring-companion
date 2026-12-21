@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:ring_companion/data/colmi/colmi_ble_client.dart';
 import 'package:ring_companion/data/colmi/colmi_commands.dart';
@@ -7,6 +8,7 @@ import 'package:ring_companion/data/colmi/colmi_frames.dart';
 import 'package:ring_companion/data/colmi/parsers/big_data_parsers.dart';
 import 'package:ring_companion/data/colmi/parsers/history_parsers.dart';
 import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/data/colmi/ring_clock.dart';
 import 'package:ring_companion/domain/models/ring_alarm.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
@@ -44,7 +46,17 @@ enum SyncStage {
   };
 }
 
-enum SyncStageStatus { pending, running, done, empty, skipped, failed }
+enum SyncStageStatus {
+  pending,
+  running,
+  done,
+  empty,
+  skipped,
+  failed,
+
+  /// This ring has no such stream, so its absence is not a failed sync.
+  unsupported,
+}
 
 class SyncProgress {
   const SyncProgress({
@@ -73,7 +85,8 @@ class SyncProgress {
         (status) =>
             status == SyncStageStatus.done ||
             status == SyncStageStatus.empty ||
-            status == SyncStageStatus.skipped,
+            status == SyncStageStatus.skipped ||
+            status == SyncStageStatus.unsupported,
       )
       .length;
 
@@ -113,6 +126,7 @@ class ColmiSyncEngine {
   ColmiSyncEngine({
     required ColmiBleClient client,
     required SyncSink sink,
+    this.hasSensor,
     this.stageTimeout = const Duration(seconds: 8),
   }) : _client = client,
        // ignore: prefer_initializing_formals
@@ -122,7 +136,14 @@ class ColmiSyncEngine {
 
   final ColmiBleClient _client;
   final SyncSink _sink;
+
+  /// Whether the ring has shown it carries the sensor behind a stage. Only
+  /// consulted for stages that went unanswered; every stage is still tried.
+  final bool Function(SyncStage stage)? hasSensor;
   final Duration stageTimeout;
+
+  /// The time zones the ring's log was written in.
+  RingClock ringClock = const RingClock();
 
   /// Consecutive silent days after which a backfill stops asking.
   static const _timeoutsBeforeGivingUp = 2;
@@ -208,13 +229,14 @@ class ColmiSyncEngine {
           () => _client.sendV2(ColmiCommands.syncSleep()),
         );
       } else {
-        _statuses[SyncStage.spO2] = SyncStageStatus.skipped;
-        _statuses[SyncStage.sleep] = SyncStageStatus.skipped;
+        _statuses[SyncStage.spO2] = SyncStageStatus.unsupported;
+        _statuses[SyncStage.sleep] = SyncStageStatus.unsupported;
       }
 
-      await _runStage(
+      await _runDayLoop(
         SyncStage.hrv,
-        () => _client.sendV1(ColmiCommands.syncHrv(0)),
+        math.min(backfillDays, ColmiLimits.hrvHistoryDaysAgo),
+        (day, daysAgo) => _client.sendV1(ColmiCommands.syncHrv(daysAgo)),
       );
 
       if (_client.supportsBigData) {
@@ -223,10 +245,17 @@ class ColmiSyncEngine {
           () => _client.sendV2(ColmiCommands.syncTemperature()),
         );
       } else {
-        _statuses[SyncStage.temperature] = SyncStageStatus.skipped;
+        _statuses[SyncStage.temperature] = SyncStageStatus.unsupported;
       }
 
       await _pendingSaves;
+      _statuses.updateAll(
+        (stage, status) =>
+            status == SyncStageStatus.skipped &&
+                !(hasSensor?.call(stage) ?? true)
+            ? SyncStageStatus.unsupported
+            : status,
+      );
       if (_statuses.values.any(
         (s) => s == SyncStageStatus.failed || s == SyncStageStatus.skipped,
       )) {
@@ -413,19 +442,19 @@ class ColmiSyncEngine {
       case ColmiBigDataType.sleep:
         if (_currentStage != SyncStage.sleep) return;
         _consume(
-          _sleepParser.parse(frame.raw),
+          _sleepParser.parse(frame.raw, ringClock: ringClock),
           (samples) => _sink.saveSleep(samples),
         );
       case ColmiBigDataType.spO2:
         if (_currentStage != SyncStage.spO2) return;
         _consume(
-          _spO2Parser.parse(frame.raw),
+          _spO2Parser.parse(frame.raw, ringClock: ringClock),
           (samples) => _sink.saveSpO2(samples),
         );
       case ColmiBigDataType.temperature:
         if (_currentStage != SyncStage.temperature) return;
         _consume(
-          _temperatureParser.parse(frame.raw),
+          _temperatureParser.parse(frame.raw, ringClock: ringClock),
           (samples) => _sink.saveTemperature(samples),
         );
       case ColmiBigDataType.alarm:
@@ -436,20 +465,24 @@ class ColmiSyncEngine {
 
   void _handleActivity(Uint8List packet) {
     _consume(
-      _activityParser.parse(packet),
+      _activityParser.parse(packet, ringClock: ringClock),
       (samples) => _sink.saveActivity(samples),
     );
   }
 
   void _handleHeartRate(Uint8List packet) {
     _consume(
-      _heartRateParser.parse(packet, _currentDay),
+      _heartRateParser.parse(packet, _currentDay, ringClock: ringClock),
       (samples) => _sink.saveHeartRate(samples),
     );
   }
 
   void _handleStress(Uint8List packet) {
-    final result = _halfHourParser.parse(packet, _currentDay);
+    final result = _halfHourParser.parse(
+      packet,
+      _currentDay,
+      ringClock: ringClock,
+    );
     final samples = result.samples
         .map((s) => StressSample(timestamp: s.timestamp, value: s.value))
         .toList();
@@ -462,7 +495,11 @@ class ColmiSyncEngine {
   }
 
   void _handleHrv(Uint8List packet) {
-    final result = _halfHourParser.parse(packet, _currentDay);
+    final result = _halfHourParser.parse(
+      packet,
+      _currentDay,
+      ringClock: ringClock,
+    );
     final samples = result.samples
         .map((s) => HrvSample(timestamp: s.timestamp, milliseconds: s.value))
         .toList();

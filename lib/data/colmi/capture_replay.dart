@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:ring_companion/data/colmi/colmi_constants.dart';
 import 'package:ring_companion/data/colmi/colmi_frames.dart';
 import 'package:ring_companion/data/colmi/parsers/history_parsers.dart';
 import 'package:ring_companion/data/colmi/parsers/big_data_parsers.dart';
@@ -8,9 +9,17 @@ import 'package:ring_companion/data/colmi/parsers/live_parsers.dart';
 /// Replays captured *accepted* RX frames through production parsers offline.
 /// Counts establish decoder behavior, never hardware accuracy.
 class CaptureReplay {
-  CaptureReplay({this.includeSleepAndTemperature = false});
+  CaptureReplay({
+    this.includeSleepAndTemperature = false,
+    this.includePushes = false,
+  });
 
   final bool includeSleepAndTemperature;
+
+  /// Lists what the ring sent unprompted, among the link and app changes that
+  /// tell a silent ring from one that was out of reach.
+  final bool includePushes;
+  final _pushes = <Map<String, Object>>[];
   final _temperature = <Map<String, Object>>[];
   final _sleep = <Map<String, Object>>[];
   final counts = <String, int>{};
@@ -46,6 +55,10 @@ class CaptureReplay {
         _requestDay = DateTime.tryParse(day ?? '');
         _heart.reset();
         _v2.reset();
+        return;
+      }
+      if (event.startsWith('LINK ') || event.startsWith('APP ')) {
+        _pushes.add({'time': localClock.toIso8601String(), 'event': event});
         return;
       }
       final match = RegExp(
@@ -137,6 +150,17 @@ class CaptureReplay {
                 'ringStress',
                 HalfHourLogParser().parse(bytes, day).samples.length,
               );
+            case ColmiCommand.notification:
+              count('pushes', 1);
+              final steps = LivePacketParsers()
+                  .deviceNotification(bytes)
+                  ?.reading
+                  ?.steps;
+              _pushes.add({
+                'time': localClock.toIso8601String(),
+                'steps': ?steps,
+                'raw': match.group(2)!.trim(),
+              });
             case 0x03:
               count(
                 'battery',
@@ -159,6 +183,7 @@ class CaptureReplay {
       'temperatureSamples': _temperature,
       'sleepSessions': _sleep,
     },
+    if (includePushes) 'pushTimeline': _pushes,
     'scope': 'Offline decoder replay only; not physical-device validation',
   };
 }

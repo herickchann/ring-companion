@@ -55,7 +55,7 @@ flutter build macos --debug
 
 The Android release APK still uses the project's development signing configuration and is for local testing. Store distribution needs release signing and platform review. The iOS simulator build checks compilation; simulators cannot verify the ring connection.
 
-Record an optional capture in Ring → Ring diagnostics, sync, then stop and export it deliberately. Captures stop at 15 minutes or 1 MB, retain at most three files, and redact identifiers/profile writes. The data remains sensitive. Replay accepted RX records through the production decoders:
+Record an optional capture in Ring → Ring diagnostics, sync, then stop and export it deliberately. Captures stop at 45 minutes or 1 MB, retain at most three files, and redact identifiers/profile writes. The data remains sensitive. Replay accepted RX records through the production decoders:
 
 ```sh
 dart run bin/replay_capture.dart /path/to/capture.jsonl

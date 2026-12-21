@@ -70,8 +70,8 @@ class GestureMatch {
 
 /// Matches a live window of motion against trained gestures.
 ///
-/// The ring streams roughly 25–50 Hz of raw accelerometer data, which is
-/// enough for deliberate gestures but not for anything subtle. Matching
+/// Built for a 25–50 Hz stream. An R09 on RT09_3.10.22 sends about one frame a
+/// second, too few to catch a gesture, so no screen links here. Matching
 /// compares axis means and spreads rather than doing full time-warping —
 /// cheap enough to run on every frame and stable against the ring rotating
 /// slightly on the finger.

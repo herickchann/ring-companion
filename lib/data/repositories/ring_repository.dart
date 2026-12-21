@@ -13,6 +13,7 @@ import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:ring_companion/data/colmi/parsers/live_parsers.dart';
 import 'package:ring_companion/data/colmi/colmi_ota_engine.dart';
 import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
+import 'package:ring_companion/data/colmi/ring_clock.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/metrics_repository.dart';
 import 'package:ring_companion/data/repositories/workout_repository.dart';
@@ -58,7 +59,11 @@ class RingRepository implements SyncSink {
       endLiveCapture: _endWorkoutCapture,
       syncRing: () => syncNow(backfillDays: 0),
     );
-    _sync = ColmiSyncEngine(client: _client, sink: this);
+    _sync = ColmiSyncEngine(
+      client: _client,
+      sink: this,
+      hasSensor: _reportsSensor,
+    );
     _ota = ColmiOtaEngine(client: _client);
 
     _connectionSubscription = _client.connectionState.listen((state) {
@@ -197,6 +202,10 @@ class RingRepository implements SyncSink {
   int _recoveryAttempt = 0;
   Future<void>? _watchInFlight;
 
+  /// Set while a pairing attempt owns the link, so that recovery of the ring
+  /// already on record does not take it back halfway through.
+  bool _pairing = false;
+
   /// Set while firmware is being written. Everything else that talks to the
   /// ring stands down for the duration: a battery poll or a history request
   /// landing between two firmware blocks is how an upload is lost.
@@ -284,15 +293,16 @@ class RingRepository implements SyncSink {
 
   /// Pairs with [device] and waits until it is ready for commands.
   Future<void> connect(BluetoothDevice device, {String? name}) async {
-    _manualDisconnect = false;
-    await database.savePreferences(
-      const PreferencesCompanion(connectionPaused: Value(false)),
-    );
+    _pairing = true;
     _watchRetry?.cancel();
-    _pendingName = name;
+    _pendingName = name != null && name.isNotEmpty ? name : null;
     _update(_status.copyWith(clearError: true));
     try {
       await _client.connect(device);
+      _manualDisconnect = false;
+      await database.savePreferences(
+        const PreferencesCompanion(connectionPaused: Value(false)),
+      );
       // Returning before the handshake would let the caller start a sync
       // against a ring whose clock has not been set.
       await _ensureSessionSetUp();
@@ -300,6 +310,11 @@ class RingRepository implements SyncSink {
     } on Exception catch (error) {
       _update(_status.copyWith(errorMessage: _describe(error)));
       rethrow;
+    } finally {
+      _pairing = false;
+      _pendingName = null;
+      // After a failed attempt, go back to looking for the ring on record.
+      _scheduleWatchRecovery();
     }
   }
 
@@ -331,6 +346,7 @@ class RingRepository implements SyncSink {
 
   Future<void> _armPairedRing() async {
     if (_disposed ||
+        _pairing ||
         _manualDisconnect ||
         !_status.isPaired ||
         _client.isConnected ||
@@ -343,6 +359,7 @@ class RingRepository implements SyncSink {
       if (saved == null || saved.deviceId != _status.deviceId) return;
       await _client.ensureBluetoothReady();
       if (_disposed ||
+          _pairing ||
           _manualDisconnect ||
           saved.deviceId != _status.deviceId) {
         return;
@@ -362,6 +379,7 @@ class RingRepository implements SyncSink {
 
   void _scheduleWatchRecovery() {
     if (_disposed ||
+        _pairing ||
         _manualDisconnect ||
         !_status.isPaired ||
         _client.isConnected ||
@@ -430,8 +448,11 @@ class RingRepository implements SyncSink {
     } on Exception catch (error) {
       debugPrint('Saving paired ring failed: $error');
     }
+    final current = _status.deviceId == id
+        ? _status
+        : await _freshStatusFor(id);
     _update(
-      _status.copyWith(
+      current.copyWith(
         deviceId: id,
         deviceName: name,
         firmwareRevision: _client.firmwareRevision,
@@ -447,6 +468,38 @@ class RingRepository implements SyncSink {
     // to refresh. The debounced refresh keeps it out of the handshake itself
     // and yields to a sync someone else has already started.
     _scheduleQuickRefresh();
+  }
+
+  /// The status to start from when [deviceId] replaces another ring: nothing
+  /// read from the previous one, and whatever is on record for this one.
+  Future<RingStatus> _freshStatusFor(String deviceId) async {
+    final saved = await database.getActiveDevice();
+    final known = saved?.deviceId == deviceId ? saved : null;
+    return RingStatus(
+      dataRevision: _status.dataRevision,
+      connection: _status.connection,
+      sync: _status.sync,
+      finish: RingFinish.fromName(known?.finish),
+      battery: known?.battery,
+      batteryReadAt: known?.batteryReadAt,
+      charging: known?.charging ?? false,
+    );
+  }
+
+  /// Whether the ring answered when asked how [stage]'s sensor is scheduled.
+  ///
+  /// Models without a sensor leave its setting unanswered, which is what tells
+  /// a stream this ring does not have from one that failed to arrive. Streams
+  /// with no such setting are common to every model.
+  bool _reportsSensor(SyncStage stage) {
+    final sensors = _status.sensors;
+    return switch (stage) {
+      SyncStage.stress => sensors.stressEnabled != null,
+      SyncStage.spO2 => sensors.spO2Enabled != null,
+      SyncStage.hrv => sensors.hrvEnabled != null,
+      SyncStage.temperature => sensors.temperatureEnabled != null,
+      SyncStage.activity || SyncStage.heartRate || SyncStage.sleep => true,
+    };
   }
 
   /// Waits for the paired ring to be connected and handshaken.
@@ -481,7 +534,7 @@ class RingRepository implements SyncSink {
         ColmiCommands.stopManualMeasurement(ColmiRealtimeReading.spO2),
       );
 
-      await _client.sendV1(ColmiCommands.setDateTime(DateTime.now()));
+      await _setRingClock();
       await _client.sendV1(ColmiCommands.packetSize());
       await _client.sendV1(ColmiCommands.userProfile(profile));
       await _client.sendV1(ColmiCommands.setGoals(stepGoal: profile.stepGoal));
@@ -504,6 +557,20 @@ class RingRepository implements SyncSink {
       rethrow;
     }
     _startBatteryPolling();
+  }
+
+  /// Sets the ring to the phone's time, keeping a record of each change of
+  /// time zone so the log it wrote before the change can still be dated.
+  Future<void> _setRingClock() async {
+    final key = '${AppDatabase.ringClockPrefix}${_status.deviceId}';
+    final now = DateTime.now();
+    final previous = RingClock.fromJson(await database.document(key));
+    await _client.sendV1(ColmiCommands.setDateTime(now));
+    final current = previous.setTo(now);
+    if (!identical(current, previous)) {
+      await database.putDocument(key, current.toJson(), healthData: false);
+    }
+    _sync.ringClock = current;
   }
 
   /// Sparse fallback for rings that do not push battery changes. Ordinary
@@ -650,6 +717,10 @@ class RingRepository implements SyncSink {
       return;
     }
     await _ensureSessionSetUp();
+    // The phone can change time zone while the link stays up.
+    if (_sync.ringClock.utcOffset != DateTime.now().timeZoneOffset) {
+      await _setRingClock();
+    }
     final prefs = await database.getPreferences();
     await _sync.run(backfillDays: backfillDays ?? prefs.backfillDays);
   }
@@ -657,6 +728,7 @@ class RingRepository implements SyncSink {
   /// Reconnects and pulls today's data when the app returns to the foreground.
   Future<void> onAppResumed() async {
     _appInBackground = false;
+    DebugTrace.log('APP foreground');
     if (!_disposed && _client.isConnected) _startBatteryPolling();
     if (_disposed || _manualDisconnect || _sync.isRunning) return;
     await _syncBackgroundLink();
@@ -678,15 +750,16 @@ class RingRepository implements SyncSink {
   Future<void> onAppPaused() async {
     if (_disposed) return;
     _appInBackground = true;
+    DebugTrace.log('APP background');
     _refreshDebounce?.cancel();
     if (_client.isConnected) _startBatteryPolling();
+    if (_status.rawSensorActive) await stopRawSensor();
     // The one measurement allowed to outlive the screen: a workout the wearer
     // started on purpose, which is ended by them (or by its own time limit)
     // and not by the phone going into a pocket.
     if (_workouts.isRecording) return;
     if (_status.liveHeartRateActive) await stopLiveHeartRate();
     if (_status.liveSpO2Active) await stopSpO2Measurement();
-    if (_status.rawSensorActive) await stopRawSensor();
   }
 
   void _scheduleQuickRefresh() {
@@ -715,24 +788,22 @@ class RingRepository implements SyncSink {
     return resting != null && resting.isUsable ? resting.typical : null;
   }
 
-  /// Starts the ring streaming heart rate and motion for a workout in the
-  /// app. Best effort on both: a workout does not need either, it only learns
-  /// more from them. Returns whether heart rate got going.
+  /// Starts the ring streaming heart rate for a workout in the app. Best
+  /// effort: a workout does not need it, it only learns more from it. Returns
+  /// whether heart rate got going.
+  ///
+  /// Motion is left off. An R09 on RT09_3.10.22 streams it about once a
+  /// second, below what `MotionFeatures` can read, so it would only cost
+  /// battery.
   Future<bool> _beginWorkoutCapture() async {
     if (!_client.isConnected) return false;
-    var heartRate = false;
     try {
       await startLiveHeartRate();
-      heartRate = true;
+      return true;
     } on Object catch (error) {
       debugPrint('Workout heart rate did not start: $error');
+      return false;
     }
-    try {
-      await startRawSensor();
-    } on Object catch (error) {
-      debugPrint('Workout motion did not start: $error');
-    }
-    return heartRate;
   }
 
   Future<void> _endWorkoutCapture() async {
@@ -1191,10 +1262,10 @@ class RingRepository implements SyncSink {
             _update(
               _status.copyWith(
                 liveHeartRateMessage: errorCode != 0
-                    ? 'Could not read pulse — adjust the ring'
+                    ? 'Couldn’t read your pulse. Adjust the ring.'
                     : searching
                     ? 'Searching for pulse…'
-                    : 'Reading out of range — keep still',
+                    : 'That reading looked off. Keep still.',
               ),
             );
           }

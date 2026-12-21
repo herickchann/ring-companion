@@ -411,7 +411,12 @@ class HealthSyncService {
     final heartRate = await _database.heartRateBetween(from, to);
     final spO2 = await _database.spO2Between(from, to);
     final temperature = await _database.temperatureBetween(from, to);
-    final sessions = await _database.sleepSessionsBetween(from, to);
+    // A night abroad can belong to a day in the window and still have ended
+    // before it, where the clearing below would not reach.
+    final sessions = (await _database.sleepSessionsBetween(
+      from,
+      to,
+    )).where((session) => session.end.isAfter(from)).toList();
     final workouts = await _database.workoutsBetween(from, to);
 
     final records = <_MirrorRecord>[
@@ -439,8 +444,14 @@ class HealthSyncService {
     final cleared = <HealthDataType>{};
     for (final type in usable.map((record) => record.type).toSet()) {
       try {
-        await _health.delete(type: type, startTime: from, endTime: to);
-        cleared.add(type);
+        // Reported as a result rather than thrown, for instance while an
+        // iPhone is locked and its health store cannot be read.
+        final ok = await _health.delete(
+          type: type,
+          startTime: from,
+          endTime: to,
+        );
+        if (ok) cleared.add(type);
       } catch (error) {
         debugPrint('Health mirror could not clear ${type.name}: $error');
       }
@@ -677,11 +688,12 @@ class HealthSyncService {
   }) async {
     if (!granted.contains(HealthDataType.WORKOUT)) return 0;
     try {
-      await _health.delete(
+      final cleared = await _health.delete(
         type: HealthDataType.WORKOUT,
         startTime: from,
         endTime: to,
       );
+      if (!cleared) return 0;
     } catch (error) {
       debugPrint('Health mirror could not clear workouts: $error');
       return 0;
@@ -725,7 +737,10 @@ class HealthSyncService {
         WorkoutKind.cycle => HealthWorkoutActivityType.BIKING,
         WorkoutKind.badminton => HealthWorkoutActivityType.BADMINTON,
         WorkoutKind.tennis => HealthWorkoutActivityType.TENNIS,
-        WorkoutKind.strength => HealthWorkoutActivityType.STRENGTH_TRAINING,
+        WorkoutKind.strength =>
+          _isAndroid
+              ? HealthWorkoutActivityType.STRENGTH_TRAINING
+              : HealthWorkoutActivityType.TRADITIONAL_STRENGTH_TRAINING,
         WorkoutKind.hiit =>
           HealthWorkoutActivityType.HIGH_INTENSITY_INTERVAL_TRAINING,
         // Soccer, basketball and the rest look the same to a ring, and

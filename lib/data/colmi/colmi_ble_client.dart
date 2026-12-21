@@ -5,6 +5,7 @@ import 'package:ring_companion/data/colmi/colmi_constants.dart';
 import 'package:ring_companion/data/colmi/colmi_frames.dart';
 import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 enum RingConnectionState {
@@ -85,6 +86,15 @@ class ColmiBleClient {
   /// settled state before giving up on it.
   static const _adapterSettleTimeout = Duration(seconds: 5);
 
+  /// The same wait when someone may be reading a permission prompt. Apple
+  /// platforms ask on first use and report `unknown` until it is answered.
+  static const _permissionPromptTimeout = Duration(minutes: 1);
+
+  /// How often, and how many times, to offer a write again while the system's
+  /// outgoing queue is full.
+  static const _writeRetryDelay = Duration(milliseconds: 50);
+  static const _maxWriteRetries = 20;
+
   final _frames = StreamController<ColmiFrame>.broadcast();
   final _connection = StreamController<RingConnectionState>.broadcast();
   final _reassembler = ColmiV2Reassembler();
@@ -150,6 +160,7 @@ class ColmiBleClient {
   void _emitState(RingConnectionState next) {
     if (next == _state) return;
     _state = next;
+    DebugTrace.log('LINK ${next.name}');
     if (!_connection.isClosed) _connection.add(next);
   }
 
@@ -161,7 +172,9 @@ class ColmiBleClient {
         : RingConnectionState.disconnected;
   }
 
-  Future<void> ensureBluetoothReady() async {
+  Future<void> ensureBluetoothReady() => _awaitAdapter(_adapterSettleTimeout);
+
+  Future<void> _awaitAdapter(Duration settleTimeout) async {
     final supported = await FlutterBluePlus.isSupported;
     debugPrint('BLE adapter check: isSupported=$supported');
     if (supported == false) {
@@ -178,13 +191,26 @@ class ColmiBleClient {
               state != BluetoothAdapterState.unknown &&
               state != BluetoothAdapterState.turningOn,
         )
-        .timeout(
-          _adapterSettleTimeout,
-          onTimeout: () => BluetoothAdapterState.unknown,
-        );
+        .timeout(settleTimeout, onTimeout: () => BluetoothAdapterState.unknown);
     debugPrint('BLE adapter check: state=${adapter.name}');
-    if (adapter != BluetoothAdapterState.on) {
-      throw const RingException('Turn on Bluetooth to reach your ring.');
+    switch (adapter) {
+      case BluetoothAdapterState.on:
+        return;
+      case BluetoothAdapterState.unauthorized:
+        throw const RingException(
+          'RingBuddy is not allowed to use Bluetooth. Turn it on for '
+          'RingBuddy in system settings, then try again.',
+        );
+      case BluetoothAdapterState.unknown:
+        throw const RingException(
+          'Bluetooth did not respond. Check that RingBuddy is allowed to use '
+          'it, then try again.',
+        );
+      case BluetoothAdapterState.unavailable ||
+          BluetoothAdapterState.turningOn ||
+          BluetoothAdapterState.turningOff ||
+          BluetoothAdapterState.off:
+        throw const RingException('Turn on Bluetooth to reach your ring.');
     }
   }
 
@@ -198,7 +224,7 @@ class ColmiBleClient {
   Stream<List<DiscoveredRing>> scan({
     Duration timeout = const Duration(seconds: 15),
   }) async* {
-    await ensureBluetoothReady();
+    await _awaitAdapter(_permissionPromptTimeout);
     _emitState(RingConnectionState.scanning);
 
     final found = <String, DiscoveredRing>{};
@@ -272,7 +298,9 @@ class ColmiBleClient {
           name: device.platformName,
           rssi: 0,
           matchedByName: isColmiRingName(device.platformName),
-          matchedByService: true,
+          // Android ignores the service filter and returns every connected
+          // peripheral, so there only the name says anything.
+          matchedByService: defaultTargetPlatform != TargetPlatform.android,
           alreadyConnected: true,
         );
       }
@@ -301,7 +329,9 @@ class ColmiBleClient {
     } finally {
       deadline.cancel();
       await subscription.cancel();
-      await controller.close();
+      // Not awaited: a scan cancelled before its results were listened to
+      // would never see this complete, and the radio would keep scanning.
+      unawaited(controller.close());
       try {
         await FlutterBluePlus.stopScan();
       } on Exception catch (error) {
@@ -334,9 +364,7 @@ class ColmiBleClient {
     BluetoothDevice device, {
     Duration timeout = const Duration(seconds: 20),
   }) async {
-    if (_device != null && _device!.remoteId != device.remoteId) {
-      await disconnect();
-    }
+    await _releaseOtherDevice(device);
     final ready = Completer<void>();
     _sessionReady = ready;
     try {
@@ -372,9 +400,7 @@ class ColmiBleClient {
   ///
   /// Safe to call repeatedly; it only re-arms what is missing.
   Future<void> watch(BluetoothDevice device) async {
-    if (_device != null && _device!.remoteId != device.remoteId) {
-      await disconnect();
-    }
+    await _releaseOtherDevice(device);
     final alreadyWatching = _watching && _device?.remoteId == device.remoteId;
     _device = device;
     _watching = true;
@@ -391,6 +417,20 @@ class ColmiBleClient {
       // for a larger MTU itself once the link is up.
       await device.connect(autoConnect: true, mtu: null);
     }
+  }
+
+  /// Lets go of whichever device was in use before [next], if it was another.
+  ///
+  /// What was read from that device goes with it. A ring that does not report
+  /// its own revision must come up as unknown rather than as the ring before
+  /// it, because the revision decides which firmware files are accepted.
+  Future<void> _releaseOtherDevice(BluetoothDevice next) async {
+    if (_device == null || _device!.remoteId == next.remoteId) return;
+    await disconnect();
+    _device = null;
+    _firmwareRevision = null;
+    _hardwareRevision = null;
+    _serviceUuids = const [];
   }
 
   void _onLinkState(BluetoothConnectionState state) {
@@ -687,12 +727,25 @@ class ColmiBleClient {
       throw const RingException('The ring command channel is not writable.');
     }
     final withoutResponse = properties.writeWithoutResponse;
-    await characteristic.write(data, withoutResponse: withoutResponse);
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await characteristic.write(data, withoutResponse: withoutResponse);
+        return;
+      } on PlatformException catch (error) {
+        // Apple platforms refuse an unacknowledged write while their queue is
+        // full. Nothing was sent, so offering the same bytes again is safe.
+        final queueFull =
+            error.message?.contains('canSendWriteWithoutResponse') ?? false;
+        if (!queueFull || attempt >= _maxWriteRetries) rethrow;
+        await Future<void>.delayed(_writeRetryDelay);
+      }
+    }
   }
 
   /// Drops the link and stops the operating system from re-establishing it.
   Future<void> disconnect() async {
     _watching = false;
+    _linkWasUp = false;
     _linkGeneration++;
     final waiter = _sessionReady;
     _sessionReady = null;

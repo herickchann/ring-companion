@@ -20,7 +20,7 @@ Target supplied by the owner: RT09_V3.1 / RT09_3.10.22_260420. On October 19, 20
 | Daily action/reminders | Prioritized evidence, snooze/dismiss and persistent cooldowns; OS bedtime/caffeine reminders | Phone notification permission, restart, locked delivery and time-zone changes require physical acceptance; rolling horizon is seven days |
 | Experiments | Fixed habit and outcome; 14-day baseline and habit periods; adherence, travel/unwell exclusions and mean difference | At least seven usable baseline and seven adherent outcome days, completed period; observational association only |
 | Gestures/cycle | Gesture tools remain experimental; descriptive temperature trends and period journal; automatic cycle phase unknown | Hardware stream and scientific validation are incomplete; no fertility, ovulation or contraception feature |
-| Diagnostics | Opt-in 15-minute/1-MB capture, three-file retention, redaction, parser counts and replay CLI | Real captures and per-stream cadence/retention audit still needed; no automatic probing or temperature routing change |
+| Diagnostics | Opt-in 45-minute/1-MB capture, three-file retention, redaction, parser counts and replay CLI | Real captures and per-stream cadence/retention audit still needed; no automatic probing or temperature routing change |
 | Health sharing | Optional Apple Health / Health Connect sharing and explicit 30-day workout import | Real-device authorization, repeated sync, revocation and deletion behavior. Imports deduplicate by source record and session overlap |
 | Firmware | Installed version and hardware details | Update tooling deliberately excluded from normal builds |
 

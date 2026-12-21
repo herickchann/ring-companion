@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:ring_companion/data/colmi/colmi_constants.dart';
 import 'package:ring_companion/data/colmi/parsers/parse_result.dart';
+import 'package:ring_companion/data/colmi/ring_clock.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 
 /// Decodes the activity log (`0x43`).
@@ -14,7 +15,10 @@ import 'package:ring_companion/domain/models/samples.dart';
 /// matching the packets that arrive. So nothing is collapsed on the way in —
 /// each row is a full hour's steps, timestamped at the top of the hour.
 class ActivityLogParser {
-  StreamParseResult<ActivityInterval> parse(Uint8List packet) {
+  StreamParseResult<ActivityInterval> parse(
+    Uint8List packet, {
+    RingClock ringClock = const RingClock(),
+  }) {
     final marker = packet[1] & 0xff;
     if (marker == 0xff) return const StreamParseResult.noData();
     // 0xF0 is a content-free preamble packet.
@@ -29,12 +33,9 @@ class ActivityLogParser {
       return const StreamParseResult.progress([]);
     }
 
-    final timestamp = DateTime(
-      year,
-      month,
-      day,
-      quarterIndex ~/ 4,
-      (quarterIndex % 4) * ColmiLimits.activityIntervalMinutes,
+    final timestamp = ringClock.resolve(
+      DateTime(year, month, day),
+      quarterIndex * ColmiLimits.activityIntervalMinutes,
     );
 
     final calories = packet[7] | (packet[8] << 8);
@@ -81,7 +82,11 @@ class HeartRateLogParser {
     _intervalMinutes = ColmiLimits.heartRateIntervalMinutes;
   }
 
-  StreamParseResult<HeartRateSample> parse(Uint8List packet, DateTime day) {
+  StreamParseResult<HeartRateSample> parse(
+    Uint8List packet,
+    DateTime day, {
+    RingClock ringClock = const RingClock(),
+  }) {
     final packetNumber = packet[1] & 0xff;
 
     if (packetNumber == ColmiLimits.emptyLogMarker) {
@@ -105,7 +110,6 @@ class HeartRateLogParser {
           _intervalMinutes;
     }
 
-    final midnight = DateTime(day.year, day.month, day.day);
     final samples = <HeartRateSample>[];
     for (var i = startIndex; i < packet.length - 1; i++) {
       final bpm = packet[i] & 0xff;
@@ -120,7 +124,7 @@ class HeartRateLogParser {
       if (minuteOfDay >= ColmiLimits.minutesPerDay) break;
       samples.add(
         HeartRateSample(
-          timestamp: midnight.add(Duration(minutes: minuteOfDay)),
+          timestamp: ringClock.resolve(day, minuteOfDay),
           bpm: bpm,
         ),
       );
@@ -175,8 +179,9 @@ class HeartRateLogParser {
 class HalfHourLogParser {
   StreamParseResult<({DateTime timestamp, int value})> parse(
     Uint8List packet,
-    DateTime day,
-  ) {
+    DateTime day, {
+    RingClock ringClock = const RingClock(),
+  }) {
     final packetNumber = packet[1] & 0xff;
 
     if (packetNumber == ColmiLimits.emptyLogMarker) {
@@ -198,7 +203,6 @@ class HalfHourLogParser {
           ColmiLimits.halfHourIntervalMinutes;
     }
 
-    final midnight = DateTime(day.year, day.month, day.day);
     final samples = <({DateTime timestamp, int value})>[];
     for (var i = startIndex; i < packet.length - 1; i++) {
       final value = packet[i] & 0xff;
@@ -208,7 +212,7 @@ class HalfHourLogParser {
           (i - startIndex) * ColmiLimits.halfHourIntervalMinutes;
       if (minuteOfDay >= 1440) break;
       samples.add((
-        timestamp: midnight.add(Duration(minutes: minuteOfDay)),
+        timestamp: ringClock.resolve(day, minuteOfDay),
         value: value,
       ));
     }
