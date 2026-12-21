@@ -9,7 +9,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>RingBuddy writes your ring's sleep, heart rate and activity to Apple Health so it joins the rest of your health record.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>RingBuddy needs Health access to keep the data it has already written up to date.</string>
+	<string>RingBuddy reads recent workouts when you choose to import them from Apple Health.</string>
 	<key>UIBackgroundModes</key>
 	<array><string>bluetooth-central</string></array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

@@ -4468,6 +4468,17 @@ class $WorkoutsTable extends Workouts
     requiredDuringInsert: false,
     defaultValue: const Constant('steps'),
   );
+  static const VerificationMeta _healthRecordKeyMeta = const VerificationMeta(
+    'healthRecordKey',
+  );
+  @override
+  late final GeneratedColumn<String> healthRecordKey = GeneratedColumn<String>(
+    'health_record_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _confirmedMeta = const VerificationMeta(
     'confirmed',
   );
@@ -4547,6 +4558,7 @@ class $WorkoutsTable extends Workouts
     autoDetected,
     peakHeartRate,
     origin,
+    healthRecordKey,
     confirmed,
     dismissed,
     confidence,
@@ -4634,6 +4646,15 @@ class $WorkoutsTable extends Workouts
         origin.isAcceptableOrUnknown(data['origin']!, _originMeta),
       );
     }
+    if (data.containsKey('health_record_key')) {
+      context.handle(
+        _healthRecordKeyMeta,
+        healthRecordKey.isAcceptableOrUnknown(
+          data['health_record_key']!,
+          _healthRecordKeyMeta,
+        ),
+      );
+    }
     if (data.containsKey('confirmed')) {
       context.handle(
         _confirmedMeta,
@@ -4715,6 +4736,10 @@ class $WorkoutsTable extends Workouts
         DriftSqlType.string,
         data['${effectivePrefix}origin'],
       )!,
+      healthRecordKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}health_record_key'],
+      ),
       confirmed: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}confirmed'],
@@ -4762,6 +4787,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
   /// How the session came to be on record, by `WorkoutOrigin` name. Decides
   /// what a re-sync may do to it: see `AppDatabase.replaceWorkoutsForDay`.
   final String origin;
+  final String? healthRecordKey;
 
   /// The wearer has said what this was, so `kind` is theirs rather than a
   /// guess, and the session is something the classifier learns from.
@@ -4792,6 +4818,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     required this.autoDetected,
     this.peakHeartRate,
     required this.origin,
+    this.healthRecordKey,
     required this.confirmed,
     required this.dismissed,
     this.confidence,
@@ -4814,6 +4841,9 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       map['peak_heart_rate'] = Variable<int>(peakHeartRate);
     }
     map['origin'] = Variable<String>(origin);
+    if (!nullToAbsent || healthRecordKey != null) {
+      map['health_record_key'] = Variable<String>(healthRecordKey);
+    }
     map['confirmed'] = Variable<bool>(confirmed);
     map['dismissed'] = Variable<bool>(dismissed);
     if (!nullToAbsent || confidence != null) {
@@ -4839,6 +4869,9 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           ? const Value.absent()
           : Value(peakHeartRate),
       origin: Value(origin),
+      healthRecordKey: healthRecordKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(healthRecordKey),
       confirmed: Value(confirmed),
       dismissed: Value(dismissed),
       confidence: confidence == null && nullToAbsent
@@ -4864,6 +4897,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       autoDetected: serializer.fromJson<bool>(json['autoDetected']),
       peakHeartRate: serializer.fromJson<int?>(json['peakHeartRate']),
       origin: serializer.fromJson<String>(json['origin']),
+      healthRecordKey: serializer.fromJson<String?>(json['healthRecordKey']),
       confirmed: serializer.fromJson<bool>(json['confirmed']),
       dismissed: serializer.fromJson<bool>(json['dismissed']),
       confidence: serializer.fromJson<double?>(json['confidence']),
@@ -4886,6 +4920,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
       'autoDetected': serializer.toJson<bool>(autoDetected),
       'peakHeartRate': serializer.toJson<int?>(peakHeartRate),
       'origin': serializer.toJson<String>(origin),
+      'healthRecordKey': serializer.toJson<String?>(healthRecordKey),
       'confirmed': serializer.toJson<bool>(confirmed),
       'dismissed': serializer.toJson<bool>(dismissed),
       'confidence': serializer.toJson<double?>(confidence),
@@ -4904,6 +4939,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     bool? autoDetected,
     Value<int?> peakHeartRate = const Value.absent(),
     String? origin,
+    Value<String?> healthRecordKey = const Value.absent(),
     bool? confirmed,
     bool? dismissed,
     Value<double?> confidence = const Value.absent(),
@@ -4923,6 +4959,9 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
         ? peakHeartRate.value
         : this.peakHeartRate,
     origin: origin ?? this.origin,
+    healthRecordKey: healthRecordKey.present
+        ? healthRecordKey.value
+        : this.healthRecordKey,
     confirmed: confirmed ?? this.confirmed,
     dismissed: dismissed ?? this.dismissed,
     confidence: confidence.present ? confidence.value : this.confidence,
@@ -4946,6 +4985,9 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           ? data.peakHeartRate.value
           : this.peakHeartRate,
       origin: data.origin.present ? data.origin.value : this.origin,
+      healthRecordKey: data.healthRecordKey.present
+          ? data.healthRecordKey.value
+          : this.healthRecordKey,
       confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
       dismissed: data.dismissed.present ? data.dismissed.value : this.dismissed,
       confidence: data.confidence.present
@@ -4972,6 +5014,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           ..write('autoDetected: $autoDetected, ')
           ..write('peakHeartRate: $peakHeartRate, ')
           ..write('origin: $origin, ')
+          ..write('healthRecordKey: $healthRecordKey, ')
           ..write('confirmed: $confirmed, ')
           ..write('dismissed: $dismissed, ')
           ..write('confidence: $confidence, ')
@@ -4992,6 +5035,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
     autoDetected,
     peakHeartRate,
     origin,
+    healthRecordKey,
     confirmed,
     dismissed,
     confidence,
@@ -5011,6 +5055,7 @@ class WorkoutRow extends DataClass implements Insertable<WorkoutRow> {
           other.autoDetected == this.autoDetected &&
           other.peakHeartRate == this.peakHeartRate &&
           other.origin == this.origin &&
+          other.healthRecordKey == this.healthRecordKey &&
           other.confirmed == this.confirmed &&
           other.dismissed == this.dismissed &&
           other.confidence == this.confidence &&
@@ -5028,6 +5073,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
   final Value<bool> autoDetected;
   final Value<int?> peakHeartRate;
   final Value<String> origin;
+  final Value<String?> healthRecordKey;
   final Value<bool> confirmed;
   final Value<bool> dismissed;
   final Value<double?> confidence;
@@ -5044,6 +5090,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     this.autoDetected = const Value.absent(),
     this.peakHeartRate = const Value.absent(),
     this.origin = const Value.absent(),
+    this.healthRecordKey = const Value.absent(),
     this.confirmed = const Value.absent(),
     this.dismissed = const Value.absent(),
     this.confidence = const Value.absent(),
@@ -5061,6 +5108,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     this.autoDetected = const Value.absent(),
     this.peakHeartRate = const Value.absent(),
     this.origin = const Value.absent(),
+    this.healthRecordKey = const Value.absent(),
     this.confirmed = const Value.absent(),
     this.dismissed = const Value.absent(),
     this.confidence = const Value.absent(),
@@ -5080,6 +5128,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     Expression<bool>? autoDetected,
     Expression<int>? peakHeartRate,
     Expression<String>? origin,
+    Expression<String>? healthRecordKey,
     Expression<bool>? confirmed,
     Expression<bool>? dismissed,
     Expression<double>? confidence,
@@ -5097,6 +5146,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
       if (autoDetected != null) 'auto_detected': autoDetected,
       if (peakHeartRate != null) 'peak_heart_rate': peakHeartRate,
       if (origin != null) 'origin': origin,
+      if (healthRecordKey != null) 'health_record_key': healthRecordKey,
       if (confirmed != null) 'confirmed': confirmed,
       if (dismissed != null) 'dismissed': dismissed,
       if (confidence != null) 'confidence': confidence,
@@ -5117,6 +5167,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     Value<bool>? autoDetected,
     Value<int?>? peakHeartRate,
     Value<String>? origin,
+    Value<String?>? healthRecordKey,
     Value<bool>? confirmed,
     Value<bool>? dismissed,
     Value<double?>? confidence,
@@ -5134,6 +5185,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
       autoDetected: autoDetected ?? this.autoDetected,
       peakHeartRate: peakHeartRate ?? this.peakHeartRate,
       origin: origin ?? this.origin,
+      healthRecordKey: healthRecordKey ?? this.healthRecordKey,
       confirmed: confirmed ?? this.confirmed,
       dismissed: dismissed ?? this.dismissed,
       confidence: confidence ?? this.confidence,
@@ -5174,6 +5226,9 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
     if (origin.present) {
       map['origin'] = Variable<String>(origin.value);
     }
+    if (healthRecordKey.present) {
+      map['health_record_key'] = Variable<String>(healthRecordKey.value);
+    }
     if (confirmed.present) {
       map['confirmed'] = Variable<bool>(confirmed.value);
     }
@@ -5209,6 +5264,7 @@ class WorkoutsCompanion extends UpdateCompanion<WorkoutRow> {
           ..write('autoDetected: $autoDetected, ')
           ..write('peakHeartRate: $peakHeartRate, ')
           ..write('origin: $origin, ')
+          ..write('healthRecordKey: $healthRecordKey, ')
           ..write('confirmed: $confirmed, ')
           ..write('dismissed: $dismissed, ')
           ..write('confidence: $confidence, ')
@@ -11348,6 +11404,7 @@ typedef $$WorkoutsTableCreateCompanionBuilder =
       Value<bool> autoDetected,
       Value<int?> peakHeartRate,
       Value<String> origin,
+      Value<String?> healthRecordKey,
       Value<bool> confirmed,
       Value<bool> dismissed,
       Value<double?> confidence,
@@ -11366,6 +11423,7 @@ typedef $$WorkoutsTableUpdateCompanionBuilder =
       Value<bool> autoDetected,
       Value<int?> peakHeartRate,
       Value<String> origin,
+      Value<String?> healthRecordKey,
       Value<bool> confirmed,
       Value<bool> dismissed,
       Value<double?> confidence,
@@ -11425,6 +11483,11 @@ class $$WorkoutsTableFilterComposer
 
   ColumnFilters<String> get origin => $composableBuilder(
     column: $table.origin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get healthRecordKey => $composableBuilder(
+    column: $table.healthRecordKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11508,6 +11571,11 @@ class $$WorkoutsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get healthRecordKey => $composableBuilder(
+    column: $table.healthRecordKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get confirmed => $composableBuilder(
     column: $table.confirmed,
     builder: (column) => ColumnOrderings(column),
@@ -11576,6 +11644,11 @@ class $$WorkoutsTableAnnotationComposer
   GeneratedColumn<String> get origin =>
       $composableBuilder(column: $table.origin, builder: (column) => column);
 
+  GeneratedColumn<String> get healthRecordKey => $composableBuilder(
+    column: $table.healthRecordKey,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get confirmed =>
       $composableBuilder(column: $table.confirmed, builder: (column) => column);
 
@@ -11638,6 +11711,7 @@ class $$WorkoutsTableTableManager
                 Value<bool> autoDetected = const Value.absent(),
                 Value<int?> peakHeartRate = const Value.absent(),
                 Value<String> origin = const Value.absent(),
+                Value<String?> healthRecordKey = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 Value<bool> dismissed = const Value.absent(),
                 Value<double?> confidence = const Value.absent(),
@@ -11654,6 +11728,7 @@ class $$WorkoutsTableTableManager
                 autoDetected: autoDetected,
                 peakHeartRate: peakHeartRate,
                 origin: origin,
+                healthRecordKey: healthRecordKey,
                 confirmed: confirmed,
                 dismissed: dismissed,
                 confidence: confidence,
@@ -11672,6 +11747,7 @@ class $$WorkoutsTableTableManager
                 Value<bool> autoDetected = const Value.absent(),
                 Value<int?> peakHeartRate = const Value.absent(),
                 Value<String> origin = const Value.absent(),
+                Value<String?> healthRecordKey = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 Value<bool> dismissed = const Value.absent(),
                 Value<double?> confidence = const Value.absent(),
@@ -11688,6 +11764,7 @@ class $$WorkoutsTableTableManager
                 autoDetected: autoDetected,
                 peakHeartRate: peakHeartRate,
                 origin: origin,
+                healthRecordKey: healthRecordKey,
                 confirmed: confirmed,
                 dismissed: dismissed,
                 confidence: confidence,

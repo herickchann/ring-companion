@@ -1,3 +1,4 @@
+import 'package:ring_companion/features/home/recovery_check_in_card.dart';
 import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/entrance.dart';
@@ -178,6 +179,8 @@ class TodayScreen extends ConsumerWidget {
                 icon: const Icon(Icons.tune_rounded),
               ),
             ),
+            const RecoveryCheckInCard(),
+            const Gap(16),
             if (!status.isPaired) ...[_PairPrompt(), const Gap(16)],
             // Offline status stays in the page flow, separate from sync progress.
             const RingConnectionStatus(),

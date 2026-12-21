@@ -4,9 +4,8 @@ import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/services/baseline_engine.dart';
 
-/// The four overnight readings that move together when the body is fighting
-/// something: it runs warmer, the heart works harder at rest, HRV falls and
-/// oxygen slips.
+/// Candidate deviations. These signs are not specific to illness; oxygen
+/// range summaries remain descriptive and are excluded from verdicts.
 enum BodySignal {
   temperature(BaselineMetric.skinTemperature, 'temperature', rises: true),
   restingHeartRate(
@@ -73,7 +72,7 @@ class SignalReading {
     double? value,
     MetricBaseline baseline,
   ) {
-    if (value == null || !baseline.isUsable) return null;
+    if (value == null || !value.isFinite || !baseline.isUsable) return null;
     final direction = signal.rises ? 1 : -1;
     final strainZ = baseline.zScore(value) * direction;
     final strainChange = (value - baseline.typical) * direction;
@@ -114,8 +113,7 @@ class PersonalWarning {
 
   final BodySignal signal;
 
-  /// A change this size in [signal] counts on its own, without a second
-  /// signal agreeing.
+  /// Historical descriptive threshold. Never used to override corroboration.
   final double threshold;
 }
 
@@ -141,8 +139,8 @@ class NightAssessment {
 
   final bool isStrained;
 
-  /// Strained on the strength of the wearer's own early-warning signal
-  /// alone, rather than two signals agreeing.
+  /// Retained for historical presentation; current assessments never use a
+  /// personal illness pattern to establish strain.
   final bool matchesPattern;
 
   List<SignalReading> get counted =>
@@ -151,7 +149,9 @@ class NightAssessment {
   List<SignalReading> get off => counted.where((r) => r.isOff).toList();
 
   /// Two signals is the least that can agree with each other.
-  bool get isReadable => counted.length >= StrainWatch.minimumSignals;
+  bool get isReadable =>
+      counted.any((r) => r.signal == BodySignal.restingHeartRate) &&
+      counted.any((r) => r.signal == BodySignal.temperature);
 
   SignalReading? reading(BodySignal signal) =>
       readings.where((r) => r.signal == signal).firstOrNull;
@@ -208,21 +208,12 @@ class StrainReport {
       level == StrainLevel.settling;
 }
 
-/// Watches for nights when several of the body's signals leave their usual
-/// range together, and for runs of them.
-///
-/// Readiness already weighs temperature, heart rate and HRV, but one night at
-/// a time and one signal at a time, so a single warm night and the fifth warm
-/// night in a row read the same. Neither is how strain shows up. One signal
-/// off is usually the room, the duvet or a loose fit; two off together on
-/// the same night is much harder to explain away; and the same thing night
-/// after night is the pattern that comes before most colds.
-///
-/// This is a pattern in your own record, not a diagnosis. The wording says
-/// "off your usual" and names the ordinary causes alongside illness, because
-/// a late night out produces exactly the same signature.
+/// Descriptive cross-signal anomalies, not illness predictions. Require
+/// temperature plus cardiac corroboration and complete calendar continuity.
+/// Thresholds are engineering hypotheses awaiting exact-device validation.
 class StrainWatch {
   const StrainWatch([this._baselines = const BaselineEngine()]);
+  static const algorithm = 'strain-v2';
 
   final BaselineEngine _baselines;
 
@@ -259,25 +250,37 @@ class StrainWatch {
     Set<DateTime> unwellDays = const {},
     Set<DateTime> raisedTemperatureDays = const {},
     Map<DateTime, Set<DayTagKind>> tags = const {},
-    PersonalWarning? warning,
+    DateTime? asOf,
   }) {
+    final byDay = <DateTime, DailyMetrics>{};
+    for (final day in history) {
+      byDay.putIfAbsent(startOfDay(day.date), () => day);
+    }
+    final anchor = startOfDay(
+      asOf ??
+          (byDay.isEmpty
+              ? DateTime.now()
+              : byDay.keys.reduce((a, b) => a.isAfter(b) ? a : b)),
+    );
+    final window = [
+      for (var i = 0; i < nights; i++)
+        DateTime(anchor.year, anchor.month, anchor.day - i),
+    ];
     final assessed = [
-      for (final day in history.take(nights))
+      for (final date in window)
+        // Calendar gaps stay gaps; old observations cannot move into today.
+        // The baseline engine excludes the evaluated day and all future days.
         _assessNight(
-          day,
+          byDay[date] ?? DailyMetrics(date: date),
           history,
           unwellDays: unwellDays,
-          temperatureExplained: raisedTemperatureDays.contains(
-            startOfDay(day.date),
-          ),
-          warning: warning,
+          temperatureExplained: raisedTemperatureDays.contains(date),
         ),
     ];
 
-    // Only last night or the one before counts as current. A verdict on a
-    // night four days ago is history, not news.
+    // Only the requested calendar night's assessment counts as current.
     final latestIndex = assessed
-        .take(2)
+        .take(1)
         .toList()
         .indexWhere((night) => night.isReadable);
     if (latestIndex < 0) {
@@ -286,12 +289,12 @@ class StrainWatch {
         level: StrainLevel.unknown,
         nights: assessed,
         streak: 0,
-        headline: 'Not enough to read yet',
+        headline: 'Not enough recent signals',
         caption: learning ? 'Learning your usual' : 'No recent nights',
         sentence: learning
             ? 'This compares each night against your usual, which takes '
                   'about a week of nights to learn.'
-            : 'The last two nights did not record enough to compare. Wear '
+            : 'The latest night needs usable resting heart rate and temperature. Wear '
                   'the ring snugly overnight and sync in the morning.',
       );
     }
@@ -330,7 +333,7 @@ class StrainWatch {
           caption: 'Last night was off your usual',
           sentence:
               'Last night: $changes.$pattern One '
-              'night is often nothing — '
+              'night cannot establish a cause — '
               '${explanation ?? 'a late meal, alcohol or a hard day can do '
                       'it'} — so see whether tonight settles.$setAsideNote',
         );
@@ -340,7 +343,7 @@ class StrainWatch {
         level: StrainLevel.strained,
         nights: assessed,
         streak: streak,
-        headline: 'Your body looks strained',
+        headline: 'Persistent changes from your usual',
         caption: 'Off your usual for $streak nights',
         sentence:
             '${_capitalised(_numberWord(streak))} nights running, your '
@@ -358,7 +361,29 @@ class StrainWatch {
         .skip(clearRun)
         .takeWhile((night) => night.isStrained)
         .length;
-    if (priorRun >= 2 && clearRun <= _settlingNights) {
+    final priorSignals = {
+      for (final night in readable.skip(clearRun).take(priorRun))
+        for (final reading in night.off) reading.signal,
+    };
+    final comparable = readable
+        .take(clearRun)
+        .every(
+          (night) => priorSignals.every(
+            (signal) => night.counted.any((r) => r.signal == signal),
+          ),
+        );
+    if (priorRun >= 2 && clearRun <= _settlingNights && !comparable) {
+      return StrainReport(
+        level: StrainLevel.unknown,
+        nights: assessed,
+        streak: 0,
+        headline: 'Recovery is not yet clear',
+        caption: 'Some earlier signals are missing',
+        sentence:
+            'A signal that changed earlier is unavailable. Missing readings cannot establish a return to your usual range.',
+      );
+    }
+    if (priorRun >= 2 && clearRun <= _settlingNights && comparable) {
       return StrainReport(
         level: StrainLevel.settling,
         nights: assessed,
@@ -379,11 +404,11 @@ class StrainWatch {
       headline: 'Within your usual range',
       caption: 'Within your usual range',
       sentence: latest.off.isEmpty
-          ? 'Every signal the ring read last night sat within your usual '
+          ? 'The signals used in this comparison sat within your usual '
                 'range.$setAsideNote'
-          : 'Last night your ${latest.off.single.signal.label} was off your '
-                'usual, but nothing else agreed, and one signal alone is '
-                'usually the room or the fit.$setAsideNote',
+          : 'Last night your ${_join(latest.off.map((r) => r.signal.label))} was off your '
+                'usual, but independent signals did not agree; this is '
+                'not enough to identify a cause.$setAsideNote',
     );
   }
 
@@ -392,7 +417,6 @@ class StrainWatch {
     List<DailyMetrics> history, {
     required Set<DateTime> unwellDays,
     required bool temperatureExplained,
-    required PersonalWarning? warning,
   }) {
     final readings = [
       for (final signal in BodySignal.values)
@@ -407,22 +431,33 @@ class StrainWatch {
           ),
         ),
     ];
-    final setAside = {if (temperatureExplained) BodySignal.temperature};
+    // Hourly oxygen range midpoints are not validated saturation observations.
+    final setAside = {
+      BodySignal.spO2,
+      if (temperatureExplained) BodySignal.temperature,
+    };
 
     final counted = readings.where((r) => !setAside.contains(r.signal));
     final off = counted.where((r) => r.isOff).toList();
-    final readable = counted.length >= minimumSignals;
-    // The wearer's own early-warning signal can stand in for the second
-    // signal, but only at the size it reached before past illnesses.
-    // Personal illness history remains descriptive. Two episodes cannot
-    // establish a predictive single-signal warning.
+    final readable =
+        counted.any((r) => r.signal == BodySignal.restingHeartRate) &&
+        counted.any((r) => r.signal == BodySignal.temperature);
+    // Cardiac indices are correlated: require a temperature change as well.
+    // Learned illness patterns remain descriptive and never override this gate.
+    final corroborated =
+        off.any((r) => r.signal == BodySignal.temperature) &&
+        off.any(
+          (r) =>
+              r.signal == BodySignal.restingHeartRate ||
+              r.signal == BodySignal.hrv,
+        );
     const matchesPattern = false;
 
     return NightAssessment(
       date: day.date,
       readings: readings,
       setAside: setAside,
-      isStrained: readable && (off.length >= minimumSignals || matchesPattern),
+      isStrained: readable && corroborated,
       matchesPattern: matchesPattern,
     );
   }
@@ -451,8 +486,8 @@ class StrainWatch {
     if (found.isEmpty) return null;
     final labels = _join(found.map((kind) => '“${kind.label}”'));
     return run.length == 1
-        ? 'you tagged $labels, which can do exactly this'
-        : 'you tagged $labels around these nights, which can do exactly this';
+        ? 'you tagged $labels, which may accompany these changes'
+        : 'you tagged $labels around these nights, which may accompany these changes';
   }
 
   static String _join(Iterable<String> parts) {

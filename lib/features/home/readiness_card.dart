@@ -58,6 +58,13 @@ class ReadinessCard extends StatelessWidget {
                             : 'Wear your ring overnight. Your personal baseline builds with seven nights of sleep.',
                         style: theme.textTheme.bodySmall,
                       ),
+                      if (score.evidence != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          score.evidence!.summary,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Text(
                         'View recovery details  →',

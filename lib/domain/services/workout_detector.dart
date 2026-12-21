@@ -37,8 +37,8 @@ class DetectedWorkout {
 
   final WorkoutOrigin origin;
 
-  /// Whether the wearer has said what this was. Only confirmed sessions are
-  /// learned from.
+  /// Whether the session was labelled by the wearer or imported from a health store.
+  /// Classifier training also requires ring-derived features.
   final bool confirmed;
 
   /// How far ahead of the other kinds the answer was, for a guess. Null for

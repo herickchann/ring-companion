@@ -1,5 +1,3 @@
-import 'package:ring_companion/domain/models/samples.dart';
-import 'package:ring_companion/domain/services/heart_rate_quality.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/scores.dart';
@@ -244,6 +242,18 @@ class ScoreEngine {
 
   // -------------------------------------------------------------- readiness
 
+  static const readinessAlgorithm = 'readiness-v4';
+
+  // Engineering weights, not fitted clinical coefficients. Related HRV and
+  // HR-timing terms are deliberately not counted a second time.
+  static const readinessWeights = {
+    'Resting heart rate': 35.0,
+    'Ring HRV deviation': 10.0,
+    'Skin temperature': 20.0,
+    'Last night': 25.0,
+    'Sleep balance': 10.0,
+  };
+
   DailyScore readinessScore({
     required DailyMetrics today,
     required DailyMetrics? yesterday,
@@ -253,6 +263,153 @@ class ScoreEngine {
     required DailyScore sleep,
     required int nightsRecorded,
   }) {
+    final contributors = <ScoreContributor>[];
+    final notes = <String>[];
+    final counts = <int>[];
+    void signal(
+      String key,
+      String label,
+      double? value,
+      double Function(double z, double delta) ratio,
+      String unit,
+    ) {
+      final baseline = baselines[key];
+      if (value == null || !value.isFinite || baseline?.isUsable != true) {
+        notes.add(
+          '$label: ${value == null || !value.isFinite ? 'no qualifying overnight value' : 'insufficient or invalid personal baseline'}.',
+        );
+        return;
+      }
+      counts.add(baseline!.sampleCount);
+      final z = baseline.zScore(value);
+      final delta = value - baseline.typical;
+      final weight = readinessWeights[label]!;
+      contributors.add(
+        ScoreContributor(
+          label: label,
+          earned: weight * ratio(z, delta),
+          weight: weight,
+          detail:
+              '${value.toStringAsFixed(1)} $unit; ${_signed(delta)} vs your '
+              '${baseline.typical.toStringAsFixed(1)} baseline (${baseline.sampleCount} days)',
+          value: value,
+          baseline: baseline.typical,
+        ),
+      );
+    }
+
+    signal(
+      BaselineMetric.restingHeartRate,
+      'Resting heart rate',
+      today.restingHeartRate,
+      (z, delta) {
+        if (z < -3) {
+          notes.add(
+            'Resting heart rate is unusually low; check the readings and how you feel.',
+          );
+        }
+        return z < -3
+            ? _deviation(z / 3)
+            : _rampDown(z).clamp(0, .9).toDouble();
+      },
+      'bpm',
+    );
+    signal(BaselineMetric.hrv, 'Ring HRV deviation', today.averageHrv, (
+      z,
+      delta,
+    ) {
+      if (z > 2) {
+        notes.add(
+          'Ring HRV is unusually high. Higher is not always better; this is a vendor index.',
+        );
+      }
+      return z > 2
+          ? (.8 - (z - 2) * .2).clamp(0, .8).toDouble()
+          : _rampUp(z).clamp(0, .8).toDouble();
+    }, 'vendor units');
+    signal(
+      BaselineMetric.skinTemperature,
+      'Skin temperature',
+      today.skinTemperature,
+      (z, delta) {
+        // A deadband prevents tiny stable-sensor changes from dominating the score.
+        // 0.3 C is provisional and must be checked against exact-ring repeatability.
+        final departure = delta.abs() <= .3
+            ? 0.0
+            : (delta.abs() - .3) /
+                  baselines[BaselineMetric.skinTemperature]!.standardDeviation;
+        return _deviation(departure);
+      },
+      '°C',
+    );
+    if (today.sleep?.isUsable == true &&
+        today.sleep!.night ==
+            DateTime(today.date.year, today.date.month, today.date.day) &&
+        profile.sleepGoalMinutes > 0) {
+      final minutes = today.sleep!.asleepMinutes;
+      contributors.add(
+        ScoreContributor(
+          label: 'Last night',
+          weight: 25,
+          earned: 25 * _ratio(minutes, profile.sleepGoalMinutes),
+          detail:
+              '$minutes minutes asleep against your ${profile.sleepGoalMinutes}-minute goal; estimated sleep duration, not stage quality',
+          value: minutes.toDouble(),
+          baseline: profile.sleepGoalMinutes.toDouble(),
+        ),
+      );
+    }
+    final start = DateTime(
+      today.date.year,
+      today.date.month,
+      today.date.day - 14,
+    );
+    final unique = <DateTime, DailyMetrics>{};
+    for (final day in recent) {
+      final date = DateTime(day.date.year, day.date.month, day.date.day);
+      if (!date.isBefore(start) &&
+          date.isBefore(today.date) &&
+          day.sleep?.isUsable == true) {
+        unique.putIfAbsent(date, () => day);
+      }
+    }
+    if (unique.length >= 7 && profile.sleepGoalMinutes > 0) {
+      final minutes =
+          unique.values
+              .map(
+                (d) => SleepScheduleService.unionSleepMinutes([
+                  d.sleep!,
+                  ...d.naps.where((n) => n.napConfirmed && n.isUsable),
+                ]),
+              )
+              .reduce((a, b) => a + b) /
+          unique.length;
+      contributors.add(
+        ScoreContributor(
+          label: 'Sleep balance',
+          weight: 10,
+          earned: 10 * _ratio(minutes, profile.sleepGoalMinutes),
+          detail:
+              '${minutes.round()} minutes average across ${unique.length} of 14 prior nights; missing nights are unknown',
+          value: minutes,
+          baseline: profile.sleepGoalMinutes.toDouble(),
+        ),
+      );
+    }
+    final weight = contributors.fold(0.0, (sum, c) => sum + c.weight);
+    final evidence = ReadinessEvidence(
+      availableWeight: weight,
+      baselineDays: counts.isEmpty ? 0 : counts.reduce((a, b) => a < b ? a : b),
+      missing: readinessWeights.keys
+          .where((label) => !contributors.any((c) => c.label == label))
+          .toList(),
+      notes: notes,
+      sleepEnd: today.sleep?.end,
+      coverage: today.overnightCoverage.values.toList(),
+      heartCoverage:
+          today.nightHeartRateSummary ??
+          today.restingHeartRateUnavailableReason,
+    );
     if (nightsRecorded < requiredNights) {
       return DailyScore.unavailable(
         kind: ScoreKind.readiness,
@@ -260,269 +417,49 @@ class ScoreEngine {
         availability: ScoreAvailability.buildingBaseline,
         nightsRecorded: nightsRecorded,
         nightsRequired: requiredNights,
+        algorithm: readinessAlgorithm,
+        evidence: evidence,
         summary:
-            'Building your baseline — '
-            '$nightsRecorded of $requiredNights nights.',
+            'Building your baseline — $nightsRecorded of $requiredNights nights.',
       );
     }
-
-    final qualifiedCardio =
-        (today.restingHeartRate != null &&
-            baselines[BaselineMetric.restingHeartRate]?.isUsable == true) ||
-        (today.averageHrv != null &&
-            baselines[BaselineMetric.hrv]?.isUsable == true);
-    if (today.sleep?.isUsable != true || !qualifiedCardio) {
+    // Vendor HRV alone cannot substitute for the core overnight heart signal.
+    if (!contributors.any((c) => c.label == 'Resting heart rate') ||
+        !contributors.any((c) => c.label == 'Last night') ||
+        weight < 60) {
       return DailyScore.unavailable(
         kind: ScoreKind.readiness,
         date: today.date,
         availability: ScoreAvailability.noData,
-        summary: 'Sync a night of sleep and heart data to estimate readiness.',
+        algorithm: readinessAlgorithm,
+        nightsRecorded: nightsRecorded,
+        evidence: evidence,
+        summary:
+            'A usable sleep record and overnight resting heart rate with a personal baseline are needed.',
       );
     }
-    final contributors = <ScoreContributor>[];
-
-    final restingHeartRate = today.restingHeartRate;
-    final rhrBaseline = baselines[BaselineMetric.restingHeartRate];
-    if (restingHeartRate != null &&
-        rhrBaseline != null &&
-        rhrBaseline.isUsable) {
-      final z = rhrBaseline.zScore(restingHeartRate);
-      contributors.add(
-        ScoreContributor(
-          label: 'Resting heart rate',
-          earned: 20 * (z < -3 ? _deviation(z / 3) : _rampDown(z)),
-          weight: 20,
-          detail:
-              '${restingHeartRate.round()} bpm, '
-              '${_signed(restingHeartRate - rhrBaseline.typical, decimals: 0)} '
-              'vs your ${rhrBaseline.typical.round()} bpm baseline',
-          value: restingHeartRate,
-          baseline: rhrBaseline.typical,
-        ),
-      );
-    }
-
-    final hrv = today.averageHrv;
-    final hrvBaseline = baselines[BaselineMetric.hrv];
-    if (hrv != null && hrvBaseline != null && hrvBaseline.isUsable) {
-      final z = hrvBaseline.zScore(hrv);
-      contributors.add(
-        ScoreContributor(
-          label: 'Ring HRV deviation',
-          earned: 15 * _rampUp(z),
-          weight: 15,
-          detail:
-              '${hrv.round()} vendor units, '
-              '${_signed(hrv - hrvBaseline.typical, decimals: 0, unit: ' units')} '
-              'vs baseline',
-          value: hrv,
-          baseline: hrvBaseline.typical,
-        ),
-      );
-    }
-
-    final recentStart = DateTime(
-      today.date.year,
-      today.date.month,
-      today.date.day - 14,
-    );
-    final recentHrv = recent
-        .where(
-          (d) =>
-              !d.date.isBefore(recentStart) &&
-              d.date.isBefore(today.date) &&
-              d.averageHrv != null,
-        )
-        .map((d) => d.averageHrv!)
-        .toList();
-    if (recentHrv.length >= 7 && hrvBaseline != null && hrvBaseline.isUsable) {
-      final average = recentHrv.reduce((a, b) => a + b) / recentHrv.length;
-      contributors.add(
-        ScoreContributor(
-          label: 'Recent Ring HRV',
-          earned: 5 * _rampUp(hrvBaseline.zScore(average)),
-          weight: 5,
-          detail:
-              '${recentHrv.length} of 14 prior days; ${average.round()} vendor units against ${hrvBaseline.typical.round()}',
-          value: average,
-          baseline: hrvBaseline.typical,
-        ),
-      );
-    }
-    final temperature = today.skinTemperature;
-    final tempBaseline = baselines[BaselineMetric.skinTemperature];
-    if (temperature != null && tempBaseline != null && tempBaseline.isUsable) {
-      final z = tempBaseline.zScore(temperature);
-      final delta = temperature - tempBaseline.typical;
-      contributors.add(
-        ScoreContributor(
-          label: 'Skin temperature',
-          earned: 15 * _deviation(z),
-          weight: 15,
-          // Absolute finger temperature means nothing; the deviation does.
-          detail: '${_signed(delta, unit: ' °C')} from your baseline',
-          value: temperature,
-          baseline: tempBaseline.typical,
-        ),
-      );
-    }
-
-    if (sleep.isReady) {
-      contributors.add(
-        ScoreContributor(
-          label: 'Last night',
-          earned: 15 * _ratio(sleep.value, 85),
-          weight: 15,
-          detail: 'Sleep score ${sleep.value}',
-          value: sleep.value.toDouble(),
-          baseline: 85,
-        ),
-      );
-    }
-
-    final sleepBalance = _sleepBalance(recent, profile);
-    if (sleepBalance != null) contributors.add(sleepBalance);
-
-    final strain = _previousDayStrain(yesterday, baselines);
-    if (strain != null) contributors.add(strain);
-
-    final recovery = _recoveryIndex(today);
-    if (recovery != null) contributors.add(recovery);
-
-    return _assemble(
+    final value =
+        (100 * contributors.fold(0.0, (sum, c) => sum + c.earned) / weight)
+            .round()
+            .clamp(0, 100);
+    final weakest = [...contributors]
+      ..sort((a, b) => a.ratio.compareTo(b.ratio));
+    final low = weakest.first;
+    final sleepLimited =
+        low.label == 'Last night' || low.label == 'Sleep balance';
+    return DailyScore(
       kind: ScoreKind.readiness,
       date: today.date,
+      value: value,
       contributors: contributors,
+      availability: ScoreAvailability.ready,
       nightsRecorded: nightsRecorded,
-      summarise: (value) => _readinessSummary(value, contributors),
-    );
-  }
-
-  String _readinessSummary(int value, List<ScoreContributor> contributors) {
-    // Lead with the weakest real signal rather than a generic sentiment.
-    final sorted = [...contributors]
-      ..sort((a, b) => a.ratio.compareTo(b.ratio));
-    final weakest = sorted.firstOrNull;
-
-    if (value >= 85) {
-      return 'Your available signals are near your baseline. Check how you feel before planning today.';
-    }
-    if (weakest != null && weakest.ratio < 0.55) {
-      return switch (weakest.label) {
-        'Ring HRV deviation' =>
-          '${weakest.detail}. This is below your usual range; consider a gentler day.',
-        'Resting heart rate' => '${weakest.detail}. Consider an easy day.',
-        'Skin temperature' =>
-          '${weakest.detail} — skin temperature can vary with fit, environment and recovery.',
-        'Last night' => 'Short on recovery sleep. Keep today light.',
-        _ => '${weakest.label} is below your baseline: ${weakest.detail}.',
-      };
-    }
-    return 'Close to your baseline across the board.';
-  }
-
-  ScoreContributor? _sleepBalance(
-    List<DailyMetrics> recent,
-    UserProfile profile,
-  ) {
-    if (recent.isEmpty) return null;
-    final anchor = recent
-        .map((d) => d.date)
-        .reduce((a, b) => a.isAfter(b) ? a : b);
-    final start = DateTime(anchor.year, anchor.month, anchor.day - 13);
-    final nights = recent
-        .where((d) => !d.date.isBefore(start) && d.sleep?.isUsable == true)
-        .map(
-          (d) => SleepScheduleService.unionSleepMinutes([
-            d.sleep!,
-            ...d.naps.where((n) => n.napConfirmed && n.isUsable),
-          ]),
-        )
-        .toList();
-    if (nights.length < 7) return null;
-
-    final average = nights.reduce((a, b) => a + b) / nights.length;
-    return ScoreContributor(
-      label: 'Sleep balance',
-      earned: 10 * _ratio(average, profile.sleepGoalMinutes),
-      weight: 10,
-      detail:
-          '${(average / 60).toStringAsFixed(1)}h average over '
-          '${nights.length} night${nights.length == 1 ? '' : 's'}',
-      value: average,
-      baseline: profile.sleepGoalMinutes.toDouble(),
-    );
-  }
-
-  /// Both a very hard day and a completely sedentary one leave you less ready,
-  /// so this scores the distance from your normal load in either direction.
-  ScoreContributor? _previousDayStrain(
-    DailyMetrics? yesterday,
-    Map<String, MetricBaseline> baselines,
-  ) {
-    if (yesterday == null || yesterday.activityIntervals.isEmpty) return null;
-    final baseline = baselines[BaselineMetric.activeMinutes];
-    if (baseline == null || !baseline.isUsable) return null;
-
-    final z = baseline.zScore(yesterday.activeMinutes.toDouble());
-    return ScoreContributor(
-      label: 'Yesterday',
-      earned: 10 * _deviation(z),
-      weight: 10,
-      detail:
-          '${yesterday.activeMinutes} active minutes vs your usual '
-          '${baseline.typical.round()}',
-      value: yesterday.activeMinutes.toDouble(),
-      baseline: baseline.typical,
-    );
-  }
-
-  /// How early in the night the heart rate settled to its floor. Bottoming out
-  /// in the first half of the night is the signature of good recovery.
-  ScoreContributor? _recoveryIndex(DailyMetrics today) {
-    final session = today.sleep;
-    if (session == null) return null;
-
-    if (today.restingHeartRate == null) return null;
-    final nightSamples = HeartRateQuality.clean(
-      today.overnightHeartRateSamples.where(
-        (s) =>
-            s.source == HeartRateSource.log &&
-            !s.timestamp.isBefore(session.start) &&
-            s.timestamp.isBefore(session.end),
-      ),
-    );
-    if (nightSamples.length < 6) return null;
-    HeartRateSample? lowest;
-    double? lowestMean;
-    for (var i = 0; i < nightSamples.length - 1; i++) {
-      final current = nightSamples[i], next = nightSamples[i + 1];
-      final gap = next.timestamp.difference(current.timestamp).inMinutes;
-      if (gap < 10 || gap > 30) continue;
-      final mean = (current.bpm + next.bpm) / 2;
-      if (lowestMean == null || mean < lowestMean) {
-        lowestMean = mean;
-        lowest = current;
-      }
-    }
-    if (lowest == null) return null;
-
-    final totalMinutes = session.timeInBed.inMinutes;
-    if (totalMinutes <= 0) return null;
-    final elapsed = lowest.timestamp.difference(session.start).inMinutes;
-    final fraction = (elapsed / totalMinutes).clamp(0.0, 1.0);
-    // Reaching the floor at the halfway point or earlier scores full marks.
-    final ratio = (1 - ((fraction - 0.5) / 0.5)).clamp(0.0, 1.0);
-
-    return ScoreContributor(
-      label: 'Recovery index',
-      earned: 10 * ratio,
-      weight: 10,
-      detail:
-          'Lowest sustained heart-rate window began ${(fraction * 100).round()}% '
-          'through the night at ${lowest.bpm} bpm',
-      value: fraction * 100,
-      baseline: 50,
+      nightsRequired: requiredNights,
+      algorithm: readinessAlgorithm,
+      evidence: evidence,
+      summary: low.ratio < .7
+          ? '${sleepLimited ? 'Sleep shortfall' : 'Unusual body signals'}: ${low.detail}. Check how you feel before planning today.'
+          : 'Available sleep and body signals are close to your usual range. Check how you feel before planning today.',
     );
   }
 

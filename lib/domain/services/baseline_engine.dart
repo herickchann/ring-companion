@@ -46,13 +46,19 @@ class BaselineEngine {
     // lands an hour off midnight across a daylight-saving change.
     final start = DateTime(end.year, end.month, end.day - windowDays);
 
-    final values = <double>[
-      for (final day in history)
-        if (!day.date.isBefore(start) &&
-            day.date.isBefore(end) &&
-            !skipping.contains(startOfDay(day.date)))
-          ?day.metric(metric),
-    ];
+    final byDay = <DateTime, double>{};
+    for (final day in history) {
+      final date = startOfDay(day.date);
+      final value = day.metric(metric);
+      if (!date.isBefore(start) &&
+          date.isBefore(end) &&
+          !skipping.contains(date) &&
+          value != null &&
+          value.isFinite) {
+        byDay.putIfAbsent(date, () => value);
+      }
+    }
+    final values = byDay.values.toList();
 
     if (values.isEmpty) return MetricBaseline.none(metric);
 

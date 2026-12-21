@@ -52,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -133,6 +133,9 @@ class AppDatabase extends _$AppDatabase {
           preferences.activeWorkoutKind,
           preferences.keepConnectedInBackground,
         ]);
+      }
+      if (from < 13) {
+        await _addMissingColumns(m, workouts, [workouts.healthRecordKey]);
       }
     },
   );
@@ -772,7 +775,7 @@ class AppDatabase extends _$AppDatabase {
 
   // ----------------------------------------------------------------- scores
 
-  Future<void> saveScore(DailyScore score) async {
+  Future<void> saveScore(DailyScore score) => transaction(() async {
     final previous =
         await (select(dailyScores)..where(
               (t) =>
@@ -784,6 +787,7 @@ class AppDatabase extends _$AppDatabase {
       'value': score.value,
       'summary': score.summary,
       'availability': score.availability.name,
+      'evidence': score.evidence?.toJson(),
       'contributors': [
         for (final c in score.contributors)
           {
@@ -842,8 +846,9 @@ class AppDatabase extends _$AppDatabase {
         nightsRecorded: Value(score.nightsRecorded),
         summary: Value(score.summary),
         contributors: Value(
-          jsonEncode(
-            score.contributors
+          jsonEncode({
+            'evidence': score.evidence?.toJson(),
+            'items': score.contributors
                 .map(
                   (c) => {
                     'label': c.label,
@@ -855,11 +860,11 @@ class AppDatabase extends _$AppDatabase {
                   },
                 )
                 .toList(),
-          ),
+          }),
         ),
       ),
     );
-  }
+  });
 
   Future<DailyScore?> scoreFor(ScoreKind kind, DateTime date) async {
     final row =
@@ -892,7 +897,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   DailyScore _hydrateScore(DailyScoreRow row) {
-    final decoded = jsonDecode(row.contributors) as List<dynamic>;
+    final payload = jsonDecode(row.contributors);
+    final decoded = payload is List
+        ? payload
+        : (payload as Map)['items'] as List;
+    final evidence = payload is Map ? payload['evidence'] : null;
     return DailyScore(
       kind: ScoreKind.values[row.kind.clamp(0, 2)],
       date: row.date,
@@ -907,6 +916,10 @@ class AppDatabase extends _$AppDatabase {
       nightsRequired: ScoreEngine.requiredNights,
       summary: row.summary,
       algorithm: row.algorithm,
+      calculatedAt: row.calculatedAt,
+      evidence: evidence is Map
+          ? ReadinessEvidence.fromJson(evidence.cast<String, dynamic>())
+          : null,
       contributors: decoded
           .cast<Map<String, dynamic>>()
           .map(
@@ -1099,7 +1112,10 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  WorkoutsCompanion _workoutCompanion(DetectedWorkout w) {
+  WorkoutsCompanion _workoutCompanion(
+    DetectedWorkout w, {
+    String? healthRecordKey,
+  }) {
     return WorkoutsCompanion.insert(
       start: w.start,
       end: w.end,
@@ -1108,8 +1124,9 @@ class AppDatabase extends _$AppDatabase {
       calories: Value(w.calories),
       averageHeartRate: Value(w.averageHeartRate),
       peakHeartRate: Value(w.peakHeartRate),
-      autoDetected: Value(w.origin != WorkoutOrigin.recorded),
+      autoDetected: Value(w.origin.isDetection),
       origin: Value(w.origin.name),
+      healthRecordKey: Value(healthRecordKey),
       confirmed: Value(w.confirmed),
       confidence: Value(w.confidence),
       featuresJson: Value(w.features.toJson()),
@@ -1122,19 +1139,94 @@ class AppDatabase extends _$AppDatabase {
   bool _isPinned(WorkoutRow row) =>
       row.confirmed ||
       row.dismissed ||
-      WorkoutOrigin.fromName(row.origin) == WorkoutOrigin.recorded;
+      !WorkoutOrigin.fromName(row.origin).isDetection;
 
   /// Two spans are the same session if they share most of the shorter one.
   /// Detection is by the hour and a re-sync can move an edge, so exact
   /// equality of start times is the wrong test.
-  bool _sameSession(WorkoutRow row, DetectedWorkout item) {
+  bool _sameSession(
+    WorkoutRow row,
+    DetectedWorkout item, {
+    double overlapFraction = 0.3,
+  }) {
     final from = row.start.isAfter(item.start) ? row.start : item.start;
     final to = row.end.isBefore(item.end) ? row.end : item.end;
     if (!to.isAfter(from)) return false;
     final shorter = row.end.difference(row.start) < item.duration
         ? row.end.difference(row.start)
         : item.duration;
-    return to.difference(from).inSeconds >= shorter.inSeconds * 0.3;
+    return to.difference(from).inMicroseconds >=
+        shorter.inMicroseconds * overlapFraction;
+  }
+
+  bool _matchesImportedWorkout(WorkoutRow row, DetectedWorkout item) =>
+      row.start.millisecondsSinceEpoch ~/ 1000 ==
+          item.start.millisecondsSinceEpoch ~/ 1000 ||
+      _sameSession(row, item, overlapFraction: 0.5);
+
+  /// Stores external sessions through the same history used by ring and manual
+  /// workouts. User decisions and existing imports take precedence.
+  Future<int> importHealthWorkouts(
+    List<({String key, DetectedWorkout workout})> items,
+  ) async {
+    return transaction(() async {
+      var added = 0;
+      for (final (:key, :workout) in items) {
+        if (!workout.end.isAfter(workout.start)) continue;
+        final known = await (select(
+          workouts,
+        )..where((t) => t.healthRecordKey.equals(key))).getSingleOrNull();
+        if (known != null) continue;
+
+        final overlapping =
+            await (select(workouts)
+                  ..where(
+                    (t) =>
+                        t.start.isSmallerThanValue(workout.end) |
+                        t.start.equals(workout.start),
+                  )
+                  ..where(
+                    (t) =>
+                        t.end.isBiggerThanValue(workout.start) |
+                        t.start.equals(workout.start),
+                  ))
+                .get();
+        final matches = overlapping
+            .where((row) => _matchesImportedWorkout(row, workout))
+            .toList();
+        if (matches.any(_isPinned)) continue;
+        if (matches.isNotEmpty) {
+          await (delete(
+            workouts,
+          )..where((t) => t.start.isIn(matches.map((row) => row.start)))).go();
+        }
+        await into(
+          workouts,
+        ).insert(_workoutCompanion(workout, healthRecordKey: key));
+        added++;
+      }
+      return added;
+    });
+  }
+
+  Future<List<WorkoutRow>> _importsCrossingMidnight(DateTime dayStart) {
+    return (select(workouts)
+          ..where((t) => t.origin.equals(WorkoutOrigin.imported.name))
+          ..where((t) => t.start.isSmallerThanValue(dayStart))
+          ..where((t) => t.end.isBiggerThanValue(dayStart)))
+        .get();
+  }
+
+  Future<List<DetectedWorkout>> excludeCrossMidnightImports(
+    DateTime day,
+    List<DetectedWorkout> detections,
+  ) async {
+    if (detections.isEmpty) return detections;
+    final imports = await _importsCrossingMidnight(startOfDay(day));
+    return [
+      for (final item in detections)
+        if (!imports.any((row) => _matchesImportedWorkout(row, item))) item,
+    ];
   }
 
   /// Replaces what was *detected* for [day] with [items].
@@ -1158,6 +1250,7 @@ class AppDatabase extends _$AppDatabase {
                 ..where((t) => t.start.isSmallerThanValue(to)))
               .get();
       final pinned = existing.where(_isPinned).toList();
+      pinned.addAll(await _importsCrossingMidnight(from));
       final stale = [
         for (final row in existing)
           if (!_isPinned(row)) row.start,
@@ -1169,7 +1262,12 @@ class AppDatabase extends _$AppDatabase {
       final fresh = <WorkoutsCompanion>[];
       for (final item in items) {
         final owner = pinned
-            .where((row) => _sameSession(row, item))
+            .where(
+              (row) =>
+                  WorkoutOrigin.fromName(row.origin) == WorkoutOrigin.imported
+                  ? _matchesImportedWorkout(row, item)
+                  : _sameSession(row, item),
+            )
             .firstOrNull;
         if (owner == null) {
           fresh.add(_workoutCompanion(item));
@@ -1177,7 +1275,7 @@ class AppDatabase extends _$AppDatabase {
         }
         final isDetection =
             !owner.dismissed &&
-            WorkoutOrigin.fromName(owner.origin) != WorkoutOrigin.recorded;
+            WorkoutOrigin.fromName(owner.origin).isDetection;
         if (!isDetection) continue;
         await (update(
           workouts,
@@ -1210,10 +1308,12 @@ class AppDatabase extends _$AppDatabase {
               .get();
       final superseded = [
         for (final row in overlapping)
-          if (!row.confirmed &&
-              !row.dismissed &&
-              WorkoutOrigin.fromName(row.origin) != WorkoutOrigin.recorded &&
-              _sameSession(row, workout))
+          if (WorkoutOrigin.fromName(row.origin) == WorkoutOrigin.imported
+              ? !row.dismissed && _matchesImportedWorkout(row, workout)
+              : !row.confirmed &&
+                    !row.dismissed &&
+                    WorkoutOrigin.fromName(row.origin).isDetection &&
+                    _sameSession(row, workout))
             row.start,
       ];
       if (superseded.isNotEmpty) {

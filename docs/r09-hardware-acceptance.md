@@ -2,6 +2,8 @@
 
 Status: **comprehensive acceptance not completed for version 0.2.0 (4)**. A limited Android battery/notification spot check is recorded in [validation](validation.md); the remaining worksheet is pending. Automated fixtures and Mac UI checks do not fill these fields. Target reported by owner: **RT09_V3.1 / RT09_3.10.22_260420**. Record the identifiers actually read before testing; do not reuse observations from another firmware.
 
+See the [Gadgetbridge decoder benchmark](r09-decoder-benchmark.md) for source comparison, synthetic fixtures and the detailed capture replay command.
+
 ## Session record
 
 | Field | Result |
@@ -29,7 +31,7 @@ For heart rate, vendor HRV, vendor stress, oxygen ranges, skin temperature, slee
 | Activity | Pending | Pending | Pending | Pending | Steps/distance/energy pending | Pending |
 | Battery | Pending | Pending | N/A | Response observation time | Reported %/charging | Pending |
 
-Current HR/HRV/temperature eligibility assumes 30/60/30-minute slots. Verify before changing those defaults. Current V2 temperature routing is intentionally unchanged; adapt only with a bounded, reproducible exact-firmware capture and parser regression fixture.
+Current HR/HRV/temperature eligibility uses 60/60/30-minute coverage slots (HR uses hourly presence, not assumed sensor cadence). Verify before changing those defaults. Current V2 temperature routing is intentionally unchanged; adapt only with a bounded, reproducible exact-firmware capture and parser regression fixture.
 
 ## Short acceptance sessions
 
@@ -68,3 +70,5 @@ Collect at least seven usable nights for scores, then 14–28 calendar days with
 Attach observed outcomes and exact artifacts here. Any failed feature stays unavailable or explicitly uncertain until corrected and retested. Advanced raw-waveform, respiratory-rate, vascular age, AFib, fertility and clinical illness claims remain outside this release.
 
 Result: **pending physical ring/phone sessions**.
+
+Readiness v4 and strain v2 methodology, check-in evaluation and remaining reference-device validation are specified in [readiness validation](readiness-validation.md). Software checks do not complete physical acceptance.

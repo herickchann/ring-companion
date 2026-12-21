@@ -18,7 +18,7 @@ RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the forme
 - Rest mode, recovery-aware movement goals with overrides, corrected workouts, and 14-day habit experiments with a fixed primary outcome, adherence and context exclusions.
 - Calendar-aligned correlations and weekly reviews. Cycle temperature remains descriptive; period starts are manually logged.
 - Opt-in bounded BLE diagnostics and offline packet replay for exact-firmware capability validation.
-- CSV/JSON exports, deletion controls, and optional sharing to Apple Health or Health Connect.
+- CSV/JSON exports, deletion controls, and optional sharing to Apple Health or Health Connect. Settings also offers a manual import of the last 30 days of workouts.
 - Battery readings displayed exactly as reported, with reading age, charging status and history. No invented remaining-life estimate.
 
 Version **0.2.0 (4)** implements the core software roadmap. Open Ring → Sleep plan, Habits or Ring diagnostics; Today also links to its recommended action. Bedtime and caffeine reminders use OS scheduling for a rolling seven-day horizon, refreshed when the app runs. Morning summaries require the app to run with qualifying data. Move reminders are unavailable until motion coverage is verified.

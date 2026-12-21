@@ -1,3 +1,5 @@
+import 'package:ring_companion/data/repositories/recovery_repository.dart';
+import 'package:ring_companion/domain/models/recovery_check_in.dart';
 import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -85,4 +87,12 @@ final movementGoalProvider = FutureProvider((ref) async {
         ? settings['goalOverrideSteps'] as int?
         : null,
   );
+});
+
+final recoveryRepositoryProvider = Provider(
+  (ref) => RecoveryRepository(ref.watch(appDatabaseProvider)),
+);
+final recoveryCheckInsProvider = FutureProvider<List<RecoveryCheckIn>>((ref) {
+  ref.watch(localDocumentsProvider);
+  return ref.watch(recoveryRepositoryProvider).entries();
 });

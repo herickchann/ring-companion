@@ -210,6 +210,23 @@ class MetricsRepository {
           'with gaps of an hour or less. Sparse readings cannot establish '
           'an overnight resting estimate.';
     }
+    String coverageSummary(
+      String label,
+      Iterable<DateTime> times,
+      int cadence,
+    ) {
+      if (session == null) return '$label: no recorded sleep window';
+      final coverage = const DataQualityService().coverage(
+        times,
+        nightStart,
+        nightEnd,
+        cadence: Duration(minutes: cadence),
+      );
+      return '$label: ${coverage.observed}/${coverage.expected} time slots covered; '
+          'largest gap ${coverage.largestGapMinutes} min. '
+          '${coverage.isSufficient ? 'Coverage sufficient' : 'Insufficient coverage'}; sensor accuracy unvalidated.';
+    }
+
     final confirmed = (await _database.workoutsForDay(
       day,
     )).where((w) => w.confirmed);
@@ -235,6 +252,18 @@ class MetricsRepository {
                 '${hrCoverage.expected} hourly sleep windows covered.',
       restingHeartRateUnavailableReason: restingUnavailableReason,
       averageHeartRate: _mean(dayHeartRate.map((s) => s.bpm.toDouble())),
+      overnightCoverage: {
+        'hrv': coverageSummary(
+          'Ring HRV',
+          qualifyingHrv.map((s) => s.timestamp),
+          60,
+        ),
+        'temperature': coverageSummary(
+          'Skin temperature',
+          qualifyingTemperature.map((s) => s.timestamp),
+          30,
+        ),
+      },
       averageHrv: covered(qualifyingHrv.map((s) => s.timestamp), 60)
           ? _mean(qualifyingHrv.map((s) => s.vendorValue.toDouble()))
           : null,

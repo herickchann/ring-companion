@@ -136,7 +136,7 @@ class SettingsScreen extends ConsumerWidget {
               DashboardDisclosure(
                 title: HealthSyncService.storeName,
                 icon: Icons.health_and_safety_outlined,
-                subtitle: 'Share health data with other apps',
+                subtitle: 'Share ring data and import workouts',
                 child: const _HealthStore(),
               ),
             ],
@@ -1170,13 +1170,9 @@ class _HealthStore extends ConsumerWidget {
     return SettingGroup(
       showHeading: false,
       title: store,
-      footer: ready
-          ? 'Sent one way: nothing is ever read back. Samsung Health has '
-                'refused step data from other apps since 2020, so expect steps '
-                'to reach $store but stop there — sleep, heart rate and '
-                'workouts carry through.'
-          : '$store is where Samsung Health and other apps pick up your '
-                'ring data.',
+      footer:
+          'Sharing sends ring data to $store. Importing reads only recent '
+          'workouts and keeps them in RingBuddy.',
       children: [
         if (!ready)
           SettingRow(
@@ -1205,6 +1201,49 @@ class _HealthStore extends ConsumerWidget {
             enabled: prefs.healthSyncEnabled,
             onTap: () =>
                 mirrorNow(ScaffoldMessenger.of(context), service, store),
+          ),
+          SettingRow(
+            icon: Icons.download_outlined,
+            title: 'Import workouts',
+            subtitle: 'Read the last 30 days from $store',
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                final added = await service.importWorkouts();
+                if (!context.mounted) return;
+                if (added > 0) {
+                  ref.invalidate(dailyMetricsProvider);
+                  ref.invalidate(historyProvider);
+                }
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      added == 0
+                          ? 'No new workouts found. Check workout access in $store.'
+                          : 'Imported $added ${added == 1 ? 'workout' : 'workouts'}.',
+                    ),
+                  ),
+                );
+              } on Exception {
+                if (!messenger.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Could not import workouts. Check workout access in $store.',
+                    ),
+                  ),
+                );
+              } on StateError {
+                if (!messenger.mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Allow RingBuddy to read workouts in $store.',
+                    ),
+                  ),
+                );
+              }
+            },
           ),
           SettingRow(
             icon: Icons.layers_clear_outlined,
@@ -1279,7 +1318,8 @@ class _Data extends ConsumerWidget {
         if (withData.isEmpty &&
             battery.isEmpty &&
             documents.isEmpty &&
-            experiments.isEmpty) {
+            experiments.isEmpty &&
+            (await ref.read(recentWorkoutsProvider.future)).isEmpty) {
           messenger.showSnackBar(
             const SnackBar(content: Text('Nothing to export yet.')),
           );

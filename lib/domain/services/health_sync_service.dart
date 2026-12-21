@@ -9,6 +9,7 @@ import 'package:ring_companion/domain/models/workout_kind.dart';
 import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:health/health.dart';
 
 /// Whether this device has a health store we can write to.
@@ -49,9 +50,7 @@ class HealthMirrorResult {
 /// Mirrors the local record into Health Connect (Android) or Apple Health
 /// (iOS).
 ///
-/// One-way, always. Nothing is ever read back, so the drift database stays the
-/// single source of truth and no amount of confusion in the platform store can
-/// corrupt what the ring actually said.
+/// Workout imports are an explicit read, separate from background sharing.
 ///
 /// On Android this is also the only supported route into Samsung Health, which
 /// has no third-party write API of its own but does sync from Health Connect.
@@ -69,6 +68,7 @@ class HealthSyncService {
   /// mirrors racing over the same window is an ordinary occurrence rather
   /// than an edge case.
   Future<HealthMirrorResult>? _inFlight;
+  Future<int>? _workoutImportInFlight;
 
   DateTime? _lastSuccessAt;
 
@@ -190,6 +190,129 @@ class HealthSyncService {
       }
     }
     return granted;
+  }
+
+  /// Reads recent exercise sessions only, at the user's request.
+  Future<int> importWorkouts() {
+    return _workoutImportInFlight ??= _importWorkouts().whenComplete(() {
+      _workoutImportInFlight = null;
+    });
+  }
+
+  Future<int> _importWorkouts() async {
+    if (!isSupportedPlatform) {
+      throw StateError('Workout import is unavailable on this device.');
+    }
+    await _ensureConfigured();
+    const types = [HealthDataType.WORKOUT];
+    const access = [HealthDataAccess.READ];
+    final hasPermission = await _health.hasPermissions(
+      types,
+      permissions: access,
+    );
+    if (hasPermission != true &&
+        !await _health.requestAuthorization(types, permissions: access)) {
+      throw StateError('Workout access was not granted.');
+    }
+
+    final now = DateTime.now();
+    final from = now.subtract(const Duration(days: 30));
+    final candidates = _isAndroid
+        ? await _readHealthConnectWorkouts(from, now)
+        : await _readAppleHealthWorkouts(from, now);
+    candidates.removeWhere((item) => item.workout.end.isAfter(now));
+    candidates.sort((a, b) {
+      final durationOrder = b.workout.duration.compareTo(a.workout.duration);
+      return durationOrder != 0 ? durationOrder : a.key.compareTo(b.key);
+    });
+    return _database.importHealthWorkouts(candidates);
+  }
+
+  Future<List<({String key, DetectedWorkout workout})>>
+  _readHealthConnectWorkouts(DateTime from, DateTime to) async {
+    const channel = MethodChannel(
+      'com.anotherbyte.ring_companion/workout_import',
+    );
+    final rows = await channel.invokeListMethod<Map<Object?, Object?>>('read', {
+      'start': from.millisecondsSinceEpoch,
+      'end': to.millisecondsSinceEpoch,
+    });
+    return [
+      for (final row in rows ?? <Map<Object?, Object?>>[])
+        (
+          key: 'Health Connect:${row['source']}:${row['uuid']}',
+          workout: DetectedWorkout(
+            start: DateTime.fromMillisecondsSinceEpoch(row['start'] as int),
+            end: DateTime.fromMillisecondsSinceEpoch(row['end'] as int),
+            kind: WorkoutKind.fromName(row['kind'] as String?),
+            steps: 0,
+            calories: 0,
+            origin: WorkoutOrigin.imported,
+            confirmed: true,
+          ),
+        ),
+    ];
+  }
+
+  Future<List<({String key, DetectedWorkout workout})>>
+  _readAppleHealthWorkouts(DateTime from, DateTime to) async {
+    final points = await _health.getHealthDataFromTypes(
+      types: const [HealthDataType.WORKOUT],
+      startTime: from,
+      endTime: to,
+    );
+    const ownSource = 'com.anotherbyte.ringCompanion';
+    final candidates = <({String key, DetectedWorkout workout})>[];
+    for (final point in points) {
+      final value = point.value;
+      if (point.sourceId == ownSource ||
+          value is! WorkoutHealthValue ||
+          !point.dateTo.isAfter(point.dateFrom)) {
+        continue;
+      }
+      final kind = switch (value.workoutActivityType) {
+        HealthWorkoutActivityType.RUNNING ||
+        HealthWorkoutActivityType.RUNNING_TREADMILL => WorkoutKind.run,
+        HealthWorkoutActivityType.WALKING ||
+        HealthWorkoutActivityType.WALKING_TREADMILL => WorkoutKind.walk,
+        HealthWorkoutActivityType.BIKING ||
+        HealthWorkoutActivityType.BIKING_STATIONARY => WorkoutKind.cycle,
+        HealthWorkoutActivityType.FUNCTIONAL_STRENGTH_TRAINING ||
+        HealthWorkoutActivityType.TRADITIONAL_STRENGTH_TRAINING ||
+        HealthWorkoutActivityType.STRENGTH_TRAINING ||
+        HealthWorkoutActivityType.WEIGHTLIFTING => WorkoutKind.strength,
+        HealthWorkoutActivityType.BADMINTON => WorkoutKind.badminton,
+        HealthWorkoutActivityType.TENNIS => WorkoutKind.tennis,
+        HealthWorkoutActivityType.HIGH_INTENSITY_INTERVAL_TRAINING =>
+          WorkoutKind.hiit,
+        HealthWorkoutActivityType.BASKETBALL ||
+        HealthWorkoutActivityType.SOCCER ||
+        HealthWorkoutActivityType.VOLLEYBALL => WorkoutKind.teamSport,
+        _ => WorkoutKind.other,
+      };
+      final recordId = point.uuid.isNotEmpty
+          ? point.uuid
+          : '${point.dateFrom.millisecondsSinceEpoch}:'
+                '${point.dateTo.millisecondsSinceEpoch}:${value.workoutActivityType.name}';
+      final calories = value.totalEnergyBurned ?? 0;
+      candidates.add((
+        key: '$storeName:${point.sourceId}:$recordId',
+        workout: DetectedWorkout(
+          start: point.dateFrom.toLocal(),
+          end: point.dateTo.toLocal(),
+          kind: kind,
+          steps: (value.totalSteps ?? 0).clamp(0, 1000000),
+          calories:
+              calories > 0 &&
+                  value.totalEnergyBurnedUnit == HealthDataUnit.KILOCALORIE
+              ? calories
+              : 0,
+          origin: WorkoutOrigin.imported,
+          confirmed: true,
+        ),
+      ));
+    }
+    return candidates;
   }
 
   /// Mirrors recent days into the platform store.
@@ -567,6 +690,7 @@ class HealthSyncService {
     final now = DateTime.now();
     var written = 0;
     for (final workout in workouts) {
+      if (workout.origin == WorkoutOrigin.imported) continue;
       if (workout.start.isAfter(now)) continue;
       if (!workout.end.isAfter(workout.start)) continue;
       final metres = intervals

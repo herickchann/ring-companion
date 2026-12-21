@@ -1,3 +1,4 @@
+import 'package:ring_companion/data/repositories/recovery_repository.dart';
 import 'dart:async';
 import 'package:ring_companion/data/colmi/colmi_sync_engine.dart';
 import 'package:ring_companion/domain/services/reminder_scheduler.dart';
@@ -332,12 +333,13 @@ final detectedWorkoutsProvider =
           return stored;
         }
         final metrics = await ref.read(dailyMetricsProvider(day).future);
-        return ref
+        final detections = ref
             .read(workoutDetectorProvider)
             .detect(
               metrics.activityIntervals,
               heartRate: metrics.heartRateSamples,
             );
+        return database.excludeCrossMidnightImports(day, detections);
       });
     });
 
@@ -426,17 +428,30 @@ final illnessLearnerProvider = Provider<IllnessLearner>(
 
 /// Days marked "Feeling unwell" over the last year — what the illness
 /// pattern learns from and what every body baseline leaves out.
-final unwellDaysProvider = FutureProvider<Set<DateTime>>((ref) {
+final unwellDaysProvider = FutureProvider<Set<DateTime>>((ref) async {
+  ref.watch(recoveryDocumentsProvider);
   ref.watch(dataVersionProvider);
   final today = ref.watch(todayDateProvider);
-  return ref
+  final tagged = await ref
       .watch(appDatabaseProvider)
       .daysTagged(
         DayTagKind.unwell.id,
         DateTime(today.year - 1, today.month, today.day),
         endOfDay(today),
       );
+  final entries = await RecoveryRepository(
+    ref.watch(appDatabaseProvider),
+  ).entries();
+  return {
+    ...tagged,
+    for (final e in entries)
+      if (e.unwell && !e.day.isAfter(today)) e.day,
+  };
 });
+
+final recoveryDocumentsProvider = StreamProvider(
+  (ref) => ref.watch(appDatabaseProvider).watchDocuments(),
+);
 
 /// Days the opt-in cycle view reads as the raised-temperature phase, whose
 /// warmth the strain watch must not mistake for a fever. Empty unless the
@@ -483,7 +498,6 @@ final strainReportProvider = FutureProvider<StrainReport>((ref) async {
   final history = await ref.watch(historyProvider(watch.historyDays).future);
   final unwell = await ref.watch(unwellDaysProvider.future);
   final raised = await ref.watch(raisedTemperatureDaysProvider.future);
-  final signature = await ref.watch(illnessSignatureProvider.future);
 
   final tags = <DateTime, Set<DayTagKind>>{};
   if (history.isNotEmpty) {
@@ -502,7 +516,7 @@ final strainReportProvider = FutureProvider<StrainReport>((ref) async {
     unwellDays: unwell,
     raisedTemperatureDays: raised,
     tags: tags,
-    warning: signature.warning,
+    asOf: ref.watch(todayDateProvider),
   );
 });
 

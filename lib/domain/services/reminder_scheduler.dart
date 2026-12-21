@@ -1,3 +1,4 @@
+import 'package:ring_companion/domain/services/recovery_alert_policy.dart';
 // ignore_for_file: prefer_initializing_formals
 import 'dart:async';
 import 'dart:convert';
@@ -139,8 +140,31 @@ class ReminderScheduler {
           final snooze = DateTime.tryParse(
             feedback?['snoozeUntil'] as String? ?? '',
           );
-          if (feedback?['dismissed'] != true && snooze?.isAfter(now) != true) {
+          final recoveryCue =
+              insight.id.endsWith(':readiness') ||
+              insight.id.endsWith(':strain');
+          final previous = recoveryCue
+              ? await _database.document('notification:recovery:last')
+              : null;
+          final state = insight.evidence['level'] as String? ?? 'low-readiness';
+          final allowed =
+              !recoveryCue ||
+              const RecoveryAlertPolicy().allows(
+                now: now,
+                state: state,
+                lastState: previous?['state'] as String?,
+                lastAt: DateTime.tryParse(previous?['at'] as String? ?? ''),
+              );
+          if (feedback?['dismissed'] != true &&
+              snooze?.isAfter(now) != true &&
+              allowed) {
             await _notifications.show(101, insight.title, insight.detail);
+            if (recoveryCue) {
+              await _database.putDocument('notification:recovery:last', {
+                'at': now.toUtc().toIso8601String(),
+                'state': state,
+              });
+            }
           }
         }
       }

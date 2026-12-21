@@ -56,9 +56,13 @@ class DailyScore {
     this.nightsRequired = 0,
     this.summary = '',
     this.algorithm = 'r09-v3',
+    this.evidence,
+    this.calculatedAt,
   });
 
   final String algorithm;
+  final ReadinessEvidence? evidence;
+  final DateTime? calculatedAt;
   final ScoreKind kind;
   final DateTime date;
   final int value;
@@ -79,11 +83,15 @@ class DailyScore {
     int nightsRecorded = 0,
     int nightsRequired = 0,
     String summary = '',
+    String algorithm = 'r09-v3',
+    ReadinessEvidence? evidence,
   }) {
     return DailyScore(
       kind: kind,
       date: date,
       value: 0,
+      algorithm: algorithm,
+      evidence: evidence,
       contributors: const [],
       availability: availability,
       nightsRecorded: nightsRecorded,
@@ -128,11 +136,58 @@ class MetricBaseline {
 
   /// Usable once there are enough days to compare against. The spread is
   /// floored by the baseline engine, so it is always positive.
-  bool get isUsable => sampleCount >= 7 && standardDeviation > 0;
+  bool get isUsable =>
+      sampleCount >= 7 &&
+      typical.isFinite &&
+      standardDeviation.isFinite &&
+      standardDeviation > 0;
 
   /// How far [value] sits from the personal norm, in standard deviations.
   double zScore(double value) {
     if (!isUsable) return 0;
     return (value - typical) / standardDeviation;
   }
+}
+
+/// Completeness describes available inputs, never predictive confidence.
+class ReadinessEvidence {
+  const ReadinessEvidence({
+    required this.availableWeight,
+    required this.baselineDays,
+    required this.missing,
+    required this.notes,
+    this.sleepEnd,
+    this.heartCoverage,
+    this.coverage = const [],
+  });
+  final double availableWeight;
+  final int baselineDays;
+  final List<String> missing;
+  final List<String> notes;
+  final DateTime? sleepEnd;
+  final String? heartCoverage;
+  final List<String> coverage;
+  bool get provisional => baselineDays < 21;
+  String get summary =>
+      '${availableWeight.round()}% of planned inputs available'
+      '${provisional ? ' · provisional baseline' : ''}';
+  Map<String, Object?> toJson() => {
+    'availableWeight': availableWeight,
+    'baselineDays': baselineDays,
+    'missing': missing,
+    'notes': notes,
+    'sleepEnd': sleepEnd?.toIso8601String(),
+    'heartCoverage': heartCoverage,
+    'coverage': coverage,
+  };
+  factory ReadinessEvidence.fromJson(Map<String, dynamic> json) =>
+      ReadinessEvidence(
+        availableWeight: (json['availableWeight'] as num).toDouble(),
+        baselineDays: json['baselineDays'] as int,
+        missing: (json['missing'] as List).cast<String>(),
+        notes: (json['notes'] as List).cast<String>(),
+        sleepEnd: DateTime.tryParse(json['sleepEnd'] as String? ?? ''),
+        heartCoverage: json['heartCoverage'] as String?,
+        coverage: (json['coverage'] as List? ?? const []).cast<String>(),
+      );
 }

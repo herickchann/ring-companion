@@ -70,7 +70,10 @@ class _WorkoutSheet extends ConsumerWidget {
           builder: (context, snapshot) {
             final guess = snapshot.data;
             final suggestion =
-                !workout.confirmed && guess != null && guess.confidence >= 0.5
+                workout.origin.isDetection &&
+                    !workout.confirmed &&
+                    guess != null &&
+                    guess.confidence >= 0.5
                 ? guess.kind
                 : null;
 
@@ -79,18 +82,24 @@ class _WorkoutSheet extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  workout.confirmed ? workout.kind.label : 'What was this?',
+                  workout.confirmed || !workout.origin.isDetection
+                      ? workout.kind.label
+                      : 'What was this?',
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 6),
                 Text(_summary(workout), style: theme.textTheme.bodySmall),
-                if (workout.origin != WorkoutOrigin.recorded)
+                if (workout.origin.isDetection)
                   const Text(
                     'Detected times are approximate. Sparse history may not identify the activity; your correction is kept.',
                   ),
                 const SizedBox(height: 4),
                 Text(
-                  workout.caloriesFromHeartRate
+                  workout.origin == WorkoutOrigin.imported
+                      ? (workout.calories > 0
+                            ? '${workout.calories} kcal from the imported workout.'
+                            : 'Imported workout.')
+                      : workout.caloriesFromHeartRate
                       ? '${workout.calories} kcal, worked out from your heart '
                             'rate.'
                       : '${workout.calories} kcal, counted from steps — the '
@@ -98,7 +107,9 @@ class _WorkoutSheet extends ConsumerWidget {
                             '',
                   style: theme.textTheme.bodySmall,
                 ),
-                if (guess != null && !workout.confirmed) ...[
+                if (guess != null &&
+                    !workout.confirmed &&
+                    workout.origin.isDetection) ...[
                   const SizedBox(height: 18),
                   Notice(
                     message: guess.reason,

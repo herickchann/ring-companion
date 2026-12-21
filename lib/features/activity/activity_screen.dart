@@ -24,6 +24,7 @@ import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/day_brief.dart';
 import 'package:ring_companion/domain/services/workout_detector.dart';
+import 'package:ring_companion/domain/models/workout_kind.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -181,9 +182,7 @@ class _ActivityDay extends ConsumerWidget {
               const Gap.section(),
               const SectionHeader(
                 'Workouts',
-                subtitle:
-                    'Found from your steps and heart rate. Tell it what '
-                    'each one was and it learns how you train.',
+                subtitle: 'Recorded, detected, and imported workouts.',
               ),
               _Workouts(workouts: workouts),
               const Rule(),
@@ -295,10 +294,13 @@ class _Workouts extends StatelessWidget {
                                     '${workouts[i].averageHeartRate} bpm'}',
                           style: theme.textTheme.bodySmall,
                         ),
-                        if (!workouts[i].confirmed) ...[
+                        if (workouts[i].origin == WorkoutOrigin.imported ||
+                            !workouts[i].confirmed) ...[
                           const SizedBox(height: 2),
                           Text(
-                            'Best guess — tap to say what it was',
+                            workouts[i].origin == WorkoutOrigin.imported
+                                ? 'Imported workout'
+                                : 'Best guess — tap to say what it was',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.inkFaint,
                               fontSize: 11,
@@ -308,10 +310,12 @@ class _Workouts extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text(
-                    '${workouts[i].calories} kcal',
-                    style: AppTheme.numeral(theme.textTheme.bodySmall),
-                  ),
+                  if (workouts[i].origin != WorkoutOrigin.imported ||
+                      workouts[i].calories > 0)
+                    Text(
+                      '${workouts[i].calories} kcal',
+                      style: AppTheme.numeral(theme.textTheme.bodySmall),
+                    ),
                 ],
               ),
             ),

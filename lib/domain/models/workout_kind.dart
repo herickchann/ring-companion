@@ -58,7 +58,12 @@ enum WorkoutOrigin {
   heartRate,
 
   /// Started and stopped by the wearer inside the app.
-  recorded;
+  recorded,
+
+  /// Imported from Apple Health or Health Connect.
+  imported;
+
+  bool get isDetection => this == steps || this == heartRate;
 
   static WorkoutOrigin fromName(String? name) {
     for (final origin in values) {

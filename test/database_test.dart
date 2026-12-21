@@ -94,6 +94,9 @@ void main() {
       await old.customStatement(
         'ALTER TABLE preferences DROP COLUMN connection_paused',
       );
+      await old.customStatement(
+        'ALTER TABLE workouts DROP COLUMN health_record_key',
+      );
       await old.customStatement('PRAGMA user_version = 10');
       await old.close();
       final migrated = AppDatabase(NativeDatabase(file));

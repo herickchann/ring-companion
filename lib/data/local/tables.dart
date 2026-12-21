@@ -184,8 +184,10 @@ class Workouts extends Table {
   /// what a re-sync may do to it: see `AppDatabase.replaceWorkoutsForDay`.
   TextColumn get origin => text().withDefault(const Constant('steps'))();
 
-  /// The wearer has said what this was, so `kind` is theirs rather than a
-  /// guess, and the session is something the classifier learns from.
+  TextColumn get healthRecordKey => text().nullable()();
+
+  /// The kind came from the wearer or a health-store import. Classifier
+  /// training also requires ring-derived features.
   BoolColumn get confirmed => boolean().withDefault(const Constant(false))();
 
   /// "Not a workout." Kept rather than deleted, so the same stretch is not

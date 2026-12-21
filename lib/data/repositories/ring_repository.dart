@@ -1,3 +1,4 @@
+import 'package:ring_companion/data/repositories/recovery_repository.dart';
 import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'dart:async';
 import 'package:drift/drift.dart' show Value;
@@ -1040,13 +1041,19 @@ class RingRepository implements SyncSink {
 
   /// Days in [history] the wearer marked as feeling unwell. A baseline that
   /// learned from them would teach itself that being ill is normal.
-  Future<Set<DateTime>> _unwellDays(List<DailyMetrics> history) {
-    if (history.isEmpty) return Future.value(const {});
-    return database.daysTagged(
+  Future<Set<DateTime>> _unwellDays(List<DailyMetrics> history) async {
+    if (history.isEmpty) return const {};
+    final tagged = await database.daysTagged(
       DayTagKind.unwell.id,
       history.last.date,
       endOfDay(history.first.date),
     );
+    final entries = await RecoveryRepository(database).entries();
+    return {
+      ...tagged,
+      for (final entry in entries)
+        if (entry.unwell) entry.day,
+    };
   }
 
   // ------------------------------------------------------------- SyncSink

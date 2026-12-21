@@ -12,6 +12,7 @@ class DailyMetrics {
     this.restingHeartRate,
     this.nightHeartRateSamples = 0,
     this.nightHeartRateSummary,
+    this.overnightCoverage = const {},
     this.restingHeartRateUnavailableReason,
     this.averageHeartRate,
     this.averageHrv,
@@ -52,6 +53,7 @@ class DailyMetrics {
   /// source mismatches, sparse coverage and insufficient sleep observations.
   final int nightHeartRateSamples;
   final String? nightHeartRateSummary;
+  final Map<String, String> overnightCoverage;
   final String? restingHeartRateUnavailableReason;
   final double? averageHeartRate;
   final double? averageHrv;

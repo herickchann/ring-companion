@@ -1,3 +1,5 @@
+import 'package:ring_companion/data/repositories/recovery_repository.dart';
+import 'package:ring_companion/domain/services/recovery_evaluation.dart';
 import 'package:ring_companion/data/colmi/debug_trace.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -85,7 +87,10 @@ class ExportService {
   }
 
   Future<Map<String, Object?>> exportMetadata() async => {
-    'formatVersion': 2,
+    'formatVersion': 3,
+    'recoveryEvaluation': const RecoveryEvaluation().summarize(
+      await RecoveryRepository(_database).entries(),
+    ),
     'journalExperimentsAndEdits': [
       for (final row in await (_database.select(
         _database.localDocuments,

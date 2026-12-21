@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/providers/routine_providers.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
@@ -118,6 +119,17 @@ class _UnwellToggle extends ConsumerWidget {
         .where((row) => row.kind == DayTagKind.unwell.id)
         .firstOrNull;
 
+    final checkedInUnwell =
+        ref
+            .watch(recoveryCheckInsProvider)
+            .value
+            ?.any((entry) => entry.day == today && entry.unwell) ==
+        true;
+    if (checkedInUnwell && existing == null) {
+      return const Text(
+        'Feeling unwell was recorded in today’s check-in. You can edit it on Today.',
+      );
+    }
     return Align(
       alignment: Alignment.centerLeft,
       child: OutlinedButton.icon(
@@ -240,7 +252,7 @@ class _NightGrid extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           'Oldest night on the left. A filled dot is a signal off your usual; '
-          'a strained night is one where signals agreed.',
+          'a marked night has temperature and cardiac changes together. Oxygen ranges are shown for context only and do not affect the verdict.',
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 11.5,
             color: colors.inkFaint,

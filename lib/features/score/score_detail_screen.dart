@@ -1,3 +1,4 @@
+import 'package:ring_companion/features/score/recovery_evaluation_panel.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/format/formatters.dart';
@@ -47,7 +48,12 @@ class ScoreDetailScreen extends ConsumerWidget {
     final scoresState = ref.watch(scoresProvider(day));
     final scores = scoresState.value;
     final score = scores?.where((s) => s.kind == kind).firstOrNull;
-    final history = ref.watch(scoreHistoryProvider(kind)).value ?? [];
+    final allHistory =
+        ref.watch(scoreHistoryProvider(kind)).value ?? <DailyScore>[];
+    // A change of algorithm is a break in the series, not a physiological jump.
+    final history = allHistory
+        .where((s) => s.algorithm == score?.algorithm)
+        .toList();
 
     return DetailScreen(
       title: '${kind.label} score',
@@ -100,6 +106,39 @@ class ScoreDetailScreen extends ConsumerWidget {
               'Algorithm: ${score.algorithm} · ${Format.longDate(day)} · contributions exclude unavailable inputs',
               style: theme.textTheme.bodySmall,
             ),
+          if (kind == ScoreKind.readiness && score?.evidence != null) ...[
+            const Gap(16),
+            Text(score!.evidence!.summary, style: theme.textTheme.titleSmall),
+            Text(
+              '${score.evidence!.baselineDays} usable days in the least-established body-signal baseline. '
+              'Completeness is not sensor accuracy or predictive confidence.',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (score.evidence!.sleepEnd != null)
+              Text(
+                'Sleep ended ${Format.longDate(score.evidence!.sleepEnd!)} at ${Format.time(score.evidence!.sleepEnd!)}',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (score.calculatedAt != null)
+              Text(
+                'Calculated ${Format.longDate(score.calculatedAt!)} at ${Format.time(score.calculatedAt!)}. Later syncs may revise this estimate.',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (score.evidence!.heartCoverage != null)
+              Text(
+                score.evidence!.heartCoverage!,
+                style: theme.textTheme.bodySmall,
+              ),
+            for (final coverage in score.evidence!.coverage)
+              Text(coverage, style: theme.textTheme.bodySmall),
+            if (score.evidence!.missing.isNotEmpty)
+              Text(
+                'Unavailable: ${score.evidence!.missing.join(', ')}. Available inputs are reweighted.',
+                style: theme.textTheme.bodySmall,
+              ),
+            for (final note in score.evidence!.notes)
+              Text(note, style: theme.textTheme.bodySmall),
+          ],
           const Gap.section(),
           if (score == null)
             const EmptyState(
@@ -126,6 +165,7 @@ class ScoreDetailScreen extends ConsumerWidget {
             ),
             ContributorList(contributors: score.contributors, color: color),
           ],
+          if (kind == ScoreKind.readiness) const RecoveryEvaluationPanel(),
           if (history.length >= 3) ...[
             const Gap.section(),
             SectionHeader(
