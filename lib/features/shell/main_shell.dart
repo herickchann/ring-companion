@@ -1,32 +1,22 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
-import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/widgets/floating_tab_bar.dart';
-import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/ring_glyph.dart';
 import 'package:ring_companion/features/home/today_screen.dart';
 import 'package:ring_companion/features/routine/guidance_screen.dart';
-import 'package:ring_companion/features/settings/settings_screen.dart';
 import 'package:ring_companion/features/trends/trends_screen.dart';
+import 'package:ring_companion/features/vitals/vitals_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-class MainShell extends ConsumerWidget {
+class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(ringStatusProvider).value;
-    final paused =
-        ref.watch(preferencesProvider).value?.connectionPaused ?? false;
-    final connectionHint =
-        status != null && status.isPaired && !status.isConnected
-        ? ringConnectionLabel(status, paused)
-        : null;
+  Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -57,6 +47,11 @@ class MainShell extends ConsumerWidget {
               label: 'Today',
             ),
             NavigationDestination(
+              icon: RingGlyph(RingGlyphKind.heart),
+              selectedIcon: RingGlyph(RingGlyphKind.heart, selected: true),
+              label: 'Vitals',
+            ),
+            NavigationDestination(
               icon: RingGlyph(RingGlyphKind.trends),
               selectedIcon: RingGlyph(RingGlyphKind.trends, selected: true),
               label: 'Trends',
@@ -66,12 +61,6 @@ class MainShell extends ConsumerWidget {
               selectedIcon: Icon(Icons.explore),
               label: 'Guidance',
             ),
-            NavigationDestination(
-              icon: RingConnectionGlyph(),
-              selectedIcon: RingConnectionGlyph(selected: true),
-              label: 'Ring',
-              tooltip: connectionHint,
-            ),
           ],
         ),
       ),
@@ -79,15 +68,16 @@ class MainShell extends ConsumerWidget {
   }
 }
 
-/// Readings, trends, guidance and device controls each have a stable home.
+/// The day, its readings, trends and guidance each have a stable home. Device
+/// controls are visited far less, and open over the tabs from Today.
 class MainShellBranches {
   MainShellBranches._();
 
   static List<StatefulShellBranch> build() => [
     _branch(AppRoutes.today, const TodayScreen()),
+    _branch(AppRoutes.vitals, const VitalsScreen()),
     _branch(AppRoutes.trends, const TrendsScreen()),
     _branch(AppRoutes.guidance, const GuidanceScreen()),
-    _branch(AppRoutes.ring, const SettingsScreen()),
   ];
 
   static StatefulShellBranch _branch(String path, Widget screen) {

@@ -1,4 +1,4 @@
-import 'package:ring_companion/core/widgets/page_heading.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'appearance_settings.dart';
 import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/features/home/home_layout.dart';
@@ -38,144 +38,138 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
 
-    return AppScreen(
+    return DetailScreen(
+      title: 'Ring',
       onRefresh: () => ref.read(ringRepositoryProvider).syncNow(),
-      slivers: [
-        ScreenContent(
-          children: [
-            // Titled to match its tab, so the destination does not rename itself
-            // on arrival.
-            const PageHeading('Ring', subtitle: 'Your device and preferences'),
-            DashboardPanel(
-              accent: context.colors.vitals,
-              ambient: true,
-              // Paired, the card ends in a row; unpaired, in a button.
-              padding: status.isPaired
-                  ? AppTheme.cardListPadding
-                  : AppTheme.cardPadding,
-              child: _Device(status: status),
-            ),
-            const Gap(12),
-            DashboardPanel(
-              accent: context.colors.readiness,
-              padding: AppTheme.cardListPadding,
-              child: _Sync(status: status),
-            ),
-            const Gap(12),
-            DashboardPanel(
-              accent: context.colors.alert,
-              padding: AppTheme.cardListPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Live tools',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Gap(4),
-                  const _MeasureRows(),
-                ],
-              ),
-            ),
-            const Gap(12),
-            DashboardDisclosure(
-              title: 'Connection & sensors',
-              icon: Icons.sensors_rounded,
-              subtitle: 'Background link and automatic readings',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (BackgroundLink.isSupported) ...[
-                    Text(
-                      'Background connection',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const _KeepConnected(),
-                    const Gap(12),
-                    const Rule(),
-                    const Gap(12),
-                  ],
-                  Text(
-                    'Automatic readings',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  _SensorScheduling(status: status),
-                ],
-              ),
-            ),
-            const Gap(12),
-            const DashboardDisclosure(
-              title: 'Your profile',
-              icon: Icons.person_outline_rounded,
-              subtitle: 'Used for calorie and distance estimates',
-              child: _Profile(),
-            ),
-            const Gap(12),
-            const DashboardDisclosure(
-              title: 'Appearance',
-              icon: Icons.palette_outlined,
-              subtitle: 'Colors, light and dark mode',
-              child: AppearanceSettings(showHeading: false),
-            ),
-            const Gap(12),
-            const DashboardDisclosure(
-              title: 'App preferences',
-              icon: Icons.tune_rounded,
-              subtitle: 'Dashboard and reminders',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [_Notifications(), Rule(), _TodayLayoutSetting()],
-              ),
-            ),
-            if (HealthSyncService.isSupportedPlatform) ...[
-              const Gap(12),
-              DashboardDisclosure(
-                title: HealthSyncService.storeName,
-                icon: Icons.health_and_safety_outlined,
-                subtitle: 'Share ring data and import workouts',
-                child: const _HealthStore(),
-              ),
-            ],
-            const Gap(12),
-            DashboardDisclosure(
-              title: 'Data & diagnostics',
-              icon: Icons.storage_outlined,
-              subtitle: 'Exports, captures and your stored data',
-              child: Column(
-                children: [
-                  SettingRow(
-                    icon: Icons.bug_report_outlined,
-                    title: 'Ring diagnostics',
-                    subtitle: 'Record a private validation capture',
-                    onTap: () => context.push(AppRoutes.diagnostics),
-                  ),
-                  const Rule(),
-                  const _Data(),
-                ],
-              ),
-            ),
-            const Gap(12),
-            DashboardDisclosure(
-              title: 'Device maintenance',
-              icon: Icons.build_outlined,
-              subtitle: 'Power and factory reset controls',
-              accent: context.colors.alert,
-              child: _RingControls(status: status),
-            ),
-            const Gap(12),
-            DashboardPanel(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: SettingRow(
-                icon: Icons.explore_outlined,
-                title: 'Guidance and routines',
-                subtitle: 'Readiness, sleep plan, habits and experiments',
-                onTap: () => context.go(AppRoutes.guidance),
-              ),
-            ),
-            const Gap(20),
-            const _VersionFooter(),
-          ],
+      children: [
+        DashboardPanel(
+          accent: context.colors.vitals,
+          ambient: true,
+          // Paired, the card ends in a row; unpaired, in a button.
+          padding: status.isPaired
+              ? AppTheme.cardListPadding
+              : AppTheme.cardPadding,
+          child: _Device(status: status),
         ),
+        const Gap(12),
+        DashboardPanel(
+          accent: context.colors.readiness,
+          padding: AppTheme.cardListPadding,
+          child: _Sync(status: status),
+        ),
+        const Gap(12),
+        DashboardPanel(
+          accent: context.colors.alert,
+          padding: AppTheme.cardListPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Live tools',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const Gap(4),
+              const _MeasureRows(),
+            ],
+          ),
+        ),
+        const Gap(12),
+        DashboardDisclosure(
+          title: 'Connection & sensors',
+          icon: Icons.sensors_rounded,
+          subtitle: 'Background link and automatic readings',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (BackgroundLink.isSupported) ...[
+                Text(
+                  'Background connection',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const _KeepConnected(),
+                const Gap(12),
+                const Rule(),
+                const Gap(12),
+              ],
+              Text(
+                'Automatic readings',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              _SensorScheduling(status: status),
+            ],
+          ),
+        ),
+        const Gap(12),
+        const DashboardDisclosure(
+          title: 'Your profile',
+          icon: Icons.person_outline_rounded,
+          subtitle: 'Used for calorie and distance estimates',
+          child: _Profile(),
+        ),
+        const Gap(12),
+        const DashboardDisclosure(
+          title: 'Appearance',
+          icon: Icons.palette_outlined,
+          subtitle: 'Colors, light and dark mode',
+          child: AppearanceSettings(showHeading: false),
+        ),
+        const Gap(12),
+        const DashboardDisclosure(
+          title: 'App preferences',
+          icon: Icons.tune_rounded,
+          subtitle: 'Dashboard and reminders',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [_Notifications(), Rule(), _TodayLayoutSetting()],
+          ),
+        ),
+        if (HealthSyncService.isSupportedPlatform) ...[
+          const Gap(12),
+          DashboardDisclosure(
+            title: HealthSyncService.storeName,
+            icon: Icons.health_and_safety_outlined,
+            subtitle: 'Share ring data and import workouts',
+            child: const _HealthStore(),
+          ),
+        ],
+        const Gap(12),
+        DashboardDisclosure(
+          title: 'Data & diagnostics',
+          icon: Icons.storage_outlined,
+          subtitle: 'Exports, captures and your stored data',
+          child: Column(
+            children: [
+              SettingRow(
+                icon: Icons.bug_report_outlined,
+                title: 'Ring diagnostics',
+                subtitle: 'Record a private validation capture',
+                onTap: () => context.push(AppRoutes.diagnostics),
+              ),
+              const Rule(),
+              const _Data(),
+            ],
+          ),
+        ),
+        const Gap(12),
+        DashboardDisclosure(
+          title: 'Device maintenance',
+          icon: Icons.build_outlined,
+          subtitle: 'Power and factory reset controls',
+          accent: context.colors.alert,
+          child: _RingControls(status: status),
+        ),
+        const Gap(12),
+        DashboardPanel(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: SettingRow(
+            icon: Icons.explore_outlined,
+            title: 'Guidance and routines',
+            subtitle: 'Readiness, sleep plan, habits and experiments',
+            onTap: () => context.go(AppRoutes.guidance),
+          ),
+        ),
+        const Gap(20),
+        const _VersionFooter(),
       ],
     );
   }
@@ -415,7 +409,7 @@ class _Device extends ConsumerWidget {
 
 /// The live-measurement screens, reachable by name.
 ///
-/// Live vitals used to be findable only by guessing that the heart-rate tile
+/// The spot check used to be findable only by guessing that the heart-rate tile
 /// on Today was a link. It is a destination, so it is listed as one.
 ///
 /// The gesture trainer is deliberately not listed: this ring sends motion about
@@ -427,9 +421,9 @@ class _MeasureRows extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingRow(
       icon: Icons.favorite_outline,
-      title: 'Live vitals',
-      subtitle: 'Spot-check heart rate and blood oxygen',
-      onTap: () => context.push('/vitals'),
+      title: 'Spot check',
+      subtitle: 'Measure heart rate or blood oxygen now',
+      onTap: () => context.push(AppRoutes.spotCheck),
     );
   }
 }

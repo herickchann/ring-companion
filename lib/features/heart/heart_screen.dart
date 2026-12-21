@@ -153,7 +153,7 @@ class _HeartDay extends ConsumerWidget {
                 backgroundColor: colors.alert,
                 foregroundColor: colors.ground,
               ),
-              onPressed: () => context.push(AppRoutes.vitals),
+              onPressed: () => context.push(AppRoutes.spotCheck),
               child: const Text('Take a reading'),
             ),
           ],

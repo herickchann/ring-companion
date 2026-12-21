@@ -17,11 +17,12 @@ import 'package:ring_companion/features/heart/heart_screen.dart';
 import 'package:ring_companion/features/onboarding/onboarding_screen.dart';
 import 'package:ring_companion/features/pairing/pairing_screen.dart';
 import 'package:ring_companion/features/score/score_detail_screen.dart';
+import 'package:ring_companion/features/settings/settings_screen.dart';
 import 'package:ring_companion/features/shell/main_shell.dart';
 import 'package:ring_companion/features/shell/swipeable_tab_container.dart';
 import 'package:ring_companion/features/sleep/sleep_debt_screen.dart';
 import 'package:ring_companion/features/sleep/sleep_screen.dart';
-import 'package:ring_companion/features/vitals/vitals_screen.dart';
+import 'package:ring_companion/features/vitals/spot_check_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -80,8 +81,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PairingScreen(),
       ),
       GoRoute(
-        path: AppRoutes.vitals,
-        builder: (context, state) => const VitalsScreen(),
+        path: AppRoutes.ring,
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.spotCheck,
+        builder: (context, state) => const SpotCheckScreen(),
       ),
       // The three pillars, pushed over the tabs from Today's cards. The route
       // only sets the day a page opens on; paging from there is the page's

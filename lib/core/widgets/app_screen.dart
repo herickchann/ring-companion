@@ -19,8 +19,6 @@ class AppScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
     final scroll = CustomScrollView(
       physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
       slivers: slivers,
@@ -32,21 +30,40 @@ class AppScreen extends StatelessWidget {
           bottom: false,
           child: onRefresh == null
               ? scroll
-              : RefreshIndicator(
-                  color: colors.accent,
-                  backgroundColor: colors.surface,
-                  onRefresh: () {
-                    // The pull is the request; the sync that ends it has its
-                    // own success.
-                    Haptics.tap();
-                    return onRefresh!();
-                  },
-                  child: scroll,
-                ),
+              : PullToRefresh(onRefresh: onRefresh!, child: scroll),
         ),
       ),
     );
   }
+}
+
+/// The app's pull to refresh, over a page that can always scroll.
+class PullToRefresh extends StatelessWidget {
+  const PullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.edgeOffset = 0,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  /// Where the page starts, when a pinned bar covers the top of it.
+  final double edgeOffset;
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    color: context.colors.accent,
+    backgroundColor: context.colors.surface,
+    edgeOffset: edgeOffset,
+    onRefresh: () {
+      // The pull is the request; the sync that ends it has its own success.
+      Haptics.tap();
+      return onRefresh();
+    },
+    child: child,
+  );
 }
 
 /// Opts its child out of the page gutter so it can run to the screen edge.

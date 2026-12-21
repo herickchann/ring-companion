@@ -11,8 +11,9 @@ class AppRoutes {
   static const today = '/';
   static const trends = '/trends';
   static const guidance = '/guidance';
-  static const ring = '/settings';
   static const vitals = '/vitals';
+  static const ring = '/settings';
+  static const spotCheck = '/spot-check';
   static const firmware = '/firmware';
   static const battery = '/battery';
   static const pairing = '/pairing';

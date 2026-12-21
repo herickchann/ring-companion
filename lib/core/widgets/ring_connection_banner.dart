@@ -31,7 +31,7 @@ class RingConnectionStatus extends ConsumerWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => context.go(AppRoutes.ring),
+          onTap: () => context.push(AppRoutes.ring),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             child: Row(
@@ -64,45 +64,64 @@ class RingConnectionStatus extends ConsumerWidget {
   }
 }
 
-/// The dock retains a subtle status mark while other screens stay unobstructed.
-class RingConnectionGlyph extends ConsumerWidget {
-  const RingConnectionGlyph({super.key, this.selected = false});
-  final bool selected;
+/// Opens the ring's page from Today's heading, marked while the ring is away.
+class RingShortcut extends ConsumerWidget {
+  const RingShortcut({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(ringStatusProvider).value;
-    final offline = status != null && status.isPaired && !status.isConnected;
+    final colors = context.colors;
+    final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final paused =
         ref.watch(preferencesProvider).value?.connectionPaused ?? false;
-    return Tooltip(
-      message: offline ? ringConnectionLabel(status, paused) : 'Ring',
-      child: SizedBox.square(
-        dimension: 24,
-        child: Stack(
-          children: [
-            Center(child: RingGlyph(RingGlyphKind.ring, selected: selected)),
-            if (offline)
-              Positioned(
-                right: 0,
-                top: 0,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: paused
-                        ? context.colors.inkMuted
-                        : context.colors.accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: context.colors.surface,
-                      width: 1.5,
-                    ),
-                  ),
+    final offline = status.isPaired && !status.isConnected;
+    // The level outlives the connection, so it only stands as current while
+    // the ring is here to confirm it.
+    final battery = status.isConnected ? status.battery : null;
+    final glyph = SizedBox.square(
+      dimension: 24,
+      child: Stack(
+        children: [
+          const Center(child: RingGlyph(RingGlyphKind.ring)),
+          if (offline)
+            Positioned(
+              right: 0,
+              top: 0,
+              child: Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: paused ? colors.inkMuted : colors.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.surface, width: 1.5),
                 ),
               ),
-          ],
+            ),
+        ],
+      ),
+    );
+    final tooltip = offline
+        ? 'Ring · ${ringConnectionLabel(status, paused)}'
+        : battery == null
+        ? 'Ring'
+        : 'Ring · Battery $battery%';
+    void open() => context.push(AppRoutes.ring);
+
+    // Large text leaves the heading no room for the level beside it.
+    if (battery == null || MediaQuery.textScalerOf(context).scale(1) > 1.2) {
+      return IconButton(tooltip: tooltip, onPressed: open, icon: glyph);
+    }
+    return Tooltip(
+      message: tooltip,
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.inkMuted,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
+        onPressed: open,
+        icon: glyph,
+        label: Text('$battery%'),
       ),
     );
   }

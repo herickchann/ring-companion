@@ -20,6 +20,7 @@ class DetailScreen extends StatelessWidget {
     this.pager,
     this.bottomBar,
     this.actions,
+    this.onRefresh,
     required this.children,
   });
 
@@ -31,40 +32,49 @@ class DetailScreen extends StatelessWidget {
   final Widget? bottomBar;
   final List<Widget>? actions;
 
+  /// When set, the whole page pulls to refresh.
+  final Future<void> Function()? onRefresh;
+
   @override
   Widget build(BuildContext context) {
+    final scroll = CustomScrollView(
+      physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverAppBar(
+          pinned: true,
+          title: Text(title),
+          actions: actions,
+          bottom: pager == null
+              ? null
+              : PreferredSize(
+                  preferredSize: Size.fromHeight(
+                    52 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: pager!,
+                  ),
+                ),
+        ),
+        ScreenContent(children: [const Gap(12), ...children]),
+        if (bottomBar != null)
+          SliverToBoxAdapter(
+            child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+          ),
+      ],
+    );
+
     return Scaffold(
       extendBody: bottomBar != null,
       bottomNavigationBar: bottomBar,
       body: FrostedBackdrop(
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              pinned: true,
-              title: Text(title),
-              actions: actions,
-              bottom: pager == null
-                  ? null
-                  : PreferredSize(
-                      preferredSize: Size.fromHeight(
-                        52 *
-                            MediaQuery.textScalerOf(
-                              context,
-                            ).scale(1).clamp(1, 2),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: pager!,
-                      ),
-                    ),
-            ),
-            ScreenContent(children: [const Gap(12), ...children]),
-            if (bottomBar != null)
-              SliverToBoxAdapter(
-                child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+        child: onRefresh == null
+            ? scroll
+            : PullToRefresh(
+                onRefresh: onRefresh!,
+                edgeOffset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                child: scroll,
               ),
-          ],
-        ),
       ),
     );
   }

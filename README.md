@@ -8,7 +8,7 @@ RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the forme
 
 ## What is included
 
-- A light/dark interface with Today, Trends and Ring tabs, detailed sleep, heart, activity, live measurements, and battery history.
+- A light/dark interface with Today, Vitals, Trends and Guidance tabs, detailed sleep, heart, activity, live measurements, and battery history.
 - Pairing and remembered devices, OS-assisted reconnect, foreground recovery, manual connection pause, and explicit progress/error states.
 - Android connected-device foreground service and iOS Bluetooth central background mode/state restoration configuration. Background operation remains subject to the operating system; force-closing can stop reconnection until the app is reopened.
 - Android's silent ongoing notification shows connection state, reported battery percentage, charging and the last reading time. Ring → Connection → Show or hide ring notification opens its Android visibility settings without switching off the link. Battery polling slows from 5 to 15 minutes in the background, allows device sleep, and skips sync/firmware transfers. Reconnect history downloads wait until foreground use; live sensors stop on backgrounding except during a recorded workout. No wake lock or exact alarm is used for the connection.

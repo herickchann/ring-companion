@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 
@@ -93,6 +95,14 @@ class DailyMetrics {
   final List<StressSample> stressSamples;
   final List<TemperatureSample> temperatureSamples;
   final List<ActivityInterval> activityIntervals;
+
+  /// The lowest and highest saturation the ring reported across the day.
+  ({int low, int high})? get spO2Range => spO2Samples.isEmpty
+      ? null
+      : (
+          low: spO2Samples.map((s) => s.min).reduce(math.min),
+          high: spO2Samples.map((s) => s.max).reduce(math.max),
+        );
 
   bool get hasSleep => sleep != null && sleep!.asleepMinutes > 0;
   bool get hasAnyData =>

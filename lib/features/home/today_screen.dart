@@ -37,8 +37,8 @@ import 'connection_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Measurements stay visible while the ring syncs. Guidance and device
-/// controls each have their own tab.
+/// Measurements stay visible while the ring syncs. The full list of readings
+/// is on Vitals, and device controls open from the heading.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key});
 
@@ -68,6 +68,7 @@ class TodayScreen extends ConsumerWidget {
     final sleepSyncPending = ref.watch(sleepSyncPendingProvider);
     final resting = metrics?.restingHeartRate?.round();
     final latestHeart = metrics?.heartRateSamples.lastOrNull;
+    final oxygen = metrics?.spO2Range;
     final steps = metrics?.activityIntervals.isNotEmpty == true
         ? metrics?.steps
         : null;
@@ -171,10 +172,16 @@ class TodayScreen extends ConsumerWidget {
             PageHeading(
               'Today',
               subtitle: '${Format.weekday(today)}, ${Format.dayMonth(today)}',
-              trailing: IconButton(
-                tooltip: 'Customize Today',
-                onPressed: () => showHomeLayoutSheet(context, layout),
-                icon: const Icon(Icons.tune_rounded),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const RingShortcut(),
+                  IconButton(
+                    tooltip: 'Customize Today',
+                    onPressed: () => showHomeLayoutSheet(context, layout),
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ],
               ),
             ),
             const RecoveryCheckInCard(),
@@ -290,7 +297,7 @@ class TodayScreen extends ConsumerWidget {
                   (metrics.skinTemperature != null ||
                       metrics.averageHrv != null ||
                       metrics.averageStress != null ||
-                      metrics.spO2Samples.isNotEmpty)) ...[
+                      oxygen != null)) ...[
                 const Gap.section(),
                 const SectionHeader('Body readings'),
                 DashboardPanel(
@@ -318,12 +325,10 @@ class TodayScreen extends ConsumerWidget {
                             AppRoutes.heart(today, signal: 'hrv'),
                           ),
                         ),
-                      if (metrics.spO2Samples.isNotEmpty)
+                      if (oxygen != null)
                         MetricTile(
                           label: 'Oxygen range',
-                          value:
-                              '${metrics.spO2Samples.map((s) => s.min).reduce((a, b) => a < b ? a : b)}–'
-                              '${metrics.spO2Samples.map((s) => s.max).reduce((a, b) => a > b ? a : b)}',
+                          value: '${oxygen.low}–${oxygen.high}',
                           unit: '%',
                           detail: 'Low to high',
                           onTap: () => context.push(

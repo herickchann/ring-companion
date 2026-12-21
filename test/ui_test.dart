@@ -261,18 +261,18 @@ void main() {
           await swipeTab(false);
           expect(location(), AppRoutes.today);
           for (final route in [
+            AppRoutes.vitals,
             AppRoutes.trends,
             AppRoutes.guidance,
-            AppRoutes.ring,
           ]) {
             await swipeTab(true);
             expect(location(), route);
           }
           await swipeTab(true);
-          expect(location(), AppRoutes.ring);
+          expect(location(), AppRoutes.guidance);
           for (final route in [
-            AppRoutes.guidance,
             AppRoutes.trends,
+            AppRoutes.vitals,
             AppRoutes.today,
           ]) {
             await swipeTab(false);
@@ -300,7 +300,7 @@ void main() {
           await tester.pump();
 
           // Retarget a dock animation before it reaches the next page.
-          await tester.tap(find.text('Ring').last);
+          await tester.tap(find.text('Guidance').last);
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 40));
           final animatedPage = tester
@@ -384,7 +384,10 @@ void main() {
             matchesGoldenFile('goldens/trends_${scenario.name}.png'),
           );
         }
-        await tester.tap(find.text('Ring').last);
+        await tester.tap(find.text('Today').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byTooltip('Ring · Battery 82%'));
         await tester.pump();
         for (var i = 0; i < 6; i++) {
           await tester.runAsync(
@@ -451,7 +454,7 @@ void main() {
             matchesGoldenFile('goldens/appearance_${scenario.name}.png'),
           );
         }
-        await tester.tap(find.text('Today').last);
+        await tester.pageBack();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         await tester.ensureVisible(find.text('Sleep'));

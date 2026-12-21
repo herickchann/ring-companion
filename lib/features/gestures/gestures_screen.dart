@@ -160,7 +160,7 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
           children: [
             if (!status.isConnected)
               Text(
-                'Connect your ring from the Ring tab to train a gesture.',
+                'Connect your ring from the Ring page to train a gesture.',
                 style: theme.textTheme.bodyMedium,
               )
             else ...[

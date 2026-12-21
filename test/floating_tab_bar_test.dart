@@ -62,16 +62,16 @@ void main() {
                         label: 'Today',
                       ),
                       NavigationDestination(
+                        icon: Icon(Icons.favorite_outline),
+                        label: 'Vitals',
+                      ),
+                      NavigationDestination(
                         icon: Icon(Icons.show_chart),
                         label: 'Trends',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.explore),
                         label: 'Guidance',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.circle_outlined),
-                        label: 'Ring',
                       ),
                     ],
                   ),
@@ -112,7 +112,7 @@ void main() {
                             .decoration
                         as BoxDecoration)
                     .color!;
-            for (final label in ['Today', 'Trends', 'Guidance', 'Ring']) {
+            for (final label in ['Today', 'Vitals', 'Trends', 'Guidance']) {
               final text = tester.widget<AnimatedDefaultTextStyle>(
                 find
                     .ancestor(

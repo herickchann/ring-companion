@@ -49,7 +49,7 @@ class ConnectionCard extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => context.go(AppRoutes.ring),
+            onPressed: () => context.push(AppRoutes.ring),
             child: const Text('Details'),
           ),
         ],
