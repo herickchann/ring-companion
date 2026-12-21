@@ -182,10 +182,13 @@ class _NightMapState extends State<NightMap> {
                               (minute - start) /
                               (end - start) *
                               constraints.maxWidth,
-                          child: Text(
-                            Format.clockTime((minute + 18 * 60) % (24 * 60)),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.inkMuted,
+                          child: FractionalTranslation(
+                            translation: const Offset(-.5, 0),
+                            child: Text(
+                              Format.clockTime((minute + 18 * 60) % (24 * 60)),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.inkMuted,
+                              ),
                             ),
                           ),
                         ),

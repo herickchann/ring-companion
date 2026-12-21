@@ -172,10 +172,9 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   setState(() => _period = selection.first),
             ),
             const Gap(20),
-            if (readings.isNotEmpty) ...[
-              _Story(
+            if (readings.any((trend) => trend.usual != null)) ...[
+              _Headline(
                 changes: changes.take(_maximumOtherChanges + 1).toList(),
-                canCompare: readings.any((trend) => trend.usual != null),
                 period: _period,
                 onSelected: (metric) => setState(
                   () => _category = _groups.indexWhere(
@@ -183,34 +182,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   ),
                 ),
               ),
-              const Gap(12),
+              const Gap(16),
             ],
-            if (historyState.hasValue) ...[
-              NightMap(
-                history: history,
-                sleepScores: sleepScores,
-                period: _period,
-                today: today,
-              ),
-              const Gap(12),
-            ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < _groups.length; i++)
-                  _CategoryPill(
-                    label: _groups[i].title,
-                    color: _accentFor(i, colors),
-                    selected: _category == i,
-                    onTap: () {
-                      Haptics.tap();
-                      setState(() => _category = i);
-                    },
-                  ),
-              ],
-            ),
-            const Gap(12),
             DataStatus(
               value: historyState,
               label: 'trends',
@@ -224,11 +197,13 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      group.title,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    _CategoryTabs(
+                      titles: [for (final group in _groups) group.title],
+                      selected: _category,
+                      accent: accent,
+                      onSelected: (index) => setState(() => _category = index),
                     ),
-                    const Gap(4),
+                    const Gap(8),
                     Text(
                       _category == _activityCategory
                           ? 'Days the ring was off for long stretches are '
@@ -260,6 +235,13 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                         ),
                   ],
                 ),
+              ),
+              const Gap(12),
+              NightMap(
+                history: history,
+                sleepScores: sleepScores,
+                period: _period,
+                today: today,
               ),
               const Gap(12),
               DashboardDisclosure(
@@ -447,20 +429,18 @@ String _inSentence(String label) =>
     ? label
     : label[0].toLowerCase() + label.substring(1);
 
-/// The biggest clear change as a sentence, then the others that moved.
-class _Story extends StatelessWidget {
-  const _Story({
+/// The biggest clear change as a sentence, straight under the period, with
+/// the others folded into one line. Nothing heavier: the charts below are what
+/// people came for.
+class _Headline extends StatelessWidget {
+  const _Headline({
     required this.changes,
-    required this.canCompare,
     required this.period,
     required this.onSelected,
   });
 
   /// Clear changes, biggest first.
   final List<MetricTrend> changes;
-
-  /// Whether any metric had enough earlier readings to compare with.
-  final bool canCompare;
   final TrendPeriod period;
   final ValueChanged<String> onSelected;
 
@@ -468,104 +448,134 @@ class _Story extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: colors.inkMuted);
     final lead = changes.firstOrNull;
-    final others = changes.skip(1).toList();
     if (lead == null) {
-      return DashboardPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              canCompare
-                  ? 'Nothing has clearly moved'
-                  : 'Not enough to compare yet',
-              style: theme.textTheme.titleLarge,
-            ),
-            const Gap(6),
-            Text(
-              canCompare
-                  ? 'Your last ${period.recentDays} days look like '
-                        '${period.referenceLabel}.'
-                  : 'This fills in as your record grows.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.inkMuted,
-              ),
-            ),
-          ],
-        ),
+      return Text(
+        'Nothing has clearly moved against ${period.referenceLabel}.',
+        style: muted,
       );
     }
-    final tone = switch (lead.isWelcome) {
-      true => colors.deep,
-      false => colors.awake,
-      null => colors.inkMuted,
-    };
-    return DashboardPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'The biggest change',
-            style: theme.textTheme.labelMedium?.copyWith(color: tone),
-          ),
-          const Gap(8),
-          Text(_headlineOf(lead), style: theme.textTheme.headlineSmall),
-          const Gap(8),
-          Text(
-            'Typically ${_formatMetric(lead.metric, lead.typical)} over your '
-            'last ${period.recentDays} days, against '
-            '${_formatMetric(lead.metric, lead.usual!)} in '
-            '${period.referenceLabel}.',
-            style: theme.textTheme.bodyMedium?.copyWith(color: colors.inkMuted),
-          ),
-          TextButton.icon(
-            style: AppTheme.inlineAction,
-            onPressed: () {
-              Haptics.tap();
-              onSelected(lead.metric);
-            },
-            icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-            label: const Text('See the chart'),
-          ),
-          if (others.isNotEmpty) ...[
-            const Gap(4),
-            const Rule(),
-            const Gap(8),
-            Text('Also moved', style: theme.textTheme.titleSmall),
-            for (final trend in others)
-              Semantics(
-                button: true,
-                child: InkWell(
-                  onTap: () {
-                    Haptics.tap();
-                    onSelected(trend.metric);
-                  },
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _ToneDot(switch (trend.isWelcome) {
-                          true => ReviewTone.good,
-                          false => ReviewTone.attention,
-                          null => ReviewTone.neutral,
-                        }),
-                        Expanded(
-                          child: Text(
-                            '${BaselineMetric.labelOf(trend.metric)}: '
-                            '${_formatChange(trend.metric, trend.change!)}, '
-                            'typically '
-                            '${_formatMetric(trend.metric, trend.typical)}',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
+    final others = changes.skip(1);
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+        onTap: () {
+          Haptics.tap();
+          onSelected(lead.metric);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ToneDot(switch (lead.isWelcome) {
+                    true => ReviewTone.good,
+                    false => ReviewTone.attention,
+                    null => ReviewTone.neutral,
+                  }),
+                  Expanded(
+                    child: Text(
+                      _headlineOf(lead),
+                      style: theme.textTheme.titleLarge,
                     ),
+                  ),
+                ],
+              ),
+              const Gap(4),
+              Padding(
+                padding: const EdgeInsets.only(left: 19),
+                child: Text(
+                  'Typically ${_formatMetric(lead.metric, lead.typical)} '
+                  'lately, against '
+                  '${_formatMetric(lead.metric, lead.usual!)} in '
+                  '${period.referenceLabel}.'
+                  '${others.isEmpty ? '' : ' Also ${others.map((trend) => '${_inSentence(BaselineMetric.labelOf(trend.metric))} ${_formatChange(trend.metric, trend.change!)}').join(', ')}.'}',
+                  style: muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The categories as tabs heading the panel they switch, so choosing one
+/// costs a line rather than a block of chips above it.
+class _CategoryTabs extends StatelessWidget {
+  const _CategoryTabs({
+    required this.titles,
+    required this.selected,
+    required this.accent,
+    required this.onSelected,
+  });
+
+  final List<String> titles;
+  final int selected;
+  final Color accent;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          for (var i = 0; i < titles.length; i++)
+            Semantics(
+              button: true,
+              selected: i == selected,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: i == selected
+                    ? null
+                    : () {
+                        Haptics.tap();
+                        onSelected(i);
+                      },
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: EdgeInsets.only(
+                    right: i == titles.length - 1 ? 0 : 20,
+                  ),
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        titles[i],
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: i == selected ? colors.ink : colors.inkMuted,
+                          fontWeight: i == selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      const Gap(4),
+                      AnimatedContainer(
+                        duration: Motion.scaled(context, Motion.quick),
+                        height: 2,
+                        width: i == selected ? 24 : 0,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-          ],
+            ),
         ],
       ),
     );
@@ -927,80 +937,6 @@ const _tagOutcomes = [
   BaselineMetric.sleepDuration,
   BaselineMetric.sleepEfficiency,
 ];
-
-/// One group of readings to show. Styled after the range control above it,
-/// with the group's own colour marking the one chosen.
-class _CategoryPill extends StatelessWidget {
-  const _CategoryPill({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final radius = BorderRadius.circular(AppTheme.controlRadius);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: AnimatedContainer(
-            duration: Motion.scaled(context, Motion.quick),
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected
-                  ? color.withValues(alpha: 0.16)
-                  : colors.surfaceRaised,
-              borderRadius: radius,
-              border: Border.all(
-                color: selected
-                    ? color.withValues(alpha: highContrast ? 1 : 0.5)
-                    : highContrast
-                    ? colors.inkMuted
-                    : Colors.transparent,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: Motion.scaled(context, Motion.quick),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: selected ? color : colors.inkFaint,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: selected ? colors.ink : colors.inkMuted,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _TagImpact extends ConsumerWidget {
   const _TagImpact();
