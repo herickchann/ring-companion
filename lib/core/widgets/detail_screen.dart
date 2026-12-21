@@ -110,7 +110,9 @@ class DayPager extends StatelessWidget {
     onChanged(DateTime(date.year, date.month, date.day + days));
   }
 
-  Future<void> _pick(BuildContext context) async {
+  /// Asks for a day up to a year back, or null when the same day or none was
+  /// chosen.
+  static Future<DateTime?> choose(BuildContext context, DateTime date) async {
     final today = startOfDay(DateTime.now());
     final first = DateTime(today.year, today.month, today.day - _reachDays);
     final picked = await showDatePicker(
@@ -121,9 +123,14 @@ class DayPager extends StatelessWidget {
       firstDate: first,
       lastDate: today,
     );
-    if (picked == null) return;
+    if (picked == null) return null;
     final day = startOfDay(picked);
-    if (day != startOfDay(date)) onChanged(day);
+    return day == startOfDay(date) ? null : day;
+  }
+
+  Future<void> _pick(BuildContext context) async {
+    final day = await choose(context, date);
+    if (day != null) onChanged(day);
   }
 
   @override

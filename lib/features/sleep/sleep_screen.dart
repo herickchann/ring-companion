@@ -27,6 +27,7 @@ import 'package:ring_companion/domain/services/day_brief.dart';
 import 'package:ring_companion/features/sleep/sleep_debt_card.dart';
 import 'package:ring_companion/features/sleep/sleep_period.dart';
 import 'package:ring_companion/features/sleep/sleep_range_view.dart';
+import 'package:ring_companion/features/sleep/sleep_strip.dart';
 import 'package:ring_companion/features/sleep/sleep_time_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +86,13 @@ class _SleepScreenState extends State<SleepScreen> {
       initialDate: _date,
       night: true,
       header: header,
+      pagerHeight: SleepStrip.heightFor(context),
+      pagerBuilder: (date, showDate) => SleepStrip(
+        key: const ValueKey(SleepRange.night),
+        range: SleepRange.night,
+        date: date,
+        onChanged: showDate,
+      ),
       onDateChanged: (date) => _date = date,
       dayBuilder: (context, night, showNight) => _SleepNight(
         key: ValueKey(night),
@@ -205,6 +213,7 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
       }
       return;
     }
+    Haptics.success();
     dataVersion.state++;
     if (mounted) widget.onNightChanged(correctedNight);
     try {
@@ -213,7 +222,6 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-    Haptics.success();
           const SnackBar(
             content: Text(
               'Sleep times saved. Sync again to refresh your scores.',

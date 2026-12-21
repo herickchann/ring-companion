@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
@@ -22,6 +21,7 @@ import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/features/sleep/sleep_bar_chart.dart';
 import 'package:ring_companion/features/sleep/sleep_period.dart';
+import 'package:ring_companion/features/sleep/sleep_strip.dart';
 
 /// A week, month or year of sleep on one page, so a trend can be read without
 /// stepping through it a night at a time.
@@ -49,24 +49,18 @@ class SleepRangeView extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).value ?? const UserProfile();
     final today = ref.watch(todayDateProvider);
     final period = SleepPeriod.containing(date, range: range, today: today);
-    final first = history?.firstDate;
 
     return Scaffold(
       appBar: historyAppBar(
         context,
         title: 'Sleep',
         header: header,
-        pager: _PeriodPager(
-          label: period.labelFor(today),
-          noun: range.label.toLowerCase(),
-          onPrevious: first != null && first.isBefore(period.from)
-              ? () => onDateChanged(period.dayBefore)
-              : null,
-          onNext: period.to.isBefore(today)
-              ? () => onDateChanged(
-                  period.dayAfter.isAfter(today) ? today : period.dayAfter,
-                )
-              : null,
+        pagerHeight: SleepStrip.heightFor(context),
+        pager: SleepStrip(
+          key: ValueKey(range),
+          range: range,
+          date: date,
+          onChanged: onDateChanged,
         ),
       ),
       body: FrostedBackdrop(
@@ -104,57 +98,6 @@ class SleepRangeView extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _PeriodPager extends StatelessWidget {
-  const _PeriodPager({
-    required this.label,
-    required this.noun,
-    required this.onPrevious,
-    required this.onNext,
-  });
-
-  final String label;
-  final String noun;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
-
-  VoidCallback? _withHaptics(VoidCallback? action) => action == null
-      ? null
-      : () {
-          Haptics.tap();
-          action();
-        };
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      IconButton(
-        tooltip: 'Previous $noun',
-        onPressed: _withHaptics(onPrevious),
-        icon: const Icon(Icons.chevron_left),
-      ),
-      Flexible(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 136),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: context.colors.ink,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
-      IconButton(
-        tooltip: 'Next $noun',
-        onPressed: _withHaptics(onNext),
-        icon: const Icon(Icons.chevron_right),
-      ),
-    ],
-  );
 }
 
 int? _averageMinutes(Iterable<SleepDay> days) {

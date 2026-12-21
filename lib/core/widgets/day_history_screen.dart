@@ -13,9 +13,9 @@ AppBar historyAppBar(
   required String title,
   required Widget pager,
   PreferredSizeWidget? header,
+  double? pagerHeight,
 }) {
-  final pagerHeight =
-      52.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+  pagerHeight ??= 52.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
   return AppBar(
     title: Text(title),
     bottom: PreferredSize(
@@ -49,6 +49,8 @@ class DayHistoryScreen extends ConsumerStatefulWidget {
     this.night = false,
     this.header,
     this.onDateChanged,
+    this.pagerBuilder,
+    this.pagerHeight,
   });
 
   final String title;
@@ -58,6 +60,13 @@ class DayHistoryScreen extends ConsumerStatefulWidget {
   /// Held above the pager, for a page that offers more than single days.
   final PreferredSizeWidget? header;
   final ValueChanged<DateTime>? onDateChanged;
+
+  /// Replaces the day pager, for a page that steps through days its own way.
+  /// Give [pagerHeight] with it.
+  final Widget Function(DateTime date, ValueChanged<DateTime> showDate)?
+  pagerBuilder;
+  final double? pagerHeight;
+
   final Widget Function(
     BuildContext context,
     DateTime date,
@@ -117,7 +126,10 @@ class _DayHistoryScreenState extends ConsumerState<DayHistoryScreen> {
       context,
       title: widget.title,
       header: widget.header,
-      pager: DayPager(date: _date, night: widget.night, onChanged: _showDate),
+      pagerHeight: widget.pagerHeight,
+      pager:
+          widget.pagerBuilder?.call(_date, _showDate) ??
+          DayPager(date: _date, night: widget.night, onChanged: _showDate),
     ),
     body: FrostedBackdrop(
       child: PageView.builder(

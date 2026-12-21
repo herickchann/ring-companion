@@ -6,6 +6,7 @@ import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -80,6 +81,14 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
 
   static const _activityCategory = 3;
 
+  /// Each group takes the colour of what it is evidence of, as on Home.
+  static Color _accentFor(int category, AppColors colors) => switch (category) {
+    0 => colors.readiness,
+    1 => colors.sleep,
+    2 => colors.vitals,
+    _ => colors.activity,
+  };
+
   /// More than this and "what changed" stops being a summary.
   static const _maximumChanges = 3;
 
@@ -111,55 +120,32 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     final readings = trends.expand((group) => group).toList();
     final changes = readings.where((trend) => trend.isClear).toList()
       ..sort((a, b) => b.separation.abs().compareTo(a.separation.abs()));
-    final accent = switch (_category) {
-      0 => colors.readiness,
-      1 => colors.sleep,
-      2 => colors.vitals,
-      _ => colors.activity,
-    };
+    final accent = _accentFor(_category, colors);
+    final firstCharted = DateTime(
+      today.year,
+      today.month,
+      today.day - _period.days + 1,
+    );
     return AppScreen(
       slivers: [
         ScreenContent(
           children: [
-            const PageHeading('Trends', subtitle: 'Patterns over time'),
-            DashboardPanel(
-              accent: accent,
-              ambient: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Time range',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Gap(4),
-                  Text(
-                    'Explore how your readings change over time.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const Gap(12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppSegmentedControl<TrendPeriod>(
-                      segments: [
-                        for (final period in TrendPeriod.values)
-                          ButtonSegment(
-                            value: period,
-                            label: Text('${period.days} days'),
-                          ),
-                      ],
-                      selected: {_period},
-
-                      onSelectionChanged: (selection) {
-                        Haptics.tap();
-                        setState(() => _period = selection.first);
-                      },
-                    ),
-                  ),
-                ],
-              ),
+            PageHeading(
+              'Trends',
+              subtitle:
+                  '${Format.dayMonth(firstCharted)} – ${Format.dayMonth(today)}',
             ),
-            const Gap(12),
+            AppSegmentedControl<TrendPeriod>(
+              minimumSegmentWidth: 64,
+              segments: [
+                for (final period in TrendPeriod.values)
+                  ButtonSegment(value: period, label: Text(period.label)),
+              ],
+              selected: {_period},
+              onSelectionChanged: (selection) =>
+                  setState(() => _period = selection.first),
+            ),
+            const Gap(20),
             if (readings.isNotEmpty) ...[
               _Changes(
                 changes: changes.take(_maximumChanges).toList(),
@@ -178,11 +164,11 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               runSpacing: 8,
               children: [
                 for (var i = 0; i < _groups.length; i++)
-                  ChoiceChip(
-                    label: Text(_groups[i].title),
+                  _CategoryPill(
+                    label: _groups[i].title,
+                    color: _accentFor(i, colors),
                     selected: _category == i,
-                    showCheckmark: false,
-                    onSelected: (_) {
+                    onTap: () {
                       Haptics.tap();
                       setState(() => _category = i);
                     },
@@ -837,6 +823,80 @@ const _tagOutcomes = [
   BaselineMetric.sleepDuration,
   BaselineMetric.sleepEfficiency,
 ];
+
+/// One group of readings to show. Styled after the range control above it,
+/// with the group's own colour marking the one chosen.
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill({
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final radius = BorderRadius.circular(AppTheme.controlRadius);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: AnimatedContainer(
+            duration: Motion.scaled(context, Motion.quick),
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected
+                  ? color.withValues(alpha: 0.16)
+                  : colors.surfaceRaised,
+              borderRadius: radius,
+              border: Border.all(
+                color: selected
+                    ? color.withValues(alpha: highContrast ? 1 : 0.5)
+                    : highContrast
+                    ? colors.inkMuted
+                    : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: Motion.scaled(context, Motion.quick),
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: selected ? color : colors.inkFaint,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: selected ? colors.ink : colors.inkMuted,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _TagImpact extends ConsumerWidget {
   const _TagImpact();

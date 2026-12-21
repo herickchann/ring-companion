@@ -24,6 +24,12 @@ enum TrendPeriod {
   /// Days of history both of those need.
   int get historyDays => recentDays + referenceDays;
 
+  String get label => switch (this) {
+    week => 'Week',
+    month => 'Month',
+    quarter => '3 months',
+  };
+
   String get referenceLabel => switch (this) {
     week => 'the 4 weeks before',
     month => 'the 30 days before',
