@@ -174,7 +174,7 @@ void main() {
       expect(find.text('7h 30m'), findsOneWidget);
       expect(tester.takeException(), isNull);
       if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
-        await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
         await pumpContent(tester);
         await expectLater(
           find.byType(MaterialApp),

@@ -323,7 +323,6 @@ void main() {
             AppRoutes.heart(today),
             for (final signal in ['hrv', 'oxygen', 'temperature', 'stress'])
               AppRoutes.heart(today, signal: signal),
-            AppRoutes.sleep(today),
           ]) {
             unawaited(container.read(routerProvider).push(route));
             await settlePage();
