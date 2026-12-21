@@ -135,6 +135,9 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
+        // Clear of the floating tab bar when opened from a tab.
+        useRootNavigator: true,
+        useSafeArea: true,
         isScrollControlled: true,
         builder: (_) => _CheckInSheet(
           day: day,

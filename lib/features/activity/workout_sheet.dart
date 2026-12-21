@@ -20,6 +20,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 Future<void> showWorkoutSheet(BuildContext context, DetectedWorkout workout) {
   return showModalBottomSheet<void>(
     context: context,
+    // Clear of the floating tab bar when opened from a tab.
+    useRootNavigator: true,
+    useSafeArea: true,
     isScrollControlled: true,
     builder: (context) => _WorkoutSheet(workout: workout),
   );

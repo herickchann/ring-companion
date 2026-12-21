@@ -67,6 +67,9 @@ final homeLayoutProvider = StreamProvider<HomeLayout>((ref) {
 Future<void> showHomeLayoutSheet(BuildContext context, HomeLayout layout) =>
     showModalBottomSheet<void>(
       context: context,
+      // The tab bar floats over the tab's own navigator, and would cover the
+      // sheet's actions.
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -85,6 +88,7 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
   late final _order = [...widget.layout.order];
   late bool _showBody = widget.layout.showBody;
   bool _saving = false;
+  String? _error;
 
   void _move(int index, int delta) {
     final destination = index + delta;
@@ -94,7 +98,10 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await ref
           .read(appDatabaseProvider)
@@ -106,119 +113,128 @@ class _HomeLayoutSheetState extends ConsumerState<_HomeLayoutSheet> {
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save your layout. Try again.')),
-      );
+      setState(() {
+        _saving = false;
+        _error = 'Could not save your layout. Try again.';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: AppTheme.sheetPadding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Customize Today',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Drag to put your most-used readings first.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: _order.length,
-            onReorderItem: (oldIndex, newIndex) {
-              if (_saving) return;
-              Haptics.tap();
-              setState(() {
-                _order.insert(newIndex, _order.removeAt(oldIndex));
-              });
-            },
-            itemBuilder: (context, index) {
-              final metric = _order[index];
-              return ListTile(
-                key: ValueKey(metric),
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(metric.icon),
-                title: Text(metric.label),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ReorderableDragStartListener(
-                      index: index,
-                      enabled: !_saving,
-                      child: Semantics(
-                        label: 'Reorder ${metric.label}',
-                        onIncrease: index == _order.length - 1
-                            ? null
-                            : () {
-                                _move(index, 1);
-                              },
-                        onDecrease: index == 0
-                            ? null
-                            : () {
-                                _move(index, -1);
-                              },
-                        child: const SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: Icon(Icons.drag_handle),
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: AppTheme.sheetPadding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Customize Today',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Drag to put your most-used readings first.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: _order.length,
+              onReorderItem: (oldIndex, newIndex) {
+                if (_saving) return;
+                Haptics.tap();
+                setState(() {
+                  _order.insert(newIndex, _order.removeAt(oldIndex));
+                });
+              },
+              itemBuilder: (context, index) {
+                final metric = _order[index];
+                return ListTile(
+                  key: ValueKey(metric),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(metric.icon),
+                  title: Text(metric.label),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ReorderableDragStartListener(
+                        index: index,
+                        enabled: !_saving,
+                        child: Semantics(
+                          label: 'Reorder ${metric.label}',
+                          onIncrease: index == _order.length - 1
+                              ? null
+                              : () {
+                                  _move(index, 1);
+                                },
+                          onDecrease: index == 0
+                              ? null
+                              : () {
+                                  _move(index, -1);
+                                },
+                          child: const SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Icon(Icons.drag_handle),
+                          ),
                         ),
                       ),
-                    ),
-                    PopupMenuButton<int>(
-                      tooltip: 'Move ${metric.label}',
-                      enabled: !_saving,
-                      onSelected: (delta) => _move(index, delta),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: -1,
-                          enabled: index > 0,
-                          child: const Text('Move up'),
-                        ),
-                        PopupMenuItem(
-                          value: 1,
-                          enabled: index < _order.length - 1,
-                          child: const Text('Move down'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Show body readings'),
-            subtitle: const Text(
-              'Temperature, HRV, oxygen and stress when available',
+                      PopupMenuButton<int>(
+                        tooltip: 'Move ${metric.label}',
+                        enabled: !_saving,
+                        onSelected: (delta) => _move(index, delta),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: -1,
+                            enabled: index > 0,
+                            child: const Text('Move up'),
+                          ),
+                          PopupMenuItem(
+                            value: 1,
+                            enabled: index < _order.length - 1,
+                            child: const Text('Move down'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            value: _showBody,
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _showBody = value),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Save layout'),
-          ),
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show body readings'),
+              subtitle: const Text(
+                'Temperature, HRV, oxygen and stress when available',
+              ),
+              value: _showBody,
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() => _showBody = value),
+            ),
+            const SizedBox(height: 20),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              const SizedBox(height: 12),
+            ],
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Save layout'),
+            ),
+            TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
       ),
     );
   }
