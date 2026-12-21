@@ -14,6 +14,7 @@ import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
@@ -51,7 +52,11 @@ class GuidanceScreen extends ConsumerWidget {
       slivers: [
         ScreenContent(
           children: [
-            const PageHeading('Guidance', subtitle: 'Your next small step'),
+            const PageHeading(
+              'Guidance',
+              subtitle: 'Your next small step',
+              trailing: RingShortcut(),
+            ),
             if (!status.isPaired)
               EmptyState(
                 icon: Icons.add_circle_outline,

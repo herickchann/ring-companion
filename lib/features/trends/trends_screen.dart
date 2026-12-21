@@ -12,6 +12,7 @@ import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
 import 'package:ring_companion/data/local/app_database.dart';
@@ -160,6 +161,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               'Trends',
               subtitle:
                   '${Format.dayMonth(firstCharted)} – ${Format.dayMonth(today)}',
+              trailing: const RingShortcut(),
             ),
             AppSegmentedControl<TrendPeriod>(
               minimumSegmentWidth: 64,

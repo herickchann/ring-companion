@@ -175,12 +175,12 @@ class TodayScreen extends ConsumerWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const RingShortcut(),
                   IconButton(
                     tooltip: 'Customize Today',
                     onPressed: () => showHomeLayoutSheet(context, layout),
                     icon: const Icon(Icons.tune_rounded),
                   ),
+                  const RingShortcut(),
                 ],
               ),
             ),

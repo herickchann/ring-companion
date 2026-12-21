@@ -120,7 +120,8 @@ class RingReconnectHelp extends StatelessWidget {
   }
 }
 
-/// Opens the ring's page from Today's heading, marked while the ring is away.
+/// Opens the ring's page from the heading of every tab, marked while the ring
+/// is away.
 class RingShortcut extends ConsumerWidget {
   const RingShortcut({super.key});
 
@@ -162,23 +163,23 @@ class RingShortcut extends ConsumerWidget {
         : battery == null
         ? 'Ring'
         : 'Ring · Battery $battery%';
-    void open() => context.push(AppRoutes.ring);
 
-    // Large text leaves the heading no room for the level beside it.
-    if (battery == null || MediaQuery.textScalerOf(context).scale(1) > 1.2) {
-      return IconButton(tooltip: tooltip, onPressed: open, icon: glyph);
-    }
+    final label = !offline
+        ? (battery == null ? 'Ring' : 'Ring $battery%')
+        : paused
+        ? 'Ring paused'
+        : 'Ring offline';
     return Tooltip(
       message: tooltip,
-      child: TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: colors.inkMuted,
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: colors.ink,
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
         ),
-        onPressed: open,
+        onPressed: () => context.push(AppRoutes.ring),
         icon: glyph,
-        label: Text('$battery%'),
+        label: Text(label),
       ),
     );
   }
