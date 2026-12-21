@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:flutter/material.dart';
 
@@ -71,20 +74,25 @@ class BatteryTimeline extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CustomPaint(
-            size: Size.fromHeight(height),
-            painter: _TimelinePainter(
-              readings: readings,
-              start: start,
-              end: now,
-              color: color,
-              chargeColor: chargeColor,
-              gridColor: colors.line,
-              silenceColor: colors.line.withValues(alpha: 0.4),
-              labelStyle: labelStyle,
+          DrawIn(
+            duration: Motion.cascade,
+            builder: (context, progress) => CustomPaint(
+              size: Size.fromHeight(height),
+              painter: _TimelinePainter(
+                readings: readings,
+                start: start,
+                end: now,
+                progress: progress,
+                color: color,
+                chargeColor: chargeColor,
+                glow: context.glow,
+                gridColor: colors.line,
+                silenceColor: colors.line.withValues(alpha: 0.4),
+                labelStyle: labelStyle,
+              ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(left: _TimelinePainter.gutter),
             child: Row(
@@ -106,8 +114,10 @@ class _TimelinePainter extends CustomPainter {
     required this.readings,
     required this.start,
     required this.end,
+    required this.progress,
     required this.color,
     required this.chargeColor,
+    required this.glow,
     required this.gridColor,
     required this.silenceColor,
     required this.labelStyle,
@@ -116,8 +126,10 @@ class _TimelinePainter extends CustomPainter {
   final List<BatteryReadingRow> readings;
   final DateTime start;
   final DateTime end;
+  final double progress;
   final Color color;
   final Color chargeColor;
+  final double glow;
   final Color gridColor;
   final Color silenceColor;
   final TextStyle? labelStyle;
@@ -170,6 +182,18 @@ class _TimelinePainter extends CustomPainter {
       _label(canvas, '$level', Offset(plot.left - 8, y));
     }
 
+    // The readings arrive in the order they were taken. Room is left either
+    // side for the outermost points and their light.
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(
+          plot.left - 12,
+          -12,
+          plot.left - 12 + (plot.width + 24) * progress,
+          size.height + 12,
+        ),
+      );
     final line = Paint()
       ..color = color.withValues(alpha: 0.6)
       ..strokeWidth = 2
@@ -199,9 +223,12 @@ class _TimelinePainter extends CustomPainter {
             ..strokeWidth = 2,
         );
       } else {
-        canvas.drawCircle(centre, 3.5, Paint()..color = color);
+        canvas
+          ..drawCircle(centre, 5, glowPaint(color, glow, blur: 3))
+          ..drawCircle(centre, 3.5, Paint()..color = color);
       }
     }
+    canvas.restore();
   }
 
   void _label(Canvas canvas, String text, Offset right) {
@@ -220,5 +247,7 @@ class _TimelinePainter extends CustomPainter {
       old.readings != readings ||
       old.start != start ||
       old.end != end ||
+      old.progress != progress ||
+      old.glow != glow ||
       old.color != color;
 }

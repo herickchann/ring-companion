@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:ring_companion/core/format/formatters.dart';
-import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -51,38 +52,12 @@ class SeriesChart extends StatefulWidget {
   State<SeriesChart> createState() => _SeriesChartState();
 }
 
-class _SeriesChartState extends State<SeriesChart>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _draw = AnimationController(
-    vsync: this,
-    duration: Motion.scoreDraw,
-  );
-
+class _SeriesChartState extends State<SeriesChart> {
   int? _selected;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.reduced(context)) {
-      _draw.value = 1;
-    } else if (_draw.value == 0 &&
-        !_draw.isAnimating &&
-        widget.points.length >= 2) {
-      _draw.forward();
-    }
-  }
 
   @override
   void didUpdateWidget(covariant SeriesChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.points.firstOrNull?.time != widget.points.firstOrNull?.time ||
-        (oldWidget.points.length < 2 && widget.points.length >= 2)) {
-      if (Motion.reduced(context)) {
-        _draw.value = 1;
-      } else {
-        _draw.forward(from: 0);
-      }
-    }
     if (oldWidget.points.length != widget.points.length ||
         oldWidget.points.firstOrNull?.time != widget.points.firstOrNull?.time ||
         oldWidget.points.lastOrNull?.time != widget.points.lastOrNull?.time) {
@@ -90,15 +65,8 @@ class _SeriesChartState extends State<SeriesChart>
     }
   }
 
-  @override
-  void dispose() {
-    _draw.dispose();
-    super.dispose();
-  }
-
   void _select(Offset position, double width) {
     if (widget.points.isEmpty || width <= 0) return;
-    if (_draw.value < 1) _draw.value = 1;
     final index = ((position.dx / width) * (widget.points.length - 1))
         .round()
         .clamp(0, widget.points.length - 1);
@@ -158,16 +126,16 @@ class _SeriesChartState extends State<SeriesChart>
               onHorizontalDragUpdate: (d) => _select(d.localPosition, width),
               onHorizontalDragEnd: (_) => setState(() => _selected = null),
               onHorizontalDragCancel: () => setState(() => _selected = null),
-              child: AnimatedBuilder(
-                animation: _draw,
-                builder: (context, _) => CustomPaint(
+              child: DrawIn(
+                replay: widget.points.first.time,
+                builder: (context, progress) => CustomPaint(
                   size: Size(width, widget.height),
                   painter: _SeriesPainter(
                     points: widget.points,
-                    progress: Motion.reduced(context)
-                        ? 1
-                        : Motion.drawCurve.transform(_draw.value),
+                    // A finger on the chart wants the whole line.
+                    progress: _selected == null ? progress : 1,
                     color: widget.color,
+                    glow: context.glow,
                     gridColor: colors.line,
                     scrubColor: colors.ink,
                     selected: _selected,
@@ -188,6 +156,7 @@ class _SeriesPainter extends CustomPainter {
     required this.points,
     required this.progress,
     required this.color,
+    required this.glow,
     required this.gridColor,
     required this.scrubColor,
     required this.selected,
@@ -197,6 +166,7 @@ class _SeriesPainter extends CustomPainter {
   final List<SeriesPoint> points;
   final double progress;
   final Color color;
+  final double glow;
   final Color gridColor;
   final Color scrubColor;
   final int? selected;
@@ -279,6 +249,13 @@ class _SeriesPainter extends CustomPainter {
 
     canvas.drawPath(
       line,
+      glowPaint(color, glow)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      line,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -288,6 +265,15 @@ class _SeriesPainter extends CustomPainter {
     );
     canvas.restore();
 
+    if (selected == null) {
+      paintGlowPoint(
+        canvas,
+        Offset(size.width, yFor(points.last.value)),
+        color,
+        glow,
+        progress: progress,
+      );
+    }
     if (progress > 0 && progress < 1 && selected == null) {
       final position = progress * (points.length - 1);
       final left = position.floor();
@@ -318,6 +304,7 @@ class _SeriesPainter extends CustomPainter {
             ..color = scrubColor.withValues(alpha: 0.45)
             ..strokeWidth = 1.2,
         )
+        ..drawCircle(Offset(x, y), 9, glowPaint(color, glow))
         ..drawCircle(Offset(x, y), 4, Paint()..color = color);
     }
   }
@@ -337,6 +324,8 @@ class _SeriesPainter extends CustomPainter {
   bool shouldRepaint(covariant _SeriesPainter old) =>
       old.progress != progress ||
       old.selected != selected ||
+      old.color != color ||
+      old.glow != glow ||
       old.points != points;
 }
 
@@ -357,11 +346,8 @@ class StageBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(height / 2),
       child: SizedBox(
         height: height,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: Motion.scaled(context, Motion.scoreDraw),
-          curve: Motion.drawCurve,
-          builder: (context, t, _) => Row(
+        child: DrawIn(
+          builder: (context, t) => Row(
             // Stretched, or the segments — boxes with no child of their own —
             // are given no height and the bar draws nothing at all.
             crossAxisAlignment: CrossAxisAlignment.stretch,

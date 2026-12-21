@@ -1,30 +1,20 @@
+import 'dart:math' as math;
+
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
 import 'package:flutter/material.dart';
 
-/// Shared scroll and safe-area behavior. Main tabs open directly on content;
-/// secondary pages retain their navigation headers.
+/// Shared scroll and safe-area behavior for the main tabs, which open on their
+/// own `PageHeading`. Pages pushed over them use `DetailScreen`.
 class AppScreen extends StatelessWidget {
-  const AppScreen({
-    super.key,
-    required this.title,
-    required this.slivers,
-    this.actions,
-    this.onRefresh,
-    this.leading,
-    this.showHeader = true,
-  });
+  const AppScreen({super.key, required this.slivers, this.onRefresh});
 
-  final String title;
   final List<Widget> slivers;
-  final List<Widget>? actions;
 
   /// When set, the whole page pulls to refresh.
   final Future<void> Function()? onRefresh;
-
-  final Widget? leading;
-  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -32,37 +22,7 @@ class AppScreen extends StatelessWidget {
 
     final scroll = CustomScrollView(
       physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        if (showHeader)
-          SliverAppBar(
-            pinned: true,
-            leading: leading,
-            expandedHeight: 126,
-            // Must not fall under the toolbar height the app bar is built at —
-            // SliverAppBar asserts on it, and the default toolbar is 56.
-            collapsedHeight: 56,
-            actions: actions,
-
-            // The title starts large and shrinks into the bar as the page
-            // scrolls, so the screen announces itself once and then gets out of
-            // the way rather than holding a fixed band of chrome forever.
-            flexibleSpace: FlexibleSpaceBar(
-              // FlexibleSpaceBar keeps its own centreing and ignores the app
-              // bar theme's, so on macOS the large title drifted to the middle
-              // while every other heading on the page stayed left.
-              centerTitle: false,
-              expandedTitleScale: 2.05,
-              titlePadding: const EdgeInsets.fromLTRB(
-                AppTheme.gutter,
-                0,
-                AppTheme.gutter,
-                15,
-              ),
-              title: Text(title),
-            ),
-          ),
-        ...slivers,
-      ],
+      slivers: slivers,
     );
 
     return Scaffold(
@@ -146,10 +106,38 @@ class EdgeToEdge extends StatelessWidget {
 ///
 /// The bottom inset clears the navigation bar — content that stops exactly at
 /// the last item reads as truncated on a scrolling page.
-class ScreenContent extends StatelessWidget {
+///
+/// Blocks on screen when the page opens settle in one after another. Those
+/// reached later by scrolling are already in place.
+class ScreenContent extends StatefulWidget {
   const ScreenContent({super.key, required this.children});
 
   final List<Widget> children;
+
+  @override
+  State<ScreenContent> createState() => _ScreenContentState();
+}
+
+class _ScreenContentState extends State<ScreenContent> {
+  static const _beat = Duration(milliseconds: 35);
+  static const _maxBeats = 6;
+
+  bool _opening = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _opening = false);
+  }
+
+  Widget _arriving(int index, Widget child) => child is Gap
+      ? child
+      : Entrance(
+          // Every other child is a gap.
+          delay: _beat * math.min(index ~/ 2, _maxBeats),
+          isActive: () => _opening,
+          child: child,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +150,7 @@ class ScreenContent extends StatelessWidget {
       ),
       sliver: SliverList.list(
         children: [
-          for (final child in children)
+          for (final (index, child) in widget.children.indexed)
             if (child is FullBleed)
               child
             else
@@ -170,7 +158,7 @@ class ScreenContent extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppTheme.gutter,
                 ),
-                child: child,
+                child: _arriving(index, child),
               ),
         ],
       ),

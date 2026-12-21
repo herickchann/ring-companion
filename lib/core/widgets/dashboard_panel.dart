@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
@@ -21,6 +22,7 @@ class DashboardPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassSurface(
     accent: ambient ? (accent ?? context.colors.accent) : null,
+    glow: ambient,
     child: Material(
       type: MaterialType.transparency,
       child: Padding(padding: padding, child: child),
@@ -56,9 +58,10 @@ class DashboardDisclosure extends StatelessWidget {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           key: PageStorageKey(title),
+          expansionAnimationStyle: _expansion(context),
           initiallyExpanded: initiallyExpanded,
-          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           minTileHeight: 48,
           visualDensity: VisualDensity.standard,
           leading: Container(
@@ -70,7 +73,7 @@ class DashboardDisclosure extends StatelessWidget {
             ),
             child: Icon(icon, size: 20, color: tint),
           ),
-          title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+          title: Text(title, style: Theme.of(context).textTheme.titleMedium),
           subtitle: subtitle == null
               ? null
               : Padding(
@@ -86,3 +89,47 @@ class DashboardDisclosure extends StatelessWidget {
     );
   }
 }
+
+/// A row inside a card that opens in place. Reads as a settings row when
+/// closed, so the two can sit in the same list.
+class DisclosureRow extends StatelessWidget {
+  const DisclosureRow({
+    super.key,
+    required this.storageKey,
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.leading,
+  });
+
+  final String storageKey;
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+    child: ExpansionTile(
+      key: PageStorageKey(storageKey),
+      expansionAnimationStyle: _expansion(context),
+      tilePadding: EdgeInsets.zero,
+      minTileHeight: 56,
+      visualDensity: VisualDensity.standard,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      leading: leading,
+      title: Text(title),
+      // Set here because an ExpansionTile recolours an unstyled subtitle.
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+      children: children,
+    ),
+  );
+}
+
+AnimationStyle _expansion(BuildContext context) => AnimationStyle(
+  duration: Motion.scaled(context, Motion.transition),
+  curve: Motion.transitionCurve,
+);

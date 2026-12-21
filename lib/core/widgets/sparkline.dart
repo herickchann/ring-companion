@@ -1,7 +1,8 @@
-import 'package:ring_companion/core/motion/motion.dart';
 import 'dart:math' as math;
 
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:flutter/material.dart';
 
 /// A compact trend line with an area fill, a faint baseline, and an
@@ -32,15 +33,13 @@ class Sparkline extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: Motion.scaled(context, Motion.scoreDraw),
-        curve: Motion.drawCurve,
-        builder: (context, progress, _) => CustomPaint(
+      child: DrawIn(
+        builder: (context, progress) => CustomPaint(
           painter: _SparklinePainter(
             progress: progress,
             values: values,
             color: color,
+            glow: context.glow,
             baseline: baseline,
             gridColor: context.colors.line,
           ),
@@ -55,12 +54,14 @@ class _SparklinePainter extends CustomPainter {
     required this.progress,
     required this.values,
     required this.color,
+    required this.glow,
     required this.baseline,
     required this.gridColor,
   });
 
   final List<double?> values;
   final Color color;
+  final double glow;
   final double? baseline;
   final Color gridColor;
   final double progress;
@@ -99,32 +100,35 @@ class _SparklinePainter extends CustomPainter {
     );
     final line = Path();
     final area = Path();
-    var started = false;
+    final isolated = <Offset>[];
     Offset? lastPoint;
 
     for (var i = 0; i < values.length; i++) {
       final value = values[i];
-      if (value == null) {
-        started = false;
-        continue;
-      }
+      if (value == null) continue;
       final point = Offset(xFor(i), yFor(value));
-      if (!started) {
+      final opens = i == 0 || values[i - 1] == null;
+      final closes = i == values.length - 1 || values[i + 1] == null;
+      if (opens) {
         line.moveTo(point.dx, point.dy);
         area
           ..moveTo(point.dx, size.height)
           ..lineTo(point.dx, point.dy);
-        started = true;
       } else {
         line.lineTo(point.dx, point.dy);
         area.lineTo(point.dx, point.dy);
       }
+      if (closes) {
+        area
+          ..lineTo(point.dx, size.height)
+          ..close();
+      }
+      // A reading with a gap either side has no line to belong to.
+      if (opens && closes) isolated.add(point);
       lastPoint = point;
     }
 
     if (lastPoint != null) {
-      area.lineTo(lastPoint.dx, size.height);
-      area.close();
       canvas.drawPath(
         area,
         Paint()
@@ -141,6 +145,13 @@ class _SparklinePainter extends CustomPainter {
 
     canvas.drawPath(
       line,
+      glowPaint(color, glow, blur: 4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      line,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -148,17 +159,15 @@ class _SparklinePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..color = color,
     );
-
-    if (lastPoint != null && progress >= 1) {
-      canvas
-        ..drawCircle(
-          lastPoint,
-          4.5,
-          Paint()..color = color.withValues(alpha: 0.25),
-        )
-        ..drawCircle(lastPoint, 2.6, Paint()..color = color);
+    for (final point in isolated) {
+      canvas.drawCircle(point, 1.6, Paint()..color = color);
     }
+
     canvas.restore();
+    // Outside the clip, which would cut the point in half at the right edge.
+    if (lastPoint != null) {
+      paintGlowPoint(canvas, lastPoint, color, glow, progress: progress);
+    }
     if (progress > 0 && progress < 1) {
       final position = progress * (values.length - 1);
       final index = position.floor();
@@ -199,5 +208,6 @@ class _SparklinePainter extends CustomPainter {
       old.progress != progress ||
       old.values != values ||
       old.color != color ||
+      old.glow != glow ||
       old.baseline != baseline;
 }

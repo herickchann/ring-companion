@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
@@ -31,7 +35,7 @@ class ContributorList extends StatelessWidget {
             child: _ContributorRow(
               contributor: contributors[i],
               color: color,
-              delay: Duration(milliseconds: 60 * i),
+              index: i,
             ),
           ),
       ],
@@ -43,12 +47,14 @@ class _ContributorRow extends StatelessWidget {
   const _ContributorRow({
     required this.contributor,
     required this.color,
-    required this.delay,
+    required this.index,
   });
 
   final ScoreContributor contributor;
   final Color color;
-  final Duration delay;
+
+  /// Place in the list, so the bars fill one after another.
+  final int index;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +63,7 @@ class _ContributorRow extends StatelessWidget {
 
     return Semantics(
       label:
-          '${contributor.label}. ${contributor.detail}. '
+          '${contributor.title}. ${contributor.detail}. '
           '${(contributor.ratio * 100).round()} percent of available points.',
       child: ExcludeSemantics(
         child: Column(
@@ -67,7 +73,7 @@ class _ContributorRow extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    contributor.label,
+                    contributor.title,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
@@ -82,25 +88,23 @@ class _ContributorRow extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 7),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: contributor.ratio),
-              duration: Motion.scaled(context, Motion.scoreDraw),
-              curve: Motion.drawCurve,
-              builder: (context, value, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: value,
-                  minHeight: 5,
-                  backgroundColor: colors.surfaceRaised,
-                  valueColor: AlwaysStoppedAnimation(
-                    // Weak contributors are the ones worth noticing.
-                    contributor.ratio < 0.5 ? colors.awake : color,
-                  ),
-                ),
+            const SizedBox(height: 8),
+            DrawIn(
+              replay: contributor.ratio,
+              duration: Motion.cascade,
+              curve: Interval(
+                math.min(0.08 * index, 0.4),
+                1,
+                curve: Motion.drawCurve,
+              ),
+              builder: (context, drawn) => GlowBar(
+                value: contributor.ratio * drawn,
+                // Weak contributors are the ones worth noticing.
+                color: contributor.ratio < 0.5 ? colors.awake : color,
+                height: 5,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(contributor.detail, style: theme.textTheme.bodySmall),
           ],
         ),

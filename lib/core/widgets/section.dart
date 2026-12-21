@@ -59,7 +59,7 @@ class SectionHeader extends StatelessWidget {
           ),
         if (onTap != null) ...[
           const SizedBox(width: 4),
-          Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
+          Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
         ],
       ],
     );
@@ -69,11 +69,11 @@ class SectionHeader extends StatelessWidget {
       children: [
         if (rule) ...[
           Divider(height: 1, thickness: 1, color: colors.lineStrong),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
         ],
         head,
         if (subtitle != null) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(subtitle!, style: theme.textTheme.bodySmall),
         ],
         const SizedBox(height: 16),
@@ -137,19 +137,19 @@ class EmptyState extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 22, color: colors.inkFaint),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
               color: colors.inkMuted,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(
             message,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
           ),
-          if (action != null) ...[const SizedBox(height: 18), action!],
+          if (action != null) ...[const SizedBox(height: 16), action!],
         ],
       ),
     );
@@ -203,8 +203,11 @@ class Notice extends StatelessWidget {
           ),
           if (icon != null)
             Padding(
-              padding: const EdgeInsets.only(top: 2, right: 11),
-              child: Icon(icon, size: 17, color: accent),
+              padding: const EdgeInsets.only(top: 2, right: 12),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Icon(icon, size: 18, color: accent),
+              ),
             ),
           Expanded(
             child: Align(
@@ -212,11 +215,7 @@ class Notice extends StatelessWidget {
               child: Text(
                 message,
                 style: emphasis
-                    ? theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 16.5,
-                        height: 1.5,
-                        letterSpacing: -0.1,
-                      )
+                    ? theme.textTheme.bodyLarge
                     : theme.textTheme.bodyMedium,
               ),
             ),

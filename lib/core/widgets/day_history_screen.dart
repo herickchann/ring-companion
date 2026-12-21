@@ -6,6 +6,38 @@ import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
 
+/// The bar over any page that steps through the record: a title, the pager,
+/// and an optional control between them.
+AppBar historyAppBar(
+  BuildContext context, {
+  required String title,
+  required Widget pager,
+  PreferredSizeWidget? header,
+}) {
+  final pagerHeight =
+      52.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+  return AppBar(
+    title: Text(title),
+    bottom: PreferredSize(
+      preferredSize: Size.fromHeight(
+        pagerHeight + (header?.preferredSize.height ?? 0),
+      ),
+      child: Column(
+        children: [
+          ?header,
+          SizedBox(
+            height: pagerHeight,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: pager,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Calendar paging shared by every daily health history. The header stays
 /// still while neighbouring days follow the finger, with their own scrolls.
 class DayHistoryScreen extends ConsumerStatefulWidget {
@@ -15,11 +47,17 @@ class DayHistoryScreen extends ConsumerStatefulWidget {
     required this.initialDate,
     required this.dayBuilder,
     this.night = false,
+    this.header,
+    this.onDateChanged,
   });
 
   final String title;
   final DateTime initialDate;
   final bool night;
+
+  /// Held above the pager, for a page that offers more than single days.
+  final PreferredSizeWidget? header;
+  final ValueChanged<DateTime>? onDateChanged;
   final Widget Function(
     BuildContext context,
     DateTime date,
@@ -75,21 +113,11 @@ class _DayHistoryScreenState extends ConsumerState<DayHistoryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.title),
-      bottom: PreferredSize(
-        preferredSize: Size.fromHeight(
-          52 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: DayPager(
-            date: _date,
-            night: widget.night,
-            onChanged: _showDate,
-          ),
-        ),
-      ),
+    appBar: historyAppBar(
+      context,
+      title: widget.title,
+      header: widget.header,
+      pager: DayPager(date: _date, night: widget.night, onChanged: _showDate),
     ),
     body: FrostedBackdrop(
       child: PageView.builder(
@@ -97,7 +125,10 @@ class _DayHistoryScreenState extends ConsumerState<DayHistoryScreen> {
         controller: _pages,
         itemCount: _pageFor(ref.watch(todayDateProvider)) + 1,
         allowImplicitScrolling: true,
-        onPageChanged: (page) => setState(() => _date = _dateFor(page)),
+        onPageChanged: (page) {
+          setState(() => _date = _dateFor(page));
+          widget.onDateChanged?.call(_date);
+        },
         itemBuilder: (context, page) =>
             widget.dayBuilder(context, _dateFor(page), _showDate),
       ),
@@ -120,7 +151,7 @@ class DayHistoryContent extends StatelessWidget {
     key: PageStorageKey(date),
     primary: false,
     slivers: [
-      ScreenContent(children: [const Gap(14), ...children]),
+      ScreenContent(children: [const Gap(12), ...children]),
     ],
   );
 }

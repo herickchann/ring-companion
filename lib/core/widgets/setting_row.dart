@@ -1,5 +1,6 @@
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:flutter/material.dart';
 
@@ -46,13 +47,10 @@ class SettingGroup extends StatelessWidget {
         if (showHeading) SectionHeader(title),
         Column(mainAxisSize: MainAxisSize.min, children: rows),
         if (footer != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           Text(
             footer!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: colors.inkFaint,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
           ),
         ],
       ],
@@ -109,16 +107,16 @@ class SettingRow extends StatelessWidget {
             : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: AppTheme.rowPadding,
           child: Row(
             children: [
               if (icon != null) ...[
                 Icon(
                   icon,
-                  size: 19,
+                  size: 20,
                   color: destructive ? colors.alert : colors.inkMuted,
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 12),
               ],
               Expanded(
                 child: Column(
@@ -156,7 +154,7 @@ class SettingRow extends StatelessWidget {
                 trailing!,
               ] else if (onTap != null && value == null) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
+                Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
               ],
             ],
           ),
@@ -195,6 +193,8 @@ class SettingSwitch extends StatelessWidget {
       enabled: enabled,
       onTap: onChanged == null ? null : () => onChanged!(!value),
       trailing: Switch(
+        // The row is the touch target, so the switch adds no height of its own.
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         value: value,
         onChanged: enabled && onChanged != null
             ? (next) {

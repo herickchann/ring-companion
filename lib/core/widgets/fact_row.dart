@@ -49,14 +49,14 @@ class Fact extends StatelessWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final figure = AppTheme.numeral(theme.textTheme.titleLarge)?.copyWith(
-      fontSize: 20,
       fontWeight: FontWeight.w500,
-      letterSpacing: -0.4,
       color: value == null ? colors.inkFaint : colors.ink,
     );
 
+    // Spread so the figures share a line even when one label wraps.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
@@ -70,12 +70,12 @@ class Fact extends StatelessWidget {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
             ],
             Flexible(child: Text(label, style: theme.textTheme.bodySmall)),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text.rich(
           TextSpan(
             children: [
@@ -107,32 +107,38 @@ class FactList extends StatelessWidget {
         for (var i = 0; i < rows.length; i++) ...[
           if (i > 0) const Rule(),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text(
-                    rows[i].$1,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: context.colors.inkMuted,
+            padding: AppTheme.rowPadding,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      rows[i].$1,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: context.colors.inkMuted,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                // Flexible so a value carrying its comparison ("54 bpm ·
-                // usual 52") wraps on a narrow phone instead of overflowing.
-                Flexible(
-                  child: Text(
-                    rows[i].$2,
-                    textAlign: TextAlign.end,
-                    style: AppTheme.numeral(
-                      theme.textTheme.bodyLarge,
-                    )?.copyWith(fontWeight: FontWeight.w500),
+                  const SizedBox(width: 12),
+                  // Sized to its text so it ends on the right edge, but capped
+                  // so a value carrying its comparison ("54 bpm · usual 52")
+                  // wraps on a narrow phone and leaves the label room.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.6,
+                    ),
+                    child: Text(
+                      rows[i].$2,
+                      textAlign: TextAlign.end,
+                      style: AppTheme.numeral(
+                        theme.textTheme.bodyLarge,
+                      )?.copyWith(fontWeight: FontWeight.w500),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

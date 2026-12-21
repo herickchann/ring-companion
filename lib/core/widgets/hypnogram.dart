@@ -1,6 +1,9 @@
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,50 +34,17 @@ class Hypnogram extends StatefulWidget {
   State<Hypnogram> createState() => _HypnogramState();
 }
 
-class _HypnogramState extends State<Hypnogram>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _reveal = AnimationController(
-    vsync: this,
-    duration: Motion.hypnogram,
-  );
-
+class _HypnogramState extends State<Hypnogram> {
   double? _scrubFraction;
   SleepSegment? _scrubSegment;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.reduced(context)) {
-      _reveal.value = 1;
-    } else if (_reveal.value == 0 &&
-        !_reveal.isAnimating &&
-        widget.session.segments.isNotEmpty) {
-      _reveal.forward();
-    }
-  }
-
-  @override
   void didUpdateWidget(covariant Hypnogram oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.session.start != widget.session.start ||
-        (oldWidget.session.segments.isEmpty &&
-            widget.session.segments.isNotEmpty)) {
-      if (Motion.reduced(context)) {
-        _reveal.value = 1;
-      } else {
-        _reveal.forward(from: 0);
-      }
-    }
     if (oldWidget.session != widget.session) {
       _scrubFraction = null;
       _scrubSegment = null;
     }
-  }
-
-  @override
-  void dispose() {
-    _reveal.dispose();
-    super.dispose();
   }
 
   Color _stageColor(AppColors colors, SleepStage stage) => switch (stage) {
@@ -126,7 +96,6 @@ class _HypnogramState extends State<Hypnogram>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final reduced = Motion.reduced(context);
     final session = widget.session;
 
     return Column(
@@ -141,12 +110,12 @@ class _HypnogramState extends State<Hypnogram>
                     key: const ValueKey('range'),
                     children: [
                       Text(
-                        Format.time(session.start),
+                        Format.time(session.bedtime),
                         style: theme.textTheme.labelSmall,
                       ),
                       const Spacer(),
                       Text(
-                        Format.time(session.end),
+                        Format.time(session.wakeTime),
                         style: theme.textTheme.labelSmall,
                       ),
                     ],
@@ -165,7 +134,7 @@ class _HypnogramState extends State<Hypnogram>
                       const SizedBox(width: 8),
                       Text(
                         '${_scrubSegment!.stage.label} · '
-                        '${Format.time(_scrubSegment!.start)} · '
+                        '${Format.time(session.clockTime(_scrubSegment!.start))} · '
                         '${_scrubSegment!.minutes} min',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.ink,
@@ -193,21 +162,22 @@ class _HypnogramState extends State<Hypnogram>
               onHorizontalDragCancel: widget.interactive ? _endScrub : null,
               child: Semantics(
                 label:
-                    'Sleep stages from ${Format.time(session.start)} to '
-                    '${Format.time(session.end)}. '
+                    'Sleep stages from ${Format.time(session.bedtime)} to '
+                    '${Format.time(session.wakeTime)}. '
                     '${Format.duration(session.asleepMinutes)} asleep.',
-                child: AnimatedBuilder(
-                  animation: _reveal,
-                  builder: (context, _) => CustomPaint(
+                child: DrawIn(
+                  replay: (session.start, session.segments.isEmpty),
+                  duration: Motion.hypnogram,
+                  builder: (context, reveal) => CustomPaint(
                     size: Size(width, widget.height),
                     painter: _HypnogramPainter(
                       session: session,
-                      reveal: reduced
-                          ? 1
-                          : Motion.drawCurve.transform(_reveal.value),
+                      reveal: reveal,
+                      glow: context.glow,
                       scrub: _scrubFraction,
                       colorFor: (stage) => _stageColor(colors, stage),
                       gridColor: colors.line,
+                      labelColor: colors.inkFaint,
                       scrubColor: colors.ink,
                     ),
                   ),
@@ -216,7 +186,7 @@ class _HypnogramState extends State<Hypnogram>
             );
           },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 16,
           runSpacing: 6,
@@ -264,10 +234,10 @@ class _LegendChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(2),
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 8),
         Text(label, style: theme.textTheme.bodySmall),
         if (minutes != null) ...[
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Text(
             Format.duration(minutes!),
             style: theme.textTheme.bodySmall?.copyWith(
@@ -285,17 +255,21 @@ class _HypnogramPainter extends CustomPainter {
   const _HypnogramPainter({
     required this.session,
     required this.reveal,
+    required this.glow,
     required this.scrub,
     required this.colorFor,
     required this.gridColor,
+    required this.labelColor,
     required this.scrubColor,
   });
 
   final SleepSession session;
   final double reveal;
+  final double glow;
   final double? scrub;
   final Color Function(SleepStage stage) colorFor;
   final Color gridColor;
+  final Color labelColor;
   final Color scrubColor;
 
   @override
@@ -321,7 +295,9 @@ class _HypnogramPainter extends CustomPainter {
     canvas.save();
     // The wipe: clip to a growing window rather than fading each band, so the
     // night reads as replaying in order.
-    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * reveal, size.height));
+    canvas.clipRect(
+      Rect.fromLTRB(-12, -12, size.width * reveal, size.height + 12),
+    );
 
     var elapsed = 0;
     for (final segment in session.segments) {
@@ -329,16 +305,27 @@ class _HypnogramPainter extends CustomPainter {
       final width = (segment.minutes / totalMinutes) * size.width;
       final top = segment.stage.depthIndex * rowHeight;
 
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, width.clamp(1.5, size.width), barHeight),
-          const Radius.circular(3),
-        ),
-        Paint()..color = colorFor(segment.stage),
+      final band = RRect.fromRectAndRadius(
+        Rect.fromLTWH(left, top, width.clamp(1.5, size.width), barHeight),
+        const Radius.circular(3),
       );
+      final color = colorFor(segment.stage);
+      canvas
+        ..drawRRect(band, glowPaint(color, glow))
+        ..drawRRect(band, Paint()..color = color);
       elapsed += segment.minutes;
     }
     canvas.restore();
+
+    // The edge of the replay, gone once the night has finished drawing.
+    if (reveal > 0 && reveal < 1) {
+      final x = size.width * reveal;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, chartHeight),
+        glowPaint(scrubColor, glow * (1 - reveal), blur: 3)..strokeWidth = 3,
+      );
+    }
 
     _paintHourTicks(canvas, size, totalMinutes, chartHeight);
 
@@ -362,7 +349,7 @@ class _HypnogramPainter extends CustomPainter {
     double chartHeight,
   ) {
     for (var minute = 0; minute <= totalMinutes; minute++) {
-      final time = session.start.add(Duration(minutes: minute));
+      final time = session.bedtime.add(Duration(minutes: minute));
       if (time.minute != 0) continue;
 
       final x = (minute / totalMinutes) * size.width;
@@ -370,8 +357,9 @@ class _HypnogramPainter extends CustomPainter {
         text: TextSpan(
           text: Format.time(time),
           style: TextStyle(
-            color: gridColor.withValues(alpha: 0.95),
-            fontSize: 10,
+            color: labelColor,
+            fontFamily: AppTheme.family,
+            fontSize: AppTheme.chartLabelSize,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -386,5 +374,8 @@ class _HypnogramPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HypnogramPainter old) =>
-      old.reveal != reveal || old.scrub != scrub || old.session != session;
+      old.reveal != reveal ||
+      old.glow != glow ||
+      old.scrub != scrub ||
+      old.session != session;
 }

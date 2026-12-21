@@ -10,12 +10,17 @@ class AppSegmentedControl<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onSelectionChanged,
+    this.minimumSegmentWidth = 78,
   }) : assert(segments.length > 1),
        assert(selected.length == 1);
 
   final List<ButtonSegment<T>> segments;
   final Set<T> selected;
   final ValueChanged<Set<T>>? onSelectionChanged;
+
+  /// The width a segment needs before the control switches to rows. Lower it
+  /// for short labels.
+  final double minimumSegmentWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +32,9 @@ class AppSegmentedControl<T> extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(1);
-        final vertical = constraints.maxWidth < segments.length * 78 * scale;
+        final vertical =
+            constraints.maxWidth <
+            segments.length * minimumSegmentWidth * scale;
         Widget option(ButtonSegment<T> segment) {
           final active = selected.contains(segment.value);
           final enabled = onSelectionChanged != null && segment.enabled;
@@ -79,7 +86,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
                             ),
                             child: segment.icon!,
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 4),
                         ],
                         Flexible(
                           child: segment.label ?? const SizedBox.shrink(),

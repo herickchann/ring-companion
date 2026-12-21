@@ -52,7 +52,7 @@ class RingConnectionStatus extends ConsumerWidget {
                 ),
                 Icon(
                   Icons.chevron_right_rounded,
-                  size: 18,
+                  size: 20,
                   color: context.colors.inkMuted,
                 ),
               ],

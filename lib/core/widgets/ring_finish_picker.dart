@@ -2,6 +2,7 @@ import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/ring_model.dart';
 import 'package:ring_companion/domain/models/ring_finish.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
@@ -59,7 +60,7 @@ class RingFinishPicker extends StatelessWidget {
                       finish: finish,
                       size: 54,
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       finish.label,
                       textAlign: TextAlign.center,
@@ -102,16 +103,15 @@ class _FinishSheet extends ConsumerWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+        padding: AppTheme.sheetPadding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Which one is yours?', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
-              'Your ring does not report its own finish, so this is only for '
-              'the picture. You can change it later in Settings.',
+              'This only changes the picture. You can switch it later in Settings.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.inkMuted,
               ),
@@ -124,7 +124,7 @@ class _FinishSheet extends ConsumerWidget {
                 if (context.mounted) Navigator.of(context).pop();
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(

@@ -89,7 +89,7 @@ class _SyncSonarState extends State<SyncSonar>
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         AnimatedSwitcher(
           duration: Motion.scaled(context, Motion.quick),
           child: Text(
@@ -98,7 +98,7 @@ class _SyncSonarState extends State<SyncSonar>
             style: theme.textTheme.titleMedium,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           '${progress.completedCount} of ${SyncStage.values.length} '
           'sensors read',
@@ -209,6 +209,11 @@ class SyncStageList extends StatelessWidget {
             Icons.timer_off_outlined,
             colors.awake,
             'Sensor did not answer',
+          ),
+          SyncStageStatus.unsupported => (
+            Icons.remove_circle_outline,
+            colors.inkFaint,
+            'Not on this ring',
           ),
           SyncStageStatus.failed => (
             Icons.error_outline,

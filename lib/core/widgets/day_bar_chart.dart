@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,38 +40,12 @@ class DayBarChart extends StatefulWidget {
   State<DayBarChart> createState() => _DayBarChartState();
 }
 
-class _DayBarChartState extends State<DayBarChart>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _grow = AnimationController(
-    vsync: this,
-    duration: Motion.scoreDraw,
-  );
-
+class _DayBarChartState extends State<DayBarChart> {
   int? _selected;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.reduced(context)) {
-      _grow.value = 1;
-    } else if (_grow.value == 0 &&
-        !_grow.isAnimating &&
-        widget.intervals.isNotEmpty) {
-      _grow.forward();
-    }
-  }
 
   @override
   void didUpdateWidget(covariant DayBarChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.date != widget.date ||
-        (oldWidget.intervals.isEmpty && widget.intervals.isNotEmpty)) {
-      if (Motion.reduced(context)) {
-        _grow.value = 1;
-      } else {
-        _grow.forward(from: 0);
-      }
-    }
     if (oldWidget.date != widget.date ||
         oldWidget.intervals.bucketSpan != widget.intervals.bucketSpan) {
       _selected = null;
@@ -80,12 +57,6 @@ class _DayBarChartState extends State<DayBarChart>
   int get _slotMinutes => widget.intervals.bucketSpan.inMinutes >= 45 ? 60 : 15;
 
   int get _slotCount => Duration.minutesPerDay ~/ _slotMinutes;
-
-  @override
-  void dispose() {
-    _grow.dispose();
-    super.dispose();
-  }
 
   void _select(Offset position, double width) {
     if (width <= 0) return;
@@ -143,7 +114,7 @@ class _DayBarChartState extends State<DayBarChart>
                   ),
                 ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -156,19 +127,20 @@ class _DayBarChartState extends State<DayBarChart>
                 label:
                     'Activity through the day. '
                     '${Format.count(buckets.fold(0, (a, b) => a + b))} steps.',
-                child: AnimatedBuilder(
-                  animation: _grow,
-                  builder: (context, _) => CustomPaint(
+                child: DrawIn(
+                  replay: (widget.date, widget.intervals.isEmpty),
+                  duration: Motion.cascade,
+                  curve: Curves.linear,
+                  builder: (context, grow) => CustomPaint(
                     size: Size(width, widget.height),
                     painter: _DayBarPainter(
                       buckets: buckets,
                       slotMinutes: slotMinutes,
                       elapsed: elapsed,
                       peak: peak,
-                      grow: Motion.reduced(context)
-                          ? 1
-                          : Motion.drawCurve.transform(_grow.value),
+                      grow: grow,
                       color: widget.color,
+                      glow: context.glow,
                       idleColor: colors.line,
                       selected: _selected,
                       labelColor: colors.inkFaint,
@@ -198,6 +170,7 @@ class _DayBarPainter extends CustomPainter {
     required this.peak,
     required this.grow,
     required this.color,
+    required this.glow,
     required this.idleColor,
     required this.selected,
     required this.labelColor,
@@ -212,6 +185,7 @@ class _DayBarPainter extends CustomPainter {
   final int peak;
   final double grow;
   final Color color;
+  final double glow;
   final Color idleColor;
   final int? selected;
   final Color labelColor;
@@ -248,24 +222,23 @@ class _DayBarPainter extends CustomPainter {
       }
 
       if (steps <= 0) continue;
-      final delay = (i / buckets.length) * 0.18;
-      final localGrow = ((grow - delay) / (1 - delay)).clamp(0.0, 1.0);
+      final localGrow = Motion.stagger(grow, i, buckets.length);
       if (localGrow == 0) continue;
       final height = (steps * scale * localGrow).clamp(1.5, chartHeight);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            x + barWidth * 0.15,
-            chartHeight - height,
-            barWidth * 0.7,
-            height,
-          ),
-          const Radius.circular(1.5),
+      final bar = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          x + barWidth * 0.15,
+          chartHeight - height,
+          barWidth * 0.7,
+          height,
         ),
-        Paint()
-          ..color = selected == null || selected == i
-              ? color
-              : color.withValues(alpha: 0.35),
+        const Radius.circular(2),
+      );
+      final lit = selected == null || selected == i;
+      if (lit) canvas.drawRRect(bar, glowPaint(color, glow, blur: 4));
+      canvas.drawRRect(
+        bar,
+        Paint()..color = lit ? color : color.withValues(alpha: 0.35),
       );
     }
 
@@ -273,7 +246,11 @@ class _DayBarPainter extends CustomPainter {
       final painter = TextPainter(
         text: TextSpan(
           text: '${hour.toString().padLeft(2, '0')}:00',
-          style: TextStyle(color: labelColor, fontSize: 10),
+          style: TextStyle(
+            color: labelColor,
+            fontFamily: AppTheme.family,
+            fontSize: AppTheme.chartLabelSize,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -284,6 +261,8 @@ class _DayBarPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DayBarPainter old) =>
       old.grow != grow ||
+      old.color != color ||
+      old.glow != glow ||
       old.elapsed != elapsed ||
       old.selected != selected ||
       old.slotMinutes != slotMinutes ||

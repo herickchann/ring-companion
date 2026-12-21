@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
@@ -109,6 +110,9 @@ class HeroFigure extends StatelessWidget {
         ],
       ),
       softWrap: true,
+      // Already display size; scaled further, a long number breaks mid-figure
+      // on a narrow phone.
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
     );
   }
 }
@@ -158,6 +162,56 @@ class AnimatedSleepDuration extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// A running total that counts up to where it stands. Kept to totals: a heart
+/// rate climbing from zero would pass through readings nobody had.
+class AnimatedTotal extends StatelessWidget {
+  const AnimatedTotal({
+    super.key,
+    required this.value,
+    this.unit,
+    this.size = HeroFigure.cardSize,
+  });
+
+  final int? value;
+  final String? unit;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value;
+    if (target == null) return HeroFigure.value(null, size: size);
+    final settled = HeroFigure.value(
+      Format.count(target),
+      unit: unit,
+      size: size,
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: target.toDouble()),
+      duration: Motion.scaled(context, Motion.sleepCount),
+      curve: Motion.drawCurve,
+      builder: (context, count, _) => count.round() == target
+          ? settled
+          : Stack(
+              children: [
+                // Holds the final width, and is all a screen reader hears.
+                Opacity(
+                  opacity: 0,
+                  alwaysIncludeSemantics: true,
+                  child: settled,
+                ),
+                ExcludeSemantics(
+                  child: HeroFigure.value(
+                    Format.count(count.round()),
+                    unit: unit,
+                    size: size,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

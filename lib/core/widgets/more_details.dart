@@ -37,6 +37,12 @@ class _MoreDetailsState extends State<MoreDetails> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
+    final details = _open
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [const SizedBox(height: 12), ...widget.children],
+          )
+        : const SizedBox(width: double.infinity);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,10 +57,7 @@ class _MoreDetailsState extends State<MoreDetails> {
                 onTap: _toggle,
                 borderRadius: BorderRadius.circular(10),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 16,
-                  ),
+                  padding: AppTheme.cardPadding,
                   child: Row(
                     children: [
                       Expanded(
@@ -65,7 +68,7 @@ class _MoreDetailsState extends State<MoreDetails> {
                               _open ? 'Fewer details' : 'More details',
                               style: theme.textTheme.titleMedium,
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 4),
                             Text(
                               widget.summary,
                               style: theme.textTheme.bodySmall,
@@ -85,17 +88,16 @@ class _MoreDetailsState extends State<MoreDetails> {
             ),
           ),
         ),
-        AnimatedSize(
-          duration: Motion.scaled(context, Motion.transition),
-          curve: Motion.transitionCurve,
-          alignment: Alignment.topCenter,
-          child: _open
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: widget.children,
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+        // An AnimatedSize given no time to run throws during layout.
+        if (Motion.reduced(context))
+          details
+        else
+          AnimatedSize(
+            duration: Motion.transition,
+            curve: Motion.transitionCurve,
+            alignment: Alignment.topCenter,
+            child: details,
+          ),
       ],
     );
   }
@@ -141,19 +143,25 @@ class ScoreRow extends StatelessWidget {
             ),
           ],
         ),
+        textAlign: TextAlign.end,
       ),
       ScoreAvailability.buildingBaseline => Text(
-        'Building baseline',
+        'Learning your normal',
+        textAlign: TextAlign.end,
         style: theme.textTheme.bodySmall,
       ),
-      _ => Text('—', style: theme.textTheme.bodySmall),
+      _ => Text(
+        '—',
+        textAlign: TextAlign.end,
+        style: theme.textTheme.bodySmall,
+      ),
     };
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: AppTheme.rowPadding,
         child: Row(
           children: [
             Container(
@@ -170,9 +178,9 @@ class ScoreRow extends StatelessWidget {
                 ),
               ),
             ),
-            trailing,
+            Expanded(child: trailing),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 19, color: colors.inkFaint),
+            Icon(Icons.chevron_right, size: 20, color: colors.inkFaint),
           ],
         ),
       ),

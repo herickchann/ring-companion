@@ -1,6 +1,8 @@
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
 import 'package:flutter/material.dart';
 
@@ -58,7 +60,7 @@ class MetricTile extends StatelessWidget {
           style: theme.textTheme.bodySmall,
           overflow: TextOverflow.ellipsis,
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
@@ -80,7 +82,7 @@ class MetricTile extends StatelessWidget {
           ],
         ),
         if (spark != null && spark!.whereType<double>().length >= 2) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Sparkline(
             values: spark!,
             color: accent ?? colors.inkMuted,
@@ -88,28 +90,20 @@ class MetricTile extends StatelessWidget {
           ),
         ],
         if (goal != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           GoalBar(progress: goal!, color: accent ?? colors.deep),
         ],
         if (delta != null) ...[
-          const SizedBox(height: 7),
-          Text(
-            delta!,
-            style: AppTheme.numeral(
-              theme.textTheme.bodySmall,
-            )?.copyWith(fontSize: 12),
-          ),
+          const SizedBox(height: 8),
+          Text(delta!, style: AppTheme.numeral(theme.textTheme.bodySmall)),
         ],
         if (detail != null) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             detail!,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: colors.inkFaint,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
           ),
         ],
       ],
@@ -235,48 +229,25 @@ class GoalBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
-          duration: Motion.scaled(context, Motion.scoreDraw),
-          curve: Motion.drawCurve,
-          builder: (context, value, _) => ClipRRect(
-            borderRadius: BorderRadius.circular(height / 2),
-            // Full width and a full-height fill. Left to size itself, the
-            // stack took its width from the fill and the fill — a box with no
-            // child — took no height, so the track stopped where the progress
-            // did and the progress itself never showed.
-            child: SizedBox(
-              height: height,
-              width: double.infinity,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ColoredBox(color: colors.surfaceRaised),
-                  ),
-                  FractionallySizedBox(
-                    widthFactor: value,
-                    heightFactor: 1,
-                    child: ColoredBox(color: color),
-                  ),
-                ],
-              ),
-            ),
+        DrawIn(
+          // The draw plays once; the tween carries later changes, so a sync
+          // moves the bar on from where it stood.
+          builder: (context, drawn) => TweenAnimationBuilder<double>(
+            tween: Tween(end: progress.clamp(0.0, 1.0)),
+            duration: Motion.scaled(context, Motion.scoreDraw),
+            curve: Motion.drawCurve,
+            builder: (context, value, _) =>
+                GlowBar(value: value * drawn, color: color, height: height),
           ),
         ),
         if (caption != null) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  caption!,
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
-                ),
-              ),
+              Expanded(child: Text(caption!, style: theme.textTheme.bodySmall)),
               Text(
                 met ? 'Met' : '${(progress * 100).round()}%',
                 style: AppTheme.numeral(theme.textTheme.bodySmall)?.copyWith(
-                  fontSize: 12,
                   color: met ? color : colors.inkFaint,
                   fontWeight: met ? FontWeight.w600 : FontWeight.w400,
                 ),

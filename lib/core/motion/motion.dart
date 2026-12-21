@@ -12,6 +12,9 @@ class Motion {
   /// Gap between the three rings on the Today screen.
   static const scoreStagger = Duration(milliseconds: 45);
 
+  /// A row of bars growing one after another. See [stagger].
+  static const cascade = Duration(milliseconds: 900);
+
   /// Screen-to-screen and hero transitions.
   static const transition = Duration(milliseconds: 280);
 
@@ -64,6 +67,17 @@ class Motion {
     }
     return controller.animateWith(
       SpringSimulation(description, controller.value, 1, velocity),
+    );
+  }
+
+  /// One item's share of a run across [count] items, so bars follow each other
+  /// instead of moving as a block. [progress] should be linear: the easing is
+  /// applied here, per item.
+  static double stagger(double progress, int index, int count) {
+    const spread = 0.45;
+    final start = count <= 1 ? 0.0 : spread * index / (count - 1);
+    return drawCurve.transform(
+      ((progress - start) / (1 - spread)).clamp(0.0, 1.0),
     );
   }
 

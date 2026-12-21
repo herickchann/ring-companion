@@ -27,7 +27,7 @@ class DataStatus<T> extends StatelessWidget {
           child: Row(
             children: [
               Icon(Icons.info_outline, size: 18, color: context.colors.awake),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'Could not refresh $label. Showing saved data.',

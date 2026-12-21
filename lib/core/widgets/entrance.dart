@@ -15,6 +15,7 @@ class Entrance extends StatefulWidget {
     required this.child,
     this.delay = Duration.zero,
     this.rise = 8,
+    this.isActive,
   });
 
   final Widget child;
@@ -23,32 +24,42 @@ class Entrance extends StatefulWidget {
   /// How far the child travels upward into place, in logical pixels.
   final double rise;
 
+  /// Asked once, when the child is first built. False leaves it in place, for
+  /// a list item reached by scrolling after the page has already arrived.
+  final ValueGetter<bool>? isActive;
+
   @override
   State<Entrance> createState() => _EntranceState();
 }
 
 class _EntranceState extends State<Entrance>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 460),
-  );
+  static const _settle = Duration(milliseconds: 460);
+
+  late final AnimationController _controller;
+  late final Animation<double> _position;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      if (Motion.reduced(context)) {
-        _controller.value = 1;
-        return;
-      }
-      if (widget.delay > Duration.zero) {
-        await Future<void>.delayed(widget.delay);
-        if (!mounted) return;
-      }
-      Motion.spring(context, _controller, description: Motion.gentle);
-    });
+    // The delay is part of the run rather than a timer, so nothing is left
+    // pending when the page closes early.
+    final total = widget.delay + _settle;
+    _controller = AnimationController(vsync: this, duration: total);
+    _position = _controller.drive(
+      CurveTween(
+        curve: Interval(
+          widget.delay.inMicroseconds / total.inMicroseconds,
+          1,
+          curve: Motion.drawCurve,
+        ),
+      ),
+    );
+    if (widget.isActive?.call() ?? true) {
+      _controller.forward();
+    } else {
+      _controller.value = 1;
+    }
   }
 
   @override
@@ -62,13 +73,10 @@ class _EntranceState extends State<Entrance>
     if (Motion.reduced(context)) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, child) {
-        final t = _controller.value;
-        return Transform.translate(
-          offset: Offset(0, widget.rise * (1 - t)),
-          child: child,
-        );
-      },
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, widget.rise * (1 - _position.value)),
+        child: child,
+      ),
       child: widget.child,
     );
   }

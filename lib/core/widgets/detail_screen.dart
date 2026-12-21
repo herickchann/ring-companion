@@ -19,6 +19,7 @@ class DetailScreen extends StatelessWidget {
     required this.title,
     this.pager,
     this.bottomBar,
+    this.actions,
     required this.children,
   });
 
@@ -28,6 +29,7 @@ class DetailScreen extends StatelessWidget {
   final DayPager? pager;
   final List<Widget> children;
   final Widget? bottomBar;
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,7 @@ class DetailScreen extends StatelessWidget {
             SliverAppBar(
               pinned: true,
               title: Text(title),
+              actions: actions,
               bottom: pager == null
                   ? null
                   : PreferredSize(
@@ -55,7 +58,7 @@ class DetailScreen extends StatelessWidget {
                       ),
                     ),
             ),
-            ScreenContent(children: [const Gap(14), ...children]),
+            ScreenContent(children: [const Gap(12), ...children]),
             if (bottomBar != null)
               SliverToBoxAdapter(
                 child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
@@ -208,11 +211,8 @@ class DetailHeadline extends StatelessWidget {
           const SizedBox(height: 12),
           figure,
           if (meter != null) ...[const SizedBox(height: 16), meter!],
-          const SizedBox(height: 14),
-          Text(
-            sentence,
-            style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15),
-          ),
+          const SizedBox(height: 12),
+          Text(sentence, style: theme.textTheme.bodyLarge),
         ],
       ),
     );

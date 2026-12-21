@@ -197,7 +197,7 @@ class _DockTabState extends State<_DockTab> {
                               : widget.destination.icon,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       AnimatedDefaultTextStyle(
                         duration: duration,
                         curve: Motion.drawCurve,
