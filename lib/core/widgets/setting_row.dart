@@ -98,7 +98,7 @@ class SettingRow extends StatelessWidget {
 
     return Semantics(
       button: onTap != null && trailing == null,
-      child: InkWell(
+      child: RowInkWell(
         onTap: enabled && onTap != null
             ? () {
                 Haptics.tap();
@@ -162,6 +162,26 @@ class SettingRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Ink that reaches past the sides of the row and stops short of its top and
+/// bottom, so a press never cuts against the label or the line above it. The
+/// row keeps its own size and alignment.
+class RowInkWell extends InkWell {
+  const RowInkWell({super.key, super.onTap, super.child})
+    : super(borderRadius: const BorderRadius.all(Radius.circular(12)));
+
+  static const _bleed = 10.0;
+  static const _inset = 4.0;
+
+  @override
+  RectCallback getRectCallback(RenderBox referenceBox) =>
+      () => Rect.fromLTRB(
+        -_bleed,
+        _inset,
+        referenceBox.size.width + _bleed,
+        referenceBox.size.height - _inset,
+      );
 }
 
 /// A [SettingRow] whose trailing control is a switch, with the whole row as
