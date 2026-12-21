@@ -8,6 +8,11 @@ import 'package:ring_companion/data/colmi/parsers/live_parsers.dart';
 /// Replays captured *accepted* RX frames through production parsers offline.
 /// Counts establish decoder behavior, never hardware accuracy.
 class CaptureReplay {
+  CaptureReplay({this.includeSleepAndTemperature = false});
+
+  final bool includeSleepAndTemperature;
+  final _temperature = <Map<String, Object>>[];
+  final _sleep = <Map<String, Object>>[];
   final counts = <String, int>{};
   int acceptedFrames = 0, malformedRecords = 0;
   int _offsetMinutes = 0;
@@ -69,10 +74,27 @@ class CaptureReplay {
         if (frame.isBigData) {
           switch (frame.bigDataType) {
             case 0x27:
-              count(
-                'sleepSessions',
-                SleepParser().parse(frame.raw, now: localClock).samples.length,
-              );
+              final sessions = SleepParser()
+                  .parse(frame.raw, now: localClock)
+                  .samples;
+              count('sleepSessions', sessions.length);
+              if (includeSleepAndTemperature) {
+                _sleep.addAll([
+                  for (final session in sessions)
+                    {
+                      'start': session.start.toIso8601String(),
+                      'end': session.end.toIso8601String(),
+                      'stages': [
+                        for (final stage in session.segments)
+                          {
+                            'start': stage.start.toIso8601String(),
+                            'stage': stage.stage.name,
+                            'minutes': stage.minutes,
+                          },
+                      ],
+                    },
+                ]);
+              }
             case 0x2a:
               count(
                 'oxygenRanges',
@@ -82,13 +104,19 @@ class CaptureReplay {
                     .length,
               );
             case 0x25:
-              count(
-                'temperature',
-                TemperatureParser()
-                    .parse(frame.raw, now: localClock)
-                    .samples
-                    .length,
-              );
+              final samples = TemperatureParser()
+                  .parse(frame.raw, now: localClock)
+                  .samples;
+              count('temperature', samples.length);
+              if (includeSleepAndTemperature) {
+                _temperature.addAll([
+                  for (final sample in samples)
+                    {
+                      'time': sample.timestamp.toIso8601String(),
+                      'celsius': sample.celsius,
+                    },
+                ]);
+              }
           }
         } else {
           switch (frame.command) {
@@ -126,6 +154,11 @@ class CaptureReplay {
     'acceptedFrames': acceptedFrames,
     'malformedRecords': malformedRecords,
     'decodedSamples': counts,
+    if (includeSleepAndTemperature) ...{
+      'captureUtcOffsetMinutes': _offsetMinutes,
+      'temperatureSamples': _temperature,
+      'sleepSessions': _sleep,
+    },
     'scope': 'Offline decoder replay only; not physical-device validation',
   };
 }
