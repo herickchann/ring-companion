@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 
@@ -47,7 +48,10 @@ class AppSegmentedControl<T> extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: enabled
-                    ? () => onSelectionChanged!({segment.value})
+                    ? () {
+                        if (!active) Haptics.tap();
+                        onSelectionChanged!({segment.value});
+                      }
                     : null,
                 child: AnimatedContainer(
                   duration: Motion.scaled(context, Motion.quick),

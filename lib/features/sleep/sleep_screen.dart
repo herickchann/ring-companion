@@ -213,6 +213,7 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
+    Haptics.success();
           const SnackBar(
             content: Text(
               'Sleep times saved. Sync again to refresh your scores.',

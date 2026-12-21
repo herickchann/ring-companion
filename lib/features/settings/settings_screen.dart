@@ -624,7 +624,10 @@ class _RingControls extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed ?? false) await action();
+    if (confirmed ?? false) {
+      Haptics.warn();
+      await action();
+    }
   }
 
   @override
@@ -896,7 +899,10 @@ class _NumberRow extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.remove_circle_outline),
             onPressed: value - step >= min
-                ? () => onChanged(value - step)
+                ? () {
+                    Haptics.tap();
+                    onChanged(value - step);
+                  }
                 : null,
           ),
           SizedBox(
@@ -912,7 +918,10 @@ class _NumberRow extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.add_circle_outline),
             onPressed: value + step <= max
-                ? () => onChanged(value + step)
+                ? () {
+                    Haptics.tap();
+                    onChanged(value + step);
+                  }
                 : null,
           ),
         ],
@@ -1255,6 +1264,7 @@ class _Data extends ConsumerWidget {
               ),
             );
             if (confirmed ?? false) {
+              Haptics.warn();
               await ref.read(exportServiceProvider).deleteAllHealthData();
               ref.read(dataVersionProvider.notifier).state++;
             }
@@ -1265,7 +1275,10 @@ class _Data extends ConsumerWidget {
           title: 'Forget this ring',
           subtitle: 'Unpairs the device and stops syncing',
           destructive: true,
-          onTap: () => ref.read(ringRepositoryProvider).forgetRing(),
+          onTap: () {
+            Haptics.warn();
+            ref.read(ringRepositoryProvider).forgetRing();
+          },
         ),
       ],
     );

@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
@@ -108,6 +109,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       await ref
           .read(ringRepositoryProvider)
           .connect(ring.device, name: ring.name);
+      Haptics.success();
       unawaited(ref.read(ringRepositoryProvider).syncNow(backfillDays: 7));
       if (!mounted) return;
       // Asked here because the ring cannot be asked, and because this is the

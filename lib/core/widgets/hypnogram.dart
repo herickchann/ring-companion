@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -5,7 +6,6 @@ import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// The shape of a night.
 ///
@@ -76,7 +76,7 @@ class _HypnogramState extends State<Hypnogram> {
 
     if (found != _scrubSegment && found != null) {
       // A tick at each boundary makes the stage structure feel physical.
-      HapticFeedback.selectionClick();
+      Haptics.tap();
     }
     setState(() {
       _scrubFraction = fraction;

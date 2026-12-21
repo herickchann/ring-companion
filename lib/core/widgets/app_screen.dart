@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/entrance.dart';
@@ -34,7 +35,12 @@ class AppScreen extends StatelessWidget {
               : RefreshIndicator(
                   color: colors.accent,
                   backgroundColor: colors.surface,
-                  onRefresh: onRefresh!,
+                  onRefresh: () {
+                    // The pull is the request; the sync that ends it has its
+                    // own success.
+                    Haptics.tap();
+                    return onRefresh!();
+                  },
                   child: scroll,
                 ),
         ),

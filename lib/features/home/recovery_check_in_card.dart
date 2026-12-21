@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/domain/services/strain_watch.dart';
 import 'package:flutter/material.dart';
@@ -214,7 +215,12 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
             ChoiceChip(
               label: Text(labels[i]),
               selected: selected == i,
-              onSelected: saving ? null : (_) => setState(() => change(i)),
+              onSelected: saving
+                  ? null
+                  : (_) {
+                      Haptics.tap();
+                      setState(() => change(i));
+                    },
             ),
         ],
       ),
@@ -291,9 +297,12 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
                   selected: contexts.contains(label),
                   onSelected: saving
                       ? null
-                      : (v) => setState(() {
-                          v ? contexts.add(label) : contexts.remove(label);
-                        }),
+                      : (v) {
+                          Haptics.tap();
+                          setState(() {
+                            v ? contexts.add(label) : contexts.remove(label);
+                          });
+                        },
                 ),
             ],
           ),
@@ -354,6 +363,7 @@ class _CheckInSheetState extends ConsumerState<_CheckInSheet> {
             ),
           );
       ref.invalidate(recoveryCheckInsProvider);
+      Haptics.success();
       if (mounted) Navigator.of(context).pop();
     } on Object {
       if (mounted) {

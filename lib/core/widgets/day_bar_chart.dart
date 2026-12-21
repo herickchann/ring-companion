@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
@@ -7,7 +8,6 @@ import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// The day's activity buckets, at whatever length the ring logged them.
 ///
@@ -64,7 +64,7 @@ class _DayBarChartState extends State<DayBarChart> {
       _slotCount - 1,
     );
     if (index != _selected) {
-      HapticFeedback.selectionClick();
+      Haptics.tap();
       setState(() => _selected = index);
     }
   }

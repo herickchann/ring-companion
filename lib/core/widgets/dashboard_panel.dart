@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
@@ -58,6 +59,7 @@ class DashboardDisclosure extends StatelessWidget {
         child: ExpansionTile(
           key: PageStorageKey(title),
           expansionAnimationStyle: _expansion(context),
+          onExpansionChanged: (_) => Haptics.tap(),
           initiallyExpanded: initiallyExpanded,
           tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -113,6 +115,7 @@ class DisclosureRow extends StatelessWidget {
     child: ExpansionTile(
       key: PageStorageKey(storageKey),
       expansionAnimationStyle: _expansion(context),
+      onExpansionChanged: (_) => Haptics.tap(),
       tilePadding: EdgeInsets.zero,
       minTileHeight: 56,
       visualDensity: VisualDensity.standard,

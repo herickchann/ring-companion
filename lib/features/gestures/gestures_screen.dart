@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/health_loading.dart';
 import 'dart:async';
@@ -123,6 +124,7 @@ class _GesturesScreenState extends ConsumerState<GesturesScreen> {
           }
           final match = _recognizer.add(sample, templates);
           if (match != null) {
+            Haptics.land();
             setState(() => _lastMatch = match);
             final action = match.template.action.toLowerCase();
             if (action.contains('sync')) {

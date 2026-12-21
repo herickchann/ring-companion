@@ -1,3 +1,4 @@
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,7 @@ class InsightCard extends ConsumerWidget {
           );
         case _SuggestionOption.snooze:
         case _SuggestionOption.hide:
+          Haptics.tap();
           await ref
               .read(appDatabaseProvider)
               .putDocument('insight-feedback:${insight.id}', {

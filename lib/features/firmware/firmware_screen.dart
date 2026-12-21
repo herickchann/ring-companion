@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
@@ -127,13 +128,16 @@ class _FirmwareScreenState extends ConsumerState<FirmwareScreen> {
     });
     try {
       await ref.read(ringRepositoryProvider).installFirmware(image.bytes);
+      Haptics.success();
       _say(
         'Firmware written. The ring is restarting and will reconnect on '
         'its own.',
       );
     } on RingException catch (error) {
+      Haptics.warn();
       _say(error.message, bad: true);
     } on Exception catch (error) {
+      Haptics.warn();
       _say('The update failed: $error', bad: true);
     } finally {
       if (mounted) setState(() => _busy = false);

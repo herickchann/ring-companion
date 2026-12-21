@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 class SeriesPoint {
   const SeriesPoint({
@@ -71,7 +71,7 @@ class _SeriesChartState extends State<SeriesChart> {
         .round()
         .clamp(0, widget.points.length - 1);
     if (index != _selected) {
-      HapticFeedback.selectionClick();
+      Haptics.tap();
       setState(() => _selected = index);
     }
   }
