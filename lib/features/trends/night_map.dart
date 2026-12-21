@@ -17,8 +17,8 @@ import 'package:ring_companion/domain/services/trend_engine.dart';
 /// One bar per night, from bedtime to waking, so a shift in when someone
 /// sleeps shows as a shape rather than as one number among many.
 ///
-/// The nights Trends compares with sit above a line and are dimmed; the
-/// recent ones sit below it.
+/// The nights Trends compares with come first and are dimmed; the recent ones
+/// follow under a heading of their own.
 class NightMap extends StatefulWidget {
   const NightMap({
     super.key,
@@ -87,8 +87,24 @@ class _NightMapState extends State<NightMap> {
     return shifted < -6 * 60 ? shifted + 24 * 60 : shifted;
   }
 
+  /// Minutes between time labels: every grid line, or every other one and so
+  /// on where long nights or large text would run them together.
+  static int _labelStep(double minutesPerPixel, double labelSize) {
+    // "00:00" is about three times as wide as its size, plus room between.
+    final needed = labelSize * 3.6 * minutesPerPixel;
+    var step = _gridStep;
+    while (step < needed) {
+      step *= 2;
+    }
+    return step;
+  }
+
+  static String _capitalized(String label) =>
+      label[0].toUpperCase() + label.substring(1);
+
   Color _colorOf(int? score, AppColors colors) => switch (score) {
-    null => colors.inkFaint,
+    // Quieter than any score, so a missing one never reads as a fourth band.
+    null => Color.lerp(colors.inkFaint, colors.surface, .4)!,
     >= 85 => colors.deep,
     >= 70 => colors.rem,
     _ => colors.awake,
@@ -114,13 +130,24 @@ class _NightMapState extends State<NightMap> {
     }
     start = (start / _gridStep).floor() * _gridStep;
     end = (end / _gridStep).ceil() * _gridStep;
-    final labelStep = (end - start) > 6 * _gridStep ? 2 * _gridStep : _gridStep;
 
     final rowHeight = (_chartHeight / nights.length).clamp(
       _minimumRow,
       _maximumRow,
     );
     final referenceNights = widget.period.referenceDays;
+    final labelStyle =
+        theme.textTheme.labelSmall?.copyWith(color: colors.inkMuted) ??
+        TextStyle(color: colors.inkMuted, fontSize: 11);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final labelSize = textScaler.scale(labelStyle.fontSize ?? 11);
+    final headingHeight = labelSize + 12;
+    final layout = _NightMapLayout(
+      nights: nights.length,
+      referenceNights: referenceNights,
+      rowHeight: rowHeight,
+      headingHeight: headingHeight,
+    );
     final selected = _selected ?? (recorded.isEmpty ? null : recorded.last);
     final night = selected == null ? null : nights[selected];
 
@@ -152,9 +179,7 @@ class _NightMapState extends State<NightMap> {
           Text('Night map', style: theme.textTheme.titleMedium),
           const Gap(4),
           Text(
-            'When you slept each night. Dimmed nights are what your last '
-            '${widget.period.recentDays} days are compared with. Tap a night '
-            'for details.',
+            'Bedtime to waking, coloured by sleep score',
             style: theme.textTheme.bodySmall,
           ),
           const Gap(12),
@@ -164,18 +189,33 @@ class _NightMapState extends State<NightMap> {
               style: theme.textTheme.bodyMedium,
             )
           else ...[
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                _Key(color: _colorOf(85, colors), label: '85+'),
+                _Key(color: _colorOf(70, colors), label: '70–84'),
+                _Key(color: _colorOf(0, colors), label: 'Under 70'),
+                if (recorded.any((i) => nights[i].score == null))
+                  _Key(color: _colorOf(null, colors), label: 'No score'),
+              ],
+            ),
+            const Gap(16),
             Padding(
               padding: const EdgeInsets.only(left: _dateGutter),
               child: LayoutBuilder(
                 builder: (context, constraints) => SizedBox(
-                  height: 16,
+                  height: labelSize + 5,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       for (
                         var minute = start;
                         minute < end;
-                        minute += labelStep
+                        minute += _labelStep(
+                          (end - start) / constraints.maxWidth,
+                          labelSize,
+                        )
                       )
                         Positioned(
                           left:
@@ -186,9 +226,7 @@ class _NightMapState extends State<NightMap> {
                             translation: const Offset(-.5, 0),
                             child: Text(
                               Format.clockTime((minute + 18 * 60) % (24 * 60)),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.inkMuted,
-                              ),
+                              style: labelStyle,
                             ),
                           ),
                         ),
@@ -205,11 +243,11 @@ class _NightMapState extends State<NightMap> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (details) =>
-                    select((details.localPosition.dy / rowHeight).floor()),
+                    select(layout.rowAt(details.localPosition.dy)),
                 onLongPressMoveUpdate: (details) =>
-                    select((details.localPosition.dy / rowHeight).floor()),
+                    select(layout.rowAt(details.localPosition.dy)),
                 child: CustomPaint(
-                  size: Size(double.infinity, rowHeight * nights.length),
+                  size: Size(double.infinity, layout.height),
                   painter: _NightMapPainter(
                     bars: [
                       for (final night in nights)
@@ -227,31 +265,17 @@ class _NightMapState extends State<NightMap> {
                     start: start,
                     end: end,
                     gridStep: _gridStep,
-                    rowHeight: rowHeight,
-                    referenceNights: referenceNights,
+                    layout: layout,
+                    referenceLabel: _capitalized(widget.period.referenceLabel),
                     recentLabel: 'Last ${widget.period.recentDays} days',
                     selected: selected,
                     colors: colors,
-                    labelStyle:
-                        theme.textTheme.labelSmall?.copyWith(
-                          color: colors.inkMuted,
-                        ) ??
-                        TextStyle(color: colors.inkMuted, fontSize: 11),
+                    labelStyle: labelStyle,
+                    textScaler: textScaler,
                     gutter: _dateGutter,
                   ),
                 ),
               ),
-            ),
-            const Gap(12),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                _Key(color: colors.deep, label: 'Sleep score 85+'),
-                _Key(color: colors.rem, label: '70–84'),
-                _Key(color: colors.awake, label: 'Under 70'),
-                _Key(color: colors.inkFaint, label: 'No score'),
-              ],
             ),
             if (night != null) ...[
               const Gap(16),
@@ -286,7 +310,7 @@ class _Key extends StatelessWidget {
           borderRadius: BorderRadius.circular(3),
         ),
       ),
-      const Gap(6),
+      const SizedBox(width: 6),
       Text(label, style: Theme.of(context).textTheme.bodySmall),
     ],
   );
@@ -368,6 +392,49 @@ class _NightDetail extends StatelessWidget {
   }
 }
 
+/// Where each night's row falls, with a heading above each stretch of nights.
+class _NightMapLayout {
+  const _NightMapLayout({
+    required this.nights,
+    required this.referenceNights,
+    required this.rowHeight,
+    required this.headingHeight,
+  });
+
+  final int nights;
+  final int referenceNights;
+  final double rowHeight;
+  final double headingHeight;
+
+  double get height => nights * rowHeight + 2 * headingHeight;
+
+  /// Top of the heading over the recent nights.
+  double get recentTop => headingHeight + referenceNights * rowHeight;
+
+  double topOf(int row) =>
+      row * rowHeight + headingHeight * (row < referenceNights ? 1 : 2);
+
+  /// The row at [y]. A heading counts as the first night under it.
+  int rowAt(double y) => y < recentTop
+      ? math.max(0, ((y - headingHeight) / rowHeight).floor())
+      : math.max(
+          referenceNights,
+          ((y - 2 * headingHeight) / rowHeight).floor(),
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _NightMapLayout &&
+      other.nights == nights &&
+      other.referenceNights == referenceNights &&
+      other.rowHeight == rowHeight &&
+      other.headingHeight == headingHeight;
+
+  @override
+  int get hashCode =>
+      Object.hash(nights, referenceNights, rowHeight, headingHeight);
+}
+
 typedef _Bar = ({int from, int to, Color color});
 
 class _NightMapPainter extends CustomPainter {
@@ -377,12 +444,13 @@ class _NightMapPainter extends CustomPainter {
     required this.start,
     required this.end,
     required this.gridStep,
-    required this.rowHeight,
-    required this.referenceNights,
+    required this.layout,
+    required this.referenceLabel,
     required this.recentLabel,
     required this.selected,
     required this.colors,
     required this.labelStyle,
+    required this.textScaler,
     required this.gutter,
   });
 
@@ -391,12 +459,13 @@ class _NightMapPainter extends CustomPainter {
   final int start;
   final int end;
   final int gridStep;
-  final double rowHeight;
-  final int referenceNights;
+  final _NightMapLayout layout;
+  final String referenceLabel;
   final String recentLabel;
   final int? selected;
   final AppColors colors;
   final TextStyle labelStyle;
+  final TextScaler textScaler;
   final double gutter;
 
   /// A date every week, counted back from today, so the latest is labelled.
@@ -404,6 +473,7 @@ class _NightMapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final rowHeight = layout.rowHeight;
     final width = size.width - gutter;
     double xOf(int minute) => gutter + (minute - start) / (end - start) * width;
 
@@ -413,7 +483,7 @@ class _NightMapPainter extends CustomPainter {
         RRect.fromRectAndRadius(
           Rect.fromLTWH(
             0,
-            selectedRow * rowHeight,
+            layout.topOf(selectedRow),
             size.width,
             math.max(rowHeight, 4),
           ),
@@ -428,15 +498,25 @@ class _NightMapPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (var minute = start; minute <= end; minute += gridStep) {
       final x = xOf(minute);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+      canvas
+        ..drawLine(
+          Offset(x, layout.headingHeight),
+          Offset(x, layout.recentTop),
+          grid,
+        )
+        ..drawLine(
+          Offset(x, layout.recentTop + layout.headingHeight),
+          Offset(x, size.height),
+          grid,
+        );
     }
 
     final barHeight = math.max(3.0, rowHeight * .7);
     for (var i = 0; i < bars.length; i++) {
       final bar = bars[i];
       if (bar == null) continue;
-      final top = i * rowHeight + (rowHeight - barHeight) / 2;
-      final dimmed = i < referenceNights && i != selected;
+      final top = layout.topOf(i) + (rowHeight - barHeight) / 2;
+      final dimmed = i < layout.referenceNights && i != selected;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(xOf(bar.from), top, xOf(bar.to), top + barHeight),
@@ -453,45 +533,48 @@ class _NightMapPainter extends CustomPainter {
         text: TextSpan(text: Format.dayMonth(dates[i]), style: labelStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: gutter - 6);
-      final y = (i + .5) * rowHeight - painter.height / 2;
+      final y = layout.topOf(i) + (rowHeight - painter.height) / 2;
       painter.paint(
         canvas,
         Offset(0, y.clamp(0, size.height - painter.height)),
       );
     }
 
-    if (referenceNights > 0 && referenceNights < bars.length) {
-      final y = referenceNights * rowHeight;
-      canvas.drawLine(
-        Offset(gutter, y),
-        Offset(size.width, y),
-        Paint()
-          ..color = colors.lineStrong
-          ..strokeWidth = 1.5,
-      );
-      final painter = TextPainter(
-        text: TextSpan(text: recentLabel, style: labelStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final box = Rect.fromLTWH(
-        size.width - painter.width - 8,
-        y - painter.height / 2 - 1,
-        painter.width + 8,
-        painter.height + 2,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(box, const Radius.circular(4)),
-        Paint()..color = colors.surface,
-      );
-      painter.paint(canvas, Offset(box.left + 4, box.top + 1));
-    }
+    _paintHeading(canvas, referenceLabel, 0, size.width);
+    _paintHeading(canvas, recentLabel, layout.recentTop, size.width);
+  }
+
+  void _paintHeading(Canvas canvas, String label, double top, double width) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: labelStyle.copyWith(
+          color: colors.ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: width);
+    final middle = top + layout.headingHeight / 2;
+    painter.paint(canvas, Offset(0, middle - painter.height / 2));
+    canvas.drawLine(
+      Offset(painter.width + 8, middle),
+      Offset(width, middle),
+      Paint()
+        ..color = colors.lineStrong
+        ..strokeWidth = 1,
+    );
   }
 
   @override
   bool shouldRepaint(_NightMapPainter old) =>
       old.bars != bars ||
       old.selected != selected ||
-      old.rowHeight != rowHeight ||
+      old.layout != layout ||
+      old.textScaler != textScaler ||
       old.colors != colors ||
       old.start != start ||
       old.end != end;

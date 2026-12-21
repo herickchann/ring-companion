@@ -206,9 +206,9 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     const Gap(8),
                     Text(
                       _category == _activityCategory
-                          ? 'Days the ring was off for long stretches are '
-                                'left out'
-                          : 'Your latest reading against ${_period.referenceLabel}',
+                          ? 'Compared with ${_period.referenceLabel}. Days '
+                                'with long gaps in wear are left out.'
+                          : 'Compared with ${_period.referenceLabel}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (shown.isEmpty) ...[
@@ -216,19 +216,18 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                       Icon(Icons.show_chart_rounded, color: accent),
                       const Gap(12),
                       Text(
-                        'A little more history needed',
+                        'Not enough history yet',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const Gap(4),
                       Text(
-                        'Sync at least three days of ${group.title.toLowerCase()} readings to see a trend.',
+                        'Needs at least ${TrendEngine.minimumReadings} days of ${group.title.toLowerCase()} readings.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ] else
                       for (var i = 0; i < shown.length; i++)
                         _MetricRow(
                           trend: shown[i],
-                          period: _period,
                           today: today,
                           color: _colorFor(colors, shown[i].metric),
                           first: i == 0,
@@ -247,7 +246,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               DashboardDisclosure(
                 title: 'Your weekly review',
                 icon: Icons.calendar_view_week_outlined,
-                subtitle: 'Recent nights compared with your usual range',
+                subtitle: 'Recent nights against your usual',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -272,7 +271,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               DashboardDisclosure(
                 title: 'Patterns & comparisons',
                 icon: Icons.insights_outlined,
-                subtitle: 'Relationships across your last $_patternDays days',
+                subtitle: 'From your last $_patternDays days',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -282,7 +281,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     ),
                     const Gap(4),
                     Text(
-                      'Things that tend to move together, not proof that one causes the other. Needs at least ${MetricPair.minimumDays} days.',
+                      'Things that tend to move together, not cause and effect. Needs at least ${MetricPair.minimumDays} days.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const Gap(12),
@@ -296,7 +295,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     ),
                     const Gap(4),
                     Text(
-                      'Nights after a tagged day against your other nights. Needs at least ${TagImpact.minimumDays} of each.',
+                      'Nights after a tagged day against the rest. Needs at least ${TagImpact.minimumDays} of each.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const Gap(12),
@@ -490,8 +489,7 @@ class _Headline extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 19),
                 child: Text(
-                  'Typically ${_formatMetric(lead.metric, lead.typical)} '
-                  'lately, against '
+                  'Typically ${_formatMetric(lead.metric, lead.typical)}, was '
                   '${_formatMetric(lead.metric, lead.usual!)} in '
                   '${period.referenceLabel}.'
                   '${others.isEmpty ? '' : ' Also ${others.map((trend) => '${_inSentence(BaselineMetric.labelOf(trend.metric))} ${_formatChange(trend.metric, trend.change!)}').join(', ')}.'}',
@@ -587,14 +585,12 @@ class _CategoryTabs extends StatelessWidget {
 class _MetricRow extends StatelessWidget {
   const _MetricRow({
     required this.trend,
-    required this.period,
     required this.today,
     required this.color,
     required this.first,
   });
 
   final MetricTrend trend;
-  final TrendPeriod period;
   final DateTime today;
   final Color color;
   final bool first;
@@ -675,12 +671,11 @@ class _MetricRow extends StatelessWidget {
   String _comparison() {
     final typical = 'Typically ${_formatMetric(trend.metric, trend.typical)}';
     if (trend.usual == null) {
-      return '$typical. Too few earlier readings to compare.';
+      return '$typical, too little history to compare';
     }
     return trend.isClear
-        ? '$typical, ${_formatChange(trend.metric, trend.change!)} than '
-              '${period.referenceLabel}'
-        : '$typical, in line with ${period.referenceLabel}';
+        ? '$typical, ${_formatChange(trend.metric, trend.change!)}'
+        : '$typical, no clear change';
   }
 }
 
@@ -807,8 +802,7 @@ class _Correlations extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.insights_outlined,
         title: 'No clear patterns yet',
-        message:
-            'Nothing stands out yet. More days will make real patterns easier to spot.',
+        message: 'More days will make real patterns easier to spot.',
       );
     }
 
@@ -959,7 +953,7 @@ class _TagImpact extends ConsumerWidget {
         icon: Icons.sell_outlined,
         title: 'No tags to compare yet',
         message:
-            'Tag things like late caffeine, alcohol or a hard session under Day context. After a few times, you’ll see the effect here.',
+            'Tag late caffeine, alcohol or a hard session under Day context to see its effect here.',
       );
     }
 
@@ -1010,8 +1004,7 @@ class _TagImpact extends ConsumerWidget {
     }
     return comparison.isEnough
         ? 'No clear difference across $nights.'
-        : '$nights with readings so far; ${TagImpact.minimumDays} are needed '
-              'to compare.';
+        : '$nights so far, needs ${TagImpact.minimumDays} to compare.';
   }
 }
 
