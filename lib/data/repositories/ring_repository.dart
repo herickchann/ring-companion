@@ -70,6 +70,13 @@ class RingRepository implements SyncSink {
       _update(
         _status.copyWith(
           connection: state,
+          // A link that comes up and fails to settle is still the same wait.
+          searchingSince: state == RingConnectionState.reconnecting
+              ? _status.searchingSince ?? DateTime.now()
+              : null,
+          clearSearchingSince:
+              state == RingConnectionState.connected ||
+              state == RingConnectionState.disconnected,
           supportsBigData: _client.supportsBigData,
         ),
       );

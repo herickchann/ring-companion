@@ -13,6 +13,7 @@ import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
 import 'package:ring_companion/core/widgets/section.dart';
+import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/ring_finish_picker.dart';
 import 'package:ring_companion/core/widgets/ring_model.dart';
 import 'package:ring_companion/core/widgets/setting_row.dart';
@@ -225,6 +226,8 @@ class _Device extends ConsumerWidget {
     final repository = ref.watch(ringRepositoryProvider);
     final report =
         ref.watch(batteryReportProvider).value ?? const BatteryReport();
+    // Brings up the reconnect help while the page stays open.
+    ref.watch(minuteClockProvider);
 
     if (!status.isPaired) {
       return Column(
@@ -323,6 +326,12 @@ class _Device extends ConsumerWidget {
             );
           },
         ),
+        if (status.isUnreachableAt(DateTime.now())) ...[
+          const Gap(12),
+          const Rule(),
+          const Gap(12),
+          const RingReconnectHelp(),
+        ],
         const Gap(12),
         const Rule(),
         DisclosureRow(

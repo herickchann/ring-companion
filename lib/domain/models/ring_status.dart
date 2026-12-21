@@ -7,6 +7,7 @@ class RingStatus {
   const RingStatus({
     this.dataRevision = 0,
     this.connection = RingConnectionState.disconnected,
+    this.searchingSince,
     this.deviceName,
     this.deviceId,
     this.firmwareRevision,
@@ -31,6 +32,11 @@ class RingStatus {
   /// Advances only after local metrics and derived scores have settled.
   final int dataRevision;
   final RingConnectionState connection;
+
+  /// When the app started waiting for a ring it cannot reach. Null while
+  /// connected, or while nothing is looking for the ring.
+  final DateTime? searchingSince;
+
   final String? deviceName;
   final String? deviceId;
   final String? firmwareRevision;
@@ -86,9 +92,26 @@ class RingStatus {
       connection == RingConnectionState.reconnecting ||
       connection == RingConnectionState.connecting;
 
+  /// How long to wait before a missing ring is worth advice. Walking to the
+  /// next room and back should not raise any.
+  static const _unreachableAfter = Duration(minutes: 2);
+
+  /// Whether the ring has been out of reach long enough at [now] that waiting
+  /// is unlikely to be all it needs. An error has its own explanation.
+  bool isUnreachableAt(DateTime now) {
+    final since = searchingSince;
+    return isPaired &&
+        !isConnected &&
+        errorMessage == null &&
+        since != null &&
+        now.difference(since) >= _unreachableAfter;
+  }
+
   RingStatus copyWith({
     int? dataRevision,
     RingConnectionState? connection,
+    DateTime? searchingSince,
+    bool clearSearchingSince = false,
     String? deviceName,
     String? deviceId,
     String? firmwareRevision,
@@ -114,6 +137,9 @@ class RingStatus {
     return RingStatus(
       dataRevision: dataRevision ?? this.dataRevision,
       connection: connection ?? this.connection,
+      searchingSince: clearSearchingSince
+          ? null
+          : (searchingSince ?? this.searchingSince),
       deviceName: deviceName ?? this.deviceName,
       deviceId: deviceId ?? this.deviceId,
       firmwareRevision: firmwareRevision ?? this.firmwareRevision,

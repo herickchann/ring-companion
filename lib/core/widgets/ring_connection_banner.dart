@@ -11,6 +11,8 @@ String ringConnectionLabel(RingStatus status, bool paused) => paused
     ? 'Connection paused'
     : status.errorMessage != null
     ? 'Ring offline · Retrying quietly'
+    : status.isUnreachableAt(DateTime.now())
+    ? 'Can’t reach your ring'
     : 'Reconnecting in background';
 
 /// A quiet, in-flow status on Today. Saved readings never sit under an overlay.
@@ -19,6 +21,8 @@ class RingConnectionStatus extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The wording depends on how long the ring has been away.
+    ref.watch(minuteClockProvider);
     final status = ref.watch(ringStatusProvider).value;
     if (status == null || !status.isPaired || status.isConnected) {
       return const SizedBox.shrink();
@@ -45,9 +49,20 @@ class RingConnectionStatus extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    ringConnectionLabel(status, paused),
-                    style: Theme.of(context).textTheme.bodySmall,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ringConnectionLabel(status, paused),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (!paused && status.isUnreachableAt(DateTime.now()))
+                        Text(
+                          'Keep it beside your phone, or put it on its '
+                          'charger for a minute. Tap for more help.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
                   ),
                 ),
                 Icon(
@@ -64,6 +79,47 @@ class RingConnectionStatus extends ConsumerWidget {
   }
 }
 
+/// What to try when the ring stays out of reach, simplest first.
+class RingReconnectHelp extends StatelessWidget {
+  const RingReconnectHelp({super.key});
+
+  static const _steps = [
+    'Keep the ring right beside your phone.',
+    'Put it on its charger for a minute to wake it.',
+    'Turn off Bluetooth on any other device that has used this ring. It only '
+        'talks to one at a time.',
+    'Turn your phone’s Bluetooth off and on again.',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Can’t reach your ring', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        for (final (index, step) in _steps.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${index + 1}.', style: theme.textTheme.bodySmall),
+                const SizedBox(width: 8),
+                Expanded(child: Text(step, style: theme.textTheme.bodySmall)),
+              ],
+            ),
+          ),
+        Text(
+          'It reconnects on its own. You don’t need to forget or reset it.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
 /// Opens the ring's page from Today's heading, marked while the ring is away.
 class RingShortcut extends ConsumerWidget {
   const RingShortcut({super.key});
@@ -71,6 +127,7 @@ class RingShortcut extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    ref.watch(minuteClockProvider);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final paused =
         ref.watch(preferencesProvider).value?.connectionPaused ?? false;
