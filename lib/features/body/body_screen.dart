@@ -9,7 +9,6 @@ import 'package:ring_companion/core/widgets/app_screen.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
@@ -284,11 +283,7 @@ class _Dot extends StatelessWidget {
       _DotState.off => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          color: colors.alert,
-          shape: BoxShape.circle,
-          boxShadow: glowShadow(context, colors.alert),
-        ),
+        decoration: BoxDecoration(color: colors.alert, shape: BoxShape.circle),
       ),
       _DotState.within || _DotState.setAside => Container(
         width: size,

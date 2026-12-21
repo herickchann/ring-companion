@@ -5,7 +5,6 @@ import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/animated_counter.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
@@ -142,7 +141,6 @@ class _ScoreRingState extends State<ScoreRing>
                   trackColor: colors.line,
                   strokeWidth: widget.strokeWidth,
                   bloom: reduced ? 0 : _bloom.value,
-                  glow: context.glow,
                   segments:
                       score.availability == ScoreAvailability.buildingBaseline
                       ? score.nightsRequired
@@ -226,7 +224,6 @@ class _ScoreRingPainter extends CustomPainter {
     required this.trackColor,
     required this.strokeWidth,
     required this.bloom,
-    required this.glow,
     required this.segments,
   });
 
@@ -235,7 +232,6 @@ class _ScoreRingPainter extends CustomPainter {
   final Color trackColor;
   final double strokeWidth;
   final double bloom;
-  final double glow;
 
   /// Non-zero draws a segmented track, one notch per required night.
   final int segments;
@@ -304,16 +300,6 @@ class _ScoreRingPainter extends CustomPainter {
       _start,
       2 * math.pi * progress,
       false,
-      glowPaint(color, glow, blur: strokeWidth * 0.6)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = strokeWidth,
-    );
-    canvas.drawArc(
-      rect,
-      _start,
-      2 * math.pi * progress,
-      false,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
@@ -370,7 +356,6 @@ class _ScoreRingPainter extends CustomPainter {
   bool shouldRepaint(covariant _ScoreRingPainter old) =>
       old.progress != progress ||
       old.bloom != bloom ||
-      old.glow != glow ||
       old.color != color ||
       old.segments != segments;
 }

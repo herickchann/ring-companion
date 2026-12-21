@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
+import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -135,7 +135,6 @@ class _SeriesChartState extends State<SeriesChart> {
                     // A finger on the chart wants the whole line.
                     progress: _selected == null ? progress : 1,
                     color: widget.color,
-                    glow: context.glow,
                     gridColor: colors.line,
                     scrubColor: colors.ink,
                     selected: _selected,
@@ -156,7 +155,6 @@ class _SeriesPainter extends CustomPainter {
     required this.points,
     required this.progress,
     required this.color,
-    required this.glow,
     required this.gridColor,
     required this.scrubColor,
     required this.selected,
@@ -166,7 +164,6 @@ class _SeriesPainter extends CustomPainter {
   final List<SeriesPoint> points;
   final double progress;
   final Color color;
-  final double glow;
   final Color gridColor;
   final Color scrubColor;
   final int? selected;
@@ -249,13 +246,6 @@ class _SeriesPainter extends CustomPainter {
 
     canvas.drawPath(
       line,
-      glowPaint(color, glow)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      line,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -266,11 +256,10 @@ class _SeriesPainter extends CustomPainter {
     canvas.restore();
 
     if (selected == null) {
-      paintGlowPoint(
+      paintEndPoint(
         canvas,
         Offset(size.width, yFor(points.last.value)),
         color,
-        glow,
         progress: progress,
       );
     }
@@ -304,7 +293,6 @@ class _SeriesPainter extends CustomPainter {
             ..color = scrubColor.withValues(alpha: 0.45)
             ..strokeWidth = 1.2,
         )
-        ..drawCircle(Offset(x, y), 9, glowPaint(color, glow))
         ..drawCircle(Offset(x, y), 4, Paint()..color = color);
     }
   }
@@ -325,7 +313,6 @@ class _SeriesPainter extends CustomPainter {
       old.progress != progress ||
       old.selected != selected ||
       old.color != color ||
-      old.glow != glow ||
       old.points != points;
 }
 

@@ -6,7 +6,6 @@ import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 
 /// One night or month. Null bounds draw a dot: the slot exists, the reading
 /// does not.
@@ -186,7 +185,6 @@ class _SleepBarChartState extends State<SleepBarChart> {
                       maximum: widget.maximum,
                       lines: widget.lines,
                       color: widget.color,
-                      glow: context.glow,
                       colors: colors,
                       labelStyle: labelStyle,
                       scaler: scaler,
@@ -228,7 +226,6 @@ class _SleepBarPainter extends CustomPainter {
     required this.maximum,
     required this.lines,
     required this.color,
-    required this.glow,
     required this.colors,
     required this.labelStyle,
     required this.scaler,
@@ -243,7 +240,6 @@ class _SleepBarPainter extends CustomPainter {
   final double maximum;
   final List<SleepGridLine> lines;
   final Color color;
-  final double glow;
   final AppColors colors;
   final TextStyle labelStyle;
   final TextScaler scaler;
@@ -312,9 +308,7 @@ class _SleepBarPainter extends CustomPainter {
         Radius.circular(math.min(4, barWidth / 2)),
       );
       final fill = color.withValues(alpha: alpha);
-      canvas
-        ..drawRRect(mark, glowPaint(fill, glow))
-        ..drawRRect(mark, Paint()..color = fill);
+      canvas.drawRRect(mark, Paint()..color = fill);
     }
 
     // The goal sits over the bars, so which ones reach it is plain to see.
@@ -350,7 +344,6 @@ class _SleepBarPainter extends CustomPainter {
   bool shouldRepaint(covariant _SleepBarPainter old) =>
       old.grow != grow ||
       old.color != color ||
-      old.glow != glow ||
       old.selected != selected ||
       old.bars != bars ||
       old.colors != colors ||

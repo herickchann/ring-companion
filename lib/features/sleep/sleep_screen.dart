@@ -13,7 +13,6 @@ import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/hypnogram.dart';
 import 'package:ring_companion/core/widgets/more_details.dart';
@@ -708,7 +707,6 @@ class _NightBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(5),
-                  boxShadow: glowShadow(context, color),
                 ),
               ),
             ),

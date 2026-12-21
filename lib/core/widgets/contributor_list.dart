@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
+import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:flutter/material.dart';
 
@@ -97,7 +97,7 @@ class _ContributorRow extends StatelessWidget {
                 1,
                 curve: Motion.drawCurve,
               ),
-              builder: (context, drawn) => GlowBar(
+              builder: (context, drawn) => MeterBar(
                 value: contributor.ratio * drawn,
                 // Weak contributors are the ones worth noticing.
                 color: contributor.ratio < 0.5 ? colors.awake : color,

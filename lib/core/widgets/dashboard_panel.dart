@@ -22,7 +22,6 @@ class DashboardPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassSurface(
     accent: ambient ? (accent ?? context.colors.accent) : null,
-    glow: ambient,
     child: Material(
       type: MaterialType.transparency,
       child: Padding(padding: padding, child: child),

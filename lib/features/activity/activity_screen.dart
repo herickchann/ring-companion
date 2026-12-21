@@ -14,7 +14,6 @@ import 'package:ring_companion/core/widgets/day_bar_chart.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
 import 'package:ring_companion/core/widgets/more_details.dart';
@@ -442,8 +441,8 @@ class _WeekSummary extends StatelessWidget {
                                               ))
                                           .clamp(3, chartHeight),
                                   decoration: BoxDecoration(
-                                    // A day that met the goal is filled and
-                                    // lit; one that fell short is held back, so
+                                    // A day that met the goal is filled; one
+                                    // that fell short is held back, so
                                     // the week can be counted at a glance.
                                     color: day.steps >= profile.stepGoal
                                         ? colors.activity
@@ -451,9 +450,6 @@ class _WeekSummary extends StatelessWidget {
                                             alpha: 0.38,
                                           ),
                                     borderRadius: BorderRadius.circular(3),
-                                    boxShadow: day.steps >= profile.stepGoal
-                                        ? glowShadow(context, colors.activity)
-                                        : null,
                                   ),
                                 ),
                                 const SizedBox(height: 4),

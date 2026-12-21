@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
+import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:flutter/material.dart';
 
 /// A compact trend line with an area fill, a faint baseline, and an
@@ -39,7 +39,6 @@ class Sparkline extends StatelessWidget {
             progress: progress,
             values: values,
             color: color,
-            glow: context.glow,
             baseline: baseline,
             gridColor: context.colors.line,
           ),
@@ -54,14 +53,12 @@ class _SparklinePainter extends CustomPainter {
     required this.progress,
     required this.values,
     required this.color,
-    required this.glow,
     required this.baseline,
     required this.gridColor,
   });
 
   final List<double?> values;
   final Color color;
-  final double glow;
   final double? baseline;
   final Color gridColor;
   final double progress;
@@ -145,13 +142,6 @@ class _SparklinePainter extends CustomPainter {
 
     canvas.drawPath(
       line,
-      glowPaint(color, glow, blur: 4)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      line,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -166,7 +156,7 @@ class _SparklinePainter extends CustomPainter {
     canvas.restore();
     // Outside the clip, which would cut the point in half at the right edge.
     if (lastPoint != null) {
-      paintGlowPoint(canvas, lastPoint, color, glow, progress: progress);
+      paintEndPoint(canvas, lastPoint, color, progress: progress);
     }
     if (progress > 0 && progress < 1) {
       final position = progress * (values.length - 1);
@@ -208,6 +198,5 @@ class _SparklinePainter extends CustomPainter {
       old.progress != progress ||
       old.values != values ||
       old.color != color ||
-      old.glow != glow ||
       old.baseline != baseline;
 }

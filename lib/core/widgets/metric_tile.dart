@@ -2,7 +2,7 @@ import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
+import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:ring_companion/core/widgets/sparkline.dart';
 import 'package:flutter/material.dart';
 
@@ -237,7 +237,7 @@ class GoalBar extends StatelessWidget {
             duration: Motion.scaled(context, Motion.scoreDraw),
             curve: Motion.drawCurve,
             builder: (context, value, _) =>
-                GlowBar(value: value * drawn, color: color, height: height),
+                MeterBar(value: value * drawn, color: color, height: height),
           ),
         ),
         if (caption != null) ...[

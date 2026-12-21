@@ -14,7 +14,7 @@ import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
+import 'package:ring_companion/core/widgets/chart_marks.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/domain/services/sleep_debt_service.dart';
@@ -289,7 +289,6 @@ class _Trend extends ConsumerWidget {
                   peak: peak,
                   progress: progress,
                   colors: context.colors,
-                  glow: context.glow,
                   labelStyle: theme.textTheme.bodySmall!.copyWith(
                     fontSize: AppTheme.chartLabelSize,
                   ),
@@ -324,7 +323,6 @@ class _TrendPainter extends CustomPainter {
     required this.peak,
     required this.progress,
     required this.colors,
-    required this.glow,
     required this.labelStyle,
     required this.scaler,
   });
@@ -334,7 +332,6 @@ class _TrendPainter extends CustomPainter {
   final int peak;
   final double progress;
   final AppColors colors;
-  final double glow;
   final TextStyle labelStyle;
   final TextScaler scaler;
 
@@ -385,13 +382,6 @@ class _TrendPainter extends CustomPainter {
       ..clipRect(Rect.fromLTRB(0, -4, width * progress, size.height + 4))
       ..drawPath(
         line,
-        glowPaint(colors.sleep, glow)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..strokeJoin = StrokeJoin.round,
-      )
-      ..drawPath(
-        line,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
@@ -401,11 +391,10 @@ class _TrendPainter extends CustomPainter {
       )
       ..restore();
     if (balances.last case final latest?) {
-      paintGlowPoint(
+      paintEndPoint(
         canvas,
         Offset(width, yFor(latest)),
         colors.sleep,
-        glow,
         progress: progress,
         radius: 4,
       );
@@ -417,7 +406,6 @@ class _TrendPainter extends CustomPainter {
       old.progress != progress ||
       old.balances != balances ||
       old.colors != colors ||
-      old.glow != glow ||
       old.scaler != scaler;
 }
 

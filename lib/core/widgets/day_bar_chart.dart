@@ -5,7 +5,6 @@ import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -140,7 +139,6 @@ class _DayBarChartState extends State<DayBarChart> {
                       peak: peak,
                       grow: grow,
                       color: widget.color,
-                      glow: context.glow,
                       idleColor: colors.line,
                       selected: _selected,
                       labelColor: colors.inkFaint,
@@ -170,7 +168,6 @@ class _DayBarPainter extends CustomPainter {
     required this.peak,
     required this.grow,
     required this.color,
-    required this.glow,
     required this.idleColor,
     required this.selected,
     required this.labelColor,
@@ -185,7 +182,6 @@ class _DayBarPainter extends CustomPainter {
   final int peak;
   final double grow;
   final Color color;
-  final double glow;
   final Color idleColor;
   final int? selected;
   final Color labelColor;
@@ -235,7 +231,6 @@ class _DayBarPainter extends CustomPainter {
         const Radius.circular(2),
       );
       final lit = selected == null || selected == i;
-      if (lit) canvas.drawRRect(bar, glowPaint(color, glow, blur: 4));
       canvas.drawRRect(
         bar,
         Paint()..color = lit ? color : color.withValues(alpha: 0.35),
@@ -262,7 +257,6 @@ class _DayBarPainter extends CustomPainter {
   bool shouldRepaint(covariant _DayBarPainter old) =>
       old.grow != grow ||
       old.color != color ||
-      old.glow != glow ||
       old.elapsed != elapsed ||
       old.selected != selected ||
       old.slotMinutes != slotMinutes ||

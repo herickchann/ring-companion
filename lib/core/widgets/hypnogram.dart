@@ -3,7 +3,6 @@ import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -173,7 +172,6 @@ class _HypnogramState extends State<Hypnogram> {
                     painter: _HypnogramPainter(
                       session: session,
                       reveal: reveal,
-                      glow: context.glow,
                       scrub: _scrubFraction,
                       colorFor: (stage) => _stageColor(colors, stage),
                       gridColor: colors.line,
@@ -255,7 +253,6 @@ class _HypnogramPainter extends CustomPainter {
   const _HypnogramPainter({
     required this.session,
     required this.reveal,
-    required this.glow,
     required this.scrub,
     required this.colorFor,
     required this.gridColor,
@@ -265,7 +262,6 @@ class _HypnogramPainter extends CustomPainter {
 
   final SleepSession session;
   final double reveal;
-  final double glow;
   final double? scrub;
   final Color Function(SleepStage stage) colorFor;
   final Color gridColor;
@@ -310,22 +306,10 @@ class _HypnogramPainter extends CustomPainter {
         const Radius.circular(3),
       );
       final color = colorFor(segment.stage);
-      canvas
-        ..drawRRect(band, glowPaint(color, glow))
-        ..drawRRect(band, Paint()..color = color);
+      canvas.drawRRect(band, Paint()..color = color);
       elapsed += segment.minutes;
     }
     canvas.restore();
-
-    // The edge of the replay, gone once the night has finished drawing.
-    if (reveal > 0 && reveal < 1) {
-      final x = size.width * reveal;
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x, chartHeight),
-        glowPaint(scrubColor, glow * (1 - reveal), blur: 3)..strokeWidth = 3,
-      );
-    }
 
     _paintHourTicks(canvas, size, totalMinutes, chartHeight);
 
@@ -374,8 +358,5 @@ class _HypnogramPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HypnogramPainter old) =>
-      old.reveal != reveal ||
-      old.glow != glow ||
-      old.scrub != scrub ||
-      old.session != session;
+      old.reveal != reveal || old.scrub != scrub || old.session != session;
 }

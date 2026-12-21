@@ -4,7 +4,6 @@ import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/draw_in.dart';
-import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:flutter/material.dart';
 
@@ -85,7 +84,6 @@ class BatteryTimeline extends StatelessWidget {
                 progress: progress,
                 color: color,
                 chargeColor: chargeColor,
-                glow: context.glow,
                 gridColor: colors.line,
                 silenceColor: colors.line.withValues(alpha: 0.4),
                 labelStyle: labelStyle,
@@ -117,7 +115,6 @@ class _TimelinePainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.chargeColor,
-    required this.glow,
     required this.gridColor,
     required this.silenceColor,
     required this.labelStyle,
@@ -129,7 +126,6 @@ class _TimelinePainter extends CustomPainter {
   final double progress;
   final Color color;
   final Color chargeColor;
-  final double glow;
   final Color gridColor;
   final Color silenceColor;
   final TextStyle? labelStyle;
@@ -223,9 +219,7 @@ class _TimelinePainter extends CustomPainter {
             ..strokeWidth = 2,
         );
       } else {
-        canvas
-          ..drawCircle(centre, 5, glowPaint(color, glow, blur: 3))
-          ..drawCircle(centre, 3.5, Paint()..color = color);
+        canvas.drawCircle(centre, 3.5, Paint()..color = color);
       }
     }
     canvas.restore();
@@ -248,6 +242,5 @@ class _TimelinePainter extends CustomPainter {
       old.start != start ||
       old.end != end ||
       old.progress != progress ||
-      old.glow != glow ||
       old.color != color;
 }
