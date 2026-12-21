@@ -1,6 +1,7 @@
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
+import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:flutter/material.dart';
@@ -57,22 +58,21 @@ class _TagSheet extends ConsumerWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+        padding: AppTheme.sheetPadding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Tag this day', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
-              'Once a tag repeats over a few days, Trends compares those days '
-              'against the rest of your record and reports the difference.',
+              'Use a tag a few times and Trends will show what changed on those days.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 20),
             Wrap(
               spacing: 8,
-              runSpacing: 10,
+              runSpacing: 8,
               children: [
                 for (final kind in DayTagKind.values)
                   FilterChip(

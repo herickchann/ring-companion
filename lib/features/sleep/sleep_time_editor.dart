@@ -14,8 +14,8 @@ class SleepTimeEditor extends StatefulWidget {
 }
 
 class _SleepTimeEditorState extends State<SleepTimeEditor> {
-  late DateTime _start = widget.session.start;
-  late DateTime _end = widget.session.end;
+  late DateTime _start = widget.session.bedtime;
+  late DateTime _end = widget.session.wakeTime;
 
   String? get _error {
     final duration = _end.difference(_start);
@@ -25,7 +25,9 @@ class _SleepTimeEditorState extends State<SleepTimeEditor> {
     if (duration > const Duration(hours: 24)) {
       return 'Sleep must be 24 hours or less. Check the dates.';
     }
-    if (_start.difference(widget.session.recordStart).abs() >
+    if (_start
+            .difference(widget.session.clockTime(widget.session.recordStart))
+            .abs() >
         const Duration(hours: 24)) {
       return 'Keep the sleep time within one day of the recorded time.';
     }
@@ -64,7 +66,7 @@ class _SleepTimeEditorState extends State<SleepTimeEditor> {
 
   Future<void> _pickDate(bool start) async {
     final initial = start ? _start : _end;
-    final recorded = widget.session.recordStart;
+    final recorded = widget.session.clockTime(widget.session.recordStart);
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -110,10 +112,13 @@ class _SleepTimeEditorState extends State<SleepTimeEditor> {
     final theme = Theme.of(context);
     final error = _error;
     final preview = error == null
-        ? widget.session.withBounds(_start, _end)
+        ? widget.session.withBounds(
+            widget.session.momentOf(_start),
+            widget.session.momentOf(_end),
+          )
         : null;
     final changed =
-        _start != widget.session.start || _end != widget.session.end;
+        _start != widget.session.bedtime || _end != widget.session.wakeTime;
 
     return SafeArea(
       child: SingleChildScrollView(

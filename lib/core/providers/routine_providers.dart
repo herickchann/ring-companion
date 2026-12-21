@@ -4,10 +4,14 @@ import 'package:ring_companion/domain/services/movement_goal_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/data/repositories/journal_repository.dart';
+import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/journal_entry.dart';
 import 'package:ring_companion/domain/models/scores.dart';
+import 'package:ring_companion/domain/services/experiment_service.dart';
 import 'package:ring_companion/domain/services/insight_engine.dart';
+import 'package:ring_companion/domain/services/sleep_debt_service.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
+import 'package:ring_companion/domain/services/trend_engine.dart';
 
 final localDocumentsProvider = StreamProvider(
   (ref) => ref.watch(appDatabaseProvider).watchDocuments(),
@@ -39,7 +43,26 @@ final sleepScheduleProvider = FutureProvider<SleepSchedule>((ref) async {
     bedtimeOverride: settings['bedtimeMinutes'] as int?,
   );
 });
-final dailyInsightProvider = FutureProvider<DailyInsight?>((ref) async {
+final sleepDebtProvider = FutureProvider<SleepDebt>((ref) async {
+  final today = ref.watch(todayDateProvider);
+  final history = await ref.watch(sleepHistoryProvider.future);
+  final profile = await ref.watch(userProfileProvider.future);
+  return const SleepDebtService().measure(
+    history.between(
+      DateTime(
+        today.year,
+        today.month,
+        today.day - SleepDebtService.windowDays,
+      ),
+      today,
+    ),
+    endingOn: today,
+    goalMinutes: profile.sleepGoalMinutes,
+  );
+});
+
+/// Today's suggestions, most pressing first, without the hidden ones.
+final dailyInsightsProvider = FutureProvider<List<DailyInsight>>((ref) async {
   final now = ref.watch(minuteClockProvider).value ?? DateTime.now();
   final metrics = await ref.watch(todayMetricsProvider.future);
   final settings = await ref.watch(routineSettingsProvider.future);
@@ -47,29 +70,46 @@ final dailyInsightProvider = FutureProvider<DailyInsight?>((ref) async {
   final strain = await ref.watch(strainReportProvider.future);
   final scores = await ref.watch(todayScoresProvider.future);
   final journal = await ref.watch(journalEntriesProvider.future);
-  final insight = const InsightEngine().recommend(
+  final movementGoal = await ref.watch(movementGoalProvider.future);
+  final today = ref.watch(todayDateProvider);
+  final history = await ref.watch(
+    historyProvider(TrendPeriod.week.historyDays).future,
+  );
+  MetricTrend? weekly(String metric) => ref
+      .read(trendEngineProvider)
+      .read(metric, history, period: TrendPeriod.week, today: today);
+  final suggestions = const InsightEngine().suggestions(
     now: now,
     metrics: metrics,
     readiness: scores[ScoreKind.readiness],
     schedule: schedule,
     strain: strain,
+    movementGoal: movementGoal,
+    bedtimeTrend: weekly(BaselineMetric.bedtimeMinutes),
+    sleepTrend: weekly(BaselineMetric.sleepDuration),
     restMode: settings['restMode'] == true,
     journal: journal,
     caffeineHalfLife: (settings['caffeineHalfLife'] as num?)?.toDouble() ?? 5,
     caffeineLeadHours: (settings['caffeineLeadHours'] as num?)?.toDouble() ?? 9,
   );
-  if (insight == null) return null;
-  final feedback = await ref
-      .watch(appDatabaseProvider)
-      .document('insight-feedback:${insight.id}');
-  final snoozed = DateTime.tryParse(feedback?['snoozeUntil'] as String? ?? '');
-  if (feedback?['dismissed'] == true ||
-      snoozed?.isAfter(now) == true ||
-      !insight.expiresAt.isAfter(now)) {
-    return null;
+  final database = ref.watch(appDatabaseProvider);
+  final visible = <DailyInsight>[];
+  for (final insight in suggestions) {
+    final feedback = await database.document('insight-feedback:${insight.id}');
+    final snoozed = DateTime.tryParse(
+      feedback?['snoozeUntil'] as String? ?? '',
+    );
+    if (feedback?['dismissed'] != true && snoozed?.isAfter(now) != true) {
+      visible.add(insight);
+    }
   }
-  return insight;
+  return visible;
 });
+
+/// The one suggestion worth leading with.
+final dailyInsightProvider = FutureProvider<DailyInsight?>(
+  (ref) async => (await ref.watch(dailyInsightsProvider.future)).firstOrNull,
+);
 
 final movementGoalProvider = FutureProvider((ref) async {
   final now = ref.watch(minuteClockProvider).value ?? DateTime.now();
@@ -87,6 +127,14 @@ final movementGoalProvider = FutureProvider((ref) async {
         ? settings['goalOverrideSteps'] as int?
         : null,
   );
+});
+
+final experimentServiceProvider = Provider(
+  (ref) => ExperimentService(ref.watch(appDatabaseProvider)),
+);
+final experimentRunsProvider = FutureProvider((ref) {
+  ref.watch(localDocumentsProvider);
+  return ref.watch(experimentServiceProvider).runs();
 });
 
 final recoveryRepositoryProvider = Provider(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ring_companion/core/widgets/page_heading.dart';
 import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
@@ -18,10 +20,15 @@ import 'package:ring_companion/domain/models/day_tag.dart';
 import 'package:ring_companion/domain/models/workout_kind.dart';
 import 'package:ring_companion/domain/services/body_week.dart';
 import 'package:ring_companion/domain/services/correlation_engine.dart';
+import 'package:ring_companion/domain/services/trend_engine.dart';
 import 'package:ring_companion/features/tags/tag_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+/// How far back relationships are looked for, whatever period is charted: a
+/// week of days could never hold enough pairs.
+const _patternDays = 90;
 
 class TrendsScreen extends ConsumerStatefulWidget {
   const TrendsScreen({super.key});
@@ -31,7 +38,7 @@ class TrendsScreen extends ConsumerStatefulWidget {
 }
 
 class _TrendsScreenState extends ConsumerState<TrendsScreen> {
-  int _window = 30;
+  TrendPeriod _period = TrendPeriod.month;
   int _category = 0;
 
   /// Eight metrics in one flat column gave every one of them the same
@@ -49,7 +56,11 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     ),
     (
       title: 'Sleep',
-      metrics: [BaselineMetric.sleepDuration, BaselineMetric.sleepEfficiency],
+      metrics: [
+        BaselineMetric.sleepDuration,
+        BaselineMetric.sleepEfficiency,
+        BaselineMetric.bedtimeMinutes,
+      ],
     ),
     (
       title: 'Body',
@@ -61,24 +72,45 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
         BaselineMetric.stress,
       ],
     ),
-    (title: 'Activity', metrics: [BaselineMetric.steps]),
+    (
+      title: 'Activity',
+      metrics: [BaselineMetric.steps, BaselineMetric.activeMinutes],
+    ),
   ];
 
-  /// A sparkline needs a shape to show; two points is not a trend.
-  bool _hasEnough(String metric, List<DailyMetrics> history) =>
-      history.map((day) => day.metric(metric)).whereType<double>().length >= 3;
+  static const _activityCategory = 3;
+
+  /// More than this and "what changed" stops being a summary.
+  static const _maximumChanges = 3;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final historyState = ref.watch(historyProvider(_window));
+    final historyState = ref.watch(historyProvider(_period.historyDays));
     final history = historyState.value ?? [];
+    final today = ref.watch(todayDateProvider);
+    final unwellDays = ref.watch(unwellDaysProvider).value ?? const {};
+    final engine = ref.watch(trendEngineProvider);
     final prefs = ref.watch(preferencesProvider).value;
 
     final group = _groups[_category];
-    final metrics = group.metrics
-        .where((metric) => _hasEnough(metric, history))
-        .toList();
+    final trends = [
+      for (final group in _groups)
+        [
+          for (final metric in group.metrics)
+            ?engine.read(
+              metric,
+              history,
+              period: _period,
+              today: today,
+              unwellDays: unwellDays,
+            ),
+        ],
+    ];
+    final shown = trends[_category];
+    final readings = trends.expand((group) => group).toList();
+    final changes = readings.where((trend) => trend.isClear).toList()
+      ..sort((a, b) => b.separation.abs().compareTo(a.separation.abs()));
     final accent = switch (_category) {
       0 => colors.readiness,
       1 => colors.sleep,
@@ -86,8 +118,6 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       _ => colors.activity,
     };
     return AppScreen(
-      title: 'Trends',
-      showHeader: false,
       slivers: [
         ScreenContent(
           children: [
@@ -102,7 +132,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     'Time range',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const Gap(6),
+                  const Gap(4),
                   Text(
                     'Explore how your readings change over time.',
                     style: Theme.of(context).textTheme.bodySmall,
@@ -110,17 +140,19 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   const Gap(12),
                   SizedBox(
                     width: double.infinity,
-                    child: AppSegmentedControl<int>(
-                      segments: const [
-                        ButtonSegment(value: 7, label: Text('7 days')),
-                        ButtonSegment(value: 30, label: Text('30 days')),
-                        ButtonSegment(value: 90, label: Text('90 days')),
+                    child: AppSegmentedControl<TrendPeriod>(
+                      segments: [
+                        for (final period in TrendPeriod.values)
+                          ButtonSegment(
+                            value: period,
+                            label: Text('${period.days} days'),
+                          ),
                       ],
-                      selected: {_window},
+                      selected: {_period},
 
                       onSelectionChanged: (selection) {
                         Haptics.tap();
-                        setState(() => _window = selection.first);
+                        setState(() => _period = selection.first);
                       },
                     ),
                   ),
@@ -128,6 +160,19 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
               ),
             ),
             const Gap(12),
+            if (readings.isNotEmpty) ...[
+              _Changes(
+                changes: changes.take(_maximumChanges).toList(),
+                canCompare: readings.any((trend) => trend.usual != null),
+                period: _period,
+                onSelected: (metric) => setState(
+                  () => _category = _groups.indexWhere(
+                    (group) => group.metrics.contains(metric),
+                  ),
+                ),
+              ),
+              const Gap(12),
+            ],
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -148,11 +193,12 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
             DataStatus(
               value: historyState,
               label: 'trends',
-              onRetry: () => ref.invalidate(historyProvider(_window)),
+              onRetry: () =>
+                  ref.invalidate(historyProvider(_period.historyDays)),
             ),
             if (historyState.hasValue) ...[
               DashboardPanel(
-                key: ValueKey('$_category-$_window'),
+                key: ValueKey('$_category-${_period.name}'),
                 accent: accent,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,28 +209,32 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     ),
                     const Gap(4),
                     Text(
-                      'Latest reading · compared with this period’s average',
+                      _category == _activityCategory
+                          ? 'Days the ring was off for long stretches are '
+                                'left out'
+                          : 'Your latest reading against ${_period.referenceLabel}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (metrics.isEmpty) ...[
+                    if (shown.isEmpty) ...[
                       const Gap(12),
                       Icon(Icons.show_chart_rounded, color: accent),
-                      const Gap(10),
+                      const Gap(12),
                       Text(
                         'A little more history needed',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
-                      const Gap(6),
+                      const Gap(4),
                       Text(
-                        'Sync at least three days of ${group.title.toLowerCase()} readings in this period to see a trend. Missing readings stay unknown.',
+                        'Sync at least three days of ${group.title.toLowerCase()} readings to see a trend.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ] else
-                      for (var i = 0; i < metrics.length; i++)
+                      for (var i = 0; i < shown.length; i++)
                         _MetricRow(
-                          metric: metrics[i],
-                          history: history,
-                          color: _colorFor(colors, metrics[i]),
+                          trend: shown[i],
+                          period: _period,
+                          today: today,
+                          color: _colorFor(colors, shown[i].metric),
                           first: i == 0,
                         ),
                   ],
@@ -200,6 +250,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                   children: [
                     const _WeekReview(),
                     TextButton.icon(
+                      style: AppTheme.inlineAction,
                       onPressed: () => context.push(AppRoutes.body),
                       icon: const Icon(Icons.arrow_forward, size: 18),
                       label: const Text('Recovery details'),
@@ -212,13 +263,13 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                 title: 'Day context',
                 icon: Icons.edit_note_rounded,
                 subtitle: 'Add tags to help explain changes',
-                child: DayTagBar(date: ref.watch(todayDateProvider)),
+                child: DayTagBar(date: today),
               ),
               const Gap(12),
               DashboardDisclosure(
                 title: 'Patterns & comparisons',
                 icon: Icons.insights_outlined,
-                subtitle: 'Explore relationships in your data',
+                subtitle: 'Relationships across your last $_patternDays days',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -226,13 +277,13 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                       'Patterns in your data',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    const Gap(6),
+                    const Gap(4),
                     Text(
-                      'Exploratory associations, not proof of cause. At least 14 paired days are needed; other factors may explain a pattern.',
+                      'Things that tend to move together, not proof that one causes the other. Needs at least ${MetricPair.minimumDays} days.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const Gap(12),
-                    _Correlations(history: history),
+                    const _Correlations(),
                     const Gap(12),
                     const Rule(),
                     const Gap(12),
@@ -240,14 +291,15 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                       'Journal comparisons',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    const Gap(6),
+                    const Gap(4),
                     Text(
-                      'At least five days in each group. Unmarked days may still include the same habit.',
+                      'Nights after a tagged day against your other nights. Needs at least ${TagImpact.minimumDays} of each.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const Gap(12),
-                    _TagImpact(history: history),
+                    const _TagImpact(),
                     TextButton.icon(
+                      style: AppTheme.inlineAction,
                       onPressed: () => context.push(AppRoutes.experiments),
                       icon: const Icon(Icons.science_outlined, size: 18),
                       label: const Text('Personal experiments'),
@@ -278,39 +330,179 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     BaselineMetric.skinTemperature ||
     BaselineMetric.temperatureRange => colors.awake,
     BaselineMetric.sleepDuration ||
-    BaselineMetric.sleepEfficiency => colors.sleep,
-    BaselineMetric.steps => colors.activity,
+    BaselineMetric.sleepEfficiency ||
+    BaselineMetric.bedtimeMinutes => colors.sleep,
+    BaselineMetric.steps || BaselineMetric.activeMinutes => colors.activity,
     _ => colors.light,
   };
 }
 
-/// Related metrics share a category panel, with an actual sample count and
-/// gaps preserved in each sparkline.
+String _formatMetric(String metric, double value) => switch (metric) {
+  BaselineMetric.sleepDuration => Format.duration(value.round()),
+  // Stored as minutes from 18:00, so it can be averaged across midnight.
+  BaselineMetric.bedtimeMinutes => Format.clockTime(
+    BaselineMetric.bedtimeClockMinutes(value),
+  ),
+  BaselineMetric.sleepEfficiency ||
+  BaselineMetric.spO2 ||
+  BaselineMetric.heartRateDip => '${value.round()}%',
+  BaselineMetric.skinTemperature ||
+  BaselineMetric.temperatureRange => '${value.toStringAsFixed(2)} °C',
+  BaselineMetric.spO2Dips => '${value.round()} h',
+  BaselineMetric.hrv => '${value.round()} units',
+  BaselineMetric.restingHeartRate => '${value.round()} bpm',
+  BaselineMetric.activeMinutes => '${value.round()} min',
+  _ => Format.count(value.round()),
+};
+
+/// "3 bpm higher", "25m later": the size of a change, then its direction.
+String _formatChange(String metric, double change) {
+  final size = switch (metric) {
+    BaselineMetric.bedtimeMinutes => Format.duration(change.abs().round()),
+    BaselineMetric.sleepEfficiency ||
+    BaselineMetric.heartRateDip => '${change.abs().round()} points',
+    BaselineMetric.spO2 => '${change.abs().toStringAsFixed(1)} points',
+    _ => _formatMetric(metric, change.abs()),
+  };
+  final direction = switch (metric) {
+    BaselineMetric.bedtimeMinutes => change > 0 ? 'later' : 'earlier',
+    BaselineMetric.sleepDuration => change > 0 ? 'longer' : 'shorter',
+    _ => change > 0 ? 'higher' : 'lower',
+  };
+  return '$size $direction';
+}
+
+/// A small mark for whether a finding is welcome. The words carry the meaning.
+class _ToneDot extends StatelessWidget {
+  const _ToneDot(this.tone);
+
+  final ReviewTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 7,
+      height: 7,
+      margin: const EdgeInsets.only(top: 8, right: 12),
+      decoration: BoxDecoration(
+        color: switch (tone) {
+          ReviewTone.good => colors.deep,
+          ReviewTone.attention => colors.awake,
+          ReviewTone.neutral => colors.inkFaint,
+        },
+        shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+/// The metrics that have clearly moved, whichever category they sit in.
+class _Changes extends StatelessWidget {
+  const _Changes({
+    required this.changes,
+    required this.canCompare,
+    required this.period,
+    required this.onSelected,
+  });
+
+  final List<MetricTrend> changes;
+
+  /// Whether any metric had enough earlier readings to compare with.
+  final bool canCompare;
+  final TrendPeriod period;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DashboardPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('What’s changed', style: theme.textTheme.titleMedium),
+          const Gap(4),
+          Text(
+            changes.isNotEmpty
+                ? 'Your last ${period.recentDays} days against '
+                      '${period.referenceLabel}.'
+                : canCompare
+                ? 'Nothing has clearly moved. Your last ${period.recentDays} '
+                      'days look like ${period.referenceLabel}.'
+                : 'Not enough earlier readings to compare with yet. This '
+                      'fills in as your record grows.',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (changes.isNotEmpty) const Gap(4),
+          for (final trend in changes)
+            Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () {
+                  Haptics.tap();
+                  onSelected(trend.metric);
+                },
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ToneDot(switch (trend.isWelcome) {
+                        true => ReviewTone.good,
+                        false => ReviewTone.attention,
+                        null => ReviewTone.neutral,
+                      }),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              BaselineMetric.labelOf(trend.metric),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            const Gap(2),
+                            Text(
+                              '${_formatChange(trend.metric, trend.change!)}, '
+                              'typically '
+                              '${_formatMetric(trend.metric, trend.typical)}',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Related metrics share a category panel, with gaps preserved in each
+/// sparkline and the reference drawn behind it.
 class _MetricRow extends StatelessWidget {
   const _MetricRow({
-    required this.metric,
-    required this.history,
+    required this.trend,
+    required this.period,
+    required this.today,
     required this.color,
     required this.first,
   });
 
-  final String metric;
-  final List<DailyMetrics> history;
+  final MetricTrend trend;
+  final TrendPeriod period;
+  final DateTime today;
   final Color color;
   final bool first;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // History arrives newest first; charts read oldest to newest.
-    final ordered = history.reversed.toList();
-    final values = ordered.map((day) => day.metric(metric)).toList();
-    final present = values.whereType<double>().toList();
-    if (present.length < 3) return const SizedBox.shrink();
-
-    final average = present.reduce((a, b) => a + b) / present.length;
-    final latest = present.last;
-    final delta = latest - average;
+    final metric = trend.metric;
 
     return Column(
       children: [
@@ -326,15 +518,25 @@ class _MetricRow extends StatelessWidget {
                     BaselineMetric.labelOf(metric),
                     style: theme.textTheme.titleSmall,
                   );
-                  final value = Text(
-                    _format(metric, latest),
-                    style: AppTheme.numeral(theme.textTheme.titleMedium),
+                  final value = Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${_latestDay()}  ',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        TextSpan(
+                          text: _formatMetric(metric, trend.latest),
+                          style: AppTheme.numeral(theme.textTheme.titleMedium),
+                        ),
+                      ],
+                    ),
                   );
                   return constraints.maxWidth < 280 ||
                           MediaQuery.textScalerOf(context).scale(1) > 1.3
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [title, const Gap(6), value],
+                          children: [title, const Gap(4), value],
                         )
                       : Row(
                           children: [
@@ -345,16 +547,14 @@ class _MetricRow extends StatelessWidget {
                         );
                 },
               ),
-              const SizedBox(height: 3),
-              Text(
-                // Against your own average, which is the only baseline that
-                // means anything here.
-                '${Format.trend(delta)} ${_format(metric, delta.abs())} '
-                'vs ${present.length}-day average',
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
-              ),
+              const SizedBox(height: 4),
+              Text(_comparison(), style: theme.textTheme.bodySmall),
               const SizedBox(height: 12),
-              Sparkline(values: values, color: color, baseline: average),
+              Sparkline(
+                values: trend.values,
+                color: color,
+                baseline: trend.usual ?? trend.typical,
+              ),
             ],
           ),
         ),
@@ -362,20 +562,25 @@ class _MetricRow extends StatelessWidget {
     );
   }
 
-  String _format(String metric, double value) {
-    return switch (metric) {
-      BaselineMetric.sleepDuration => Format.duration(value.round()),
-      BaselineMetric.sleepEfficiency => '${value.round()}%',
-      BaselineMetric.spO2 => '${value.round()}%',
-      BaselineMetric.skinTemperature ||
-      BaselineMetric.temperatureRange => '${value.toStringAsFixed(2)} °C',
-      BaselineMetric.heartRateDip => '${value.round()}%',
-      BaselineMetric.spO2Dips => '${value.round()} h',
-      BaselineMetric.hrv => '${value.round()} units',
-      BaselineMetric.restingHeartRate => '${value.round()} bpm',
-      BaselineMetric.steps => Format.count(value.round()),
-      _ => value.toStringAsFixed(0),
-    };
+  /// When the latest reading was taken, so an old one never passes for new.
+  String _latestDay() {
+    final day = trend.latestDay;
+    if (day == today) return 'Last night';
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    return day == yesterday && BaselineMetric.accumulatesOverDay(trend.metric)
+        ? 'Yesterday'
+        : Format.dayMonth(day);
+  }
+
+  String _comparison() {
+    final typical = 'Typically ${_formatMetric(trend.metric, trend.typical)}';
+    if (trend.usual == null) {
+      return '$typical. Too few earlier readings to compare.';
+    }
+    return trend.isClear
+        ? '$typical, ${_formatChange(trend.metric, trend.change!)} than '
+              '${period.referenceLabel}'
+        : '$typical, in line with ${period.referenceLabel}';
   }
 }
 
@@ -387,13 +592,12 @@ class _WeekReview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = context.colors;
     final week = ref.watch(bodyWeekProvider).value;
     if (week == null) return const SizedBox.shrink();
 
     if (week.review.isEmpty) {
       return Text(
-        'No weekly findings to show yet. Comparisons need enough recent nights and baseline history.',
+        'Nothing to show yet. It needs a few more nights.',
         style: theme.textTheme.bodySmall,
       );
     }
@@ -402,29 +606,17 @@ class _WeekReview extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${ref.watch(historyProvider(7)).value?.where((d) => d.sleep?.isUsable == true).length ?? 0} of 7 sleeps usable. Missing measurements stay unknown.',
+          '${ref.watch(historyProvider(7)).value?.where((d) => d.sleep?.isUsable == true).length ?? 0} of 7 nights recorded.',
         ),
 
         for (var i = 0; i < week.review.length; i++) ...[
           if (i > 0) const Rule(),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 13),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  margin: const EdgeInsets.only(top: 7, right: 13),
-                  decoration: BoxDecoration(
-                    color: switch (week.review[i].tone) {
-                      ReviewTone.good => colors.deep,
-                      ReviewTone.attention => colors.awake,
-                      ReviewTone.neutral => colors.inkFaint,
-                    },
-                    shape: BoxShape.circle,
-                  ),
-                ),
+                _ToneDot(week.review[i].tone),
                 Expanded(
                   child: Text(
                     week.review[i].text,
@@ -442,9 +634,7 @@ class _WeekReview extends ConsumerWidget {
 
 /// The relationships worth surfacing, each asked with the right time lag.
 class _Correlations extends ConsumerWidget {
-  const _Correlations({required this.history});
-
-  final List<DailyMetrics> history;
+  const _Correlations();
 
   static const _questions = [
     (
@@ -452,6 +642,13 @@ class _Correlations extends ConsumerWidget {
       y: BaselineMetric.hrv,
       lag: 0,
       phrasing: 'On nights with a later bedtime, your HRV tends to be',
+    ),
+    (
+      x: BaselineMetric.sleepDuration,
+      y: BaselineMetric.restingHeartRate,
+      lag: 0,
+      phrasing:
+          'On nights with more sleep, your resting heart rate tends to be',
     ),
     (
       x: BaselineMetric.activeMinutes,
@@ -479,6 +676,16 @@ class _Correlations extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final engine = ref.watch(correlationEngineProvider);
+    final today = ref.watch(todayDateProvider);
+    final historyState = ref.watch(historyProvider(_patternDays));
+    final history = historyState.value;
+    if (history == null) {
+      return DataStatus(
+        value: historyState,
+        label: 'patterns',
+        onRetry: () => ref.invalidate(historyProvider(_patternDays)),
+      );
+    }
 
     final results = _questions
         .map(
@@ -488,6 +695,7 @@ class _Correlations extends ConsumerWidget {
               question.x,
               question.y,
               lagDays: question.lag,
+              today: today,
             ),
             phrasing: question.phrasing,
           ),
@@ -500,8 +708,7 @@ class _Correlations extends ConsumerWidget {
         icon: Icons.insights_outlined,
         title: 'No clear patterns yet',
         message:
-            'Relationships between your metrics need a few weeks of '
-            'data before they mean anything.',
+            'Nothing stands out yet. More days will make real patterns easier to spot.',
       );
     }
 
@@ -511,7 +718,7 @@ class _Correlations extends ConsumerWidget {
         for (var i = 0; i < results.length; i++) ...[
           if (i > 0) const Rule(),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 15),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text.rich(
               TextSpan(
                 children: [
@@ -536,178 +743,176 @@ class _Correlations extends ConsumerWidget {
   }
 }
 
-class _TagImpact extends ConsumerWidget {
-  const _TagImpact({required this.history});
+/// What followed one kind of day: the metric it moved most clearly, or null
+/// when none stood out.
+typedef _TagComparison = ({
+  String label,
+  IconData icon,
+  int nights,
+  bool isEnough,
+  TagImpact? impact,
+});
 
-  final List<DailyMetrics> history;
+/// Every tag and named workout in the last [_patternDays] days, against the
+/// nights without it. Clear differences first.
+final _tagComparisonsProvider = FutureProvider<List<_TagComparison>>((
+  ref,
+) async {
+  final engine = ref.watch(correlationEngineProvider);
+  final database = ref.watch(appDatabaseProvider);
+  // Recomputed with the history whenever a tag is written, so a day marked
+  // elsewhere shows up here without a restart.
+  final history = await ref.watch(historyProvider(_patternDays).future);
+  if (history.isEmpty) return const [];
+
+  // A night is filed under the morning it ends on, so what happened on a day
+  // can only show in the next day's record.
+  DateTime nightAfter(DateTime time) =>
+      DateTime(time.year, time.month, time.day + 1);
+  final first = history.last.date;
+  final from = DateTime(first.year, first.month, first.day - 1);
+  final until = endOfDay(history.first.date);
+
+  final tagged = <String, Set<DateTime>>{};
+  for (final row in await database.tagsBetween(from, until)) {
+    tagged.putIfAbsent(row.kind, () => {}).add(nightAfter(row.timestamp));
+  }
+  // Only sessions the wearer has named: a guess that is wrong would teach the
+  // wrong lesson.
+  final trained = <WorkoutKind, Set<DateTime>>{};
+  for (final session in await database.workoutsBetween(from, until)) {
+    if (!session.confirmed) continue;
+    trained.putIfAbsent(session.kind, () => {}).add(nightAfter(session.start));
+  }
+
+  _TagComparison compare(String label, IconData icon, Set<DateTime> nights) {
+    final impacts = [
+      for (final metric in _tagOutcomes)
+        ?engine.tagImpact(
+          history: history,
+          metric: metric,
+          tag: label,
+          taggedDays: nights,
+        ),
+    ];
+    final clear = impacts.where((impact) => impact.isClear).toList()
+      ..sort((a, b) => b.separation.abs().compareTo(a.separation.abs()));
+    return (
+      label: label,
+      icon: icon,
+      nights: impacts.fold(
+        0,
+        (most, impact) => math.max(most, impact.taggedDays),
+      ),
+      isEnough: impacts.any((impact) => impact.isMeaningful),
+      impact: clear.firstOrNull,
+    );
+  }
+
+  int rank(_TagComparison comparison) => comparison.impact != null
+      ? 0
+      : comparison.isEnough
+      ? 1
+      : 2;
+  return [
+    for (final MapEntry(key: id, value: nights) in tagged.entries)
+      // The stored key is a slug; nobody wants to read "hard_session".
+      compare(
+        DayTagKind.labelOf(id),
+        DayTagKind.byId(id)?.icon ?? Icons.sell_outlined,
+        nights,
+      ),
+    for (final MapEntry(key: kind, value: nights) in trained.entries)
+      compare('After ${kind.label.toLowerCase()}', kind.icon, nights),
+  ]..sort((a, b) {
+    final byRank = rank(a).compareTo(rank(b));
+    return byRank != 0 ? byRank : b.nights.compareTo(a.nights);
+  });
+});
+
+/// What a tag is checked against, all read from the night that follows it.
+const _tagOutcomes = [
+  BaselineMetric.restingHeartRate,
+  BaselineMetric.hrv,
+  BaselineMetric.sleepDuration,
+  BaselineMetric.sleepEfficiency,
+];
+
+class _TagImpact extends ConsumerWidget {
+  const _TagImpact();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    final engine = ref.watch(correlationEngineProvider);
-    final database = ref.watch(appDatabaseProvider);
-    // Recomputed whenever a tag is written, so a day marked on the Today
-    // screen shows up here without a restart.
-    ref.watch(dataVersionProvider);
+    final state = ref.watch(_tagComparisonsProvider);
+    final comparisons = state.value;
+    if (comparisons == null) {
+      return DataStatus(
+        value: state,
+        label: 'comparisons',
+        onRetry: () => ref.invalidate(_tagComparisonsProvider),
+      );
+    }
+    if (comparisons.isEmpty) {
+      return const EmptyState(
+        icon: Icons.sell_outlined,
+        title: 'No tags to compare yet',
+        message:
+            'Tag things like late caffeine, alcohol or a hard session under Day context. After a few times, you’ll see the effect here.',
+      );
+    }
 
-    return FutureBuilder<List<TagImpact>>(
-      future: _impacts(database, engine),
-      builder: (context, snapshot) {
-        final impacts = snapshot.data ?? [];
-        if (impacts.isEmpty) {
-          return const EmptyState(
-            icon: Icons.sell_outlined,
-            title: 'No tags to compare yet',
-            message:
-                'Mark a day on the Today screen — late caffeine, '
-                'alcohol, a hard session — and its effect shows up here '
-                'after a few repeats.',
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < impacts.length; i++) ...[
-              if (i > 0) const Rule(),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                child: Row(
-                  children: [
-                    Icon(
-                      _afterWorkout(impacts[i].tag)?.icon ??
-                          DayTagKind.byId(impacts[i].tag)?.icon ??
-                          Icons.sell_outlined,
-                      size: 17,
-                      color: colors.inkMuted,
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            // The stored key is a slug; nobody wants to read
-                            // "hard_session" as a finding.
-                            _afterWorkout(impacts[i].tag) != null
-                                ? 'After ${_afterWorkout(impacts[i].tag)!.label.toLowerCase()}'
-                                : DayTagKind.labelOf(impacts[i].tag),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _afterWorkout(impacts[i].tag) != null
-                                ? '${BaselineMetric.labelOf(impacts[i].metric)} '
-                                      'that night, across '
-                                      '${impacts[i].taggedDays} sessions'
-                                : '${BaselineMetric.labelOf(impacts[i].metric)} '
-                                      'across ${impacts[i].taggedDays} tagged days',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < comparisons.length; i++) ...[
+          if (i > 0) const Rule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(comparisons[i].icon, size: 18, color: colors.inkMuted),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        comparisons[i].label,
+                        style: theme.textTheme.titleSmall,
                       ),
-                    ),
-                    Text(
-                      Format.signed(impacts[i].delta.round()),
-                      style: AppTheme.numeral(theme.textTheme.titleMedium)
-                          ?.copyWith(
-                            // Better is higher for most of what a tag moves, but
-                            // a higher resting heart rate is the cost of a hard
-                            // day, not a gain.
-                            color:
-                                (impacts[i].metric ==
-                                        BaselineMetric.restingHeartRate
-                                    ? impacts[i].delta <= 0
-                                    : impacts[i].delta >= 0)
-                                ? colors.deep
-                                : colors.alert,
-                          ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        _finding(comparisons[i]),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ],
-        );
-      },
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
-  Future<List<TagImpact>> _impacts(
-    AppDatabase database,
-    CorrelationEngine engine,
-  ) async {
-    if (history.isEmpty) return [];
-    final rows = await database.tagsBetween(
-      history.last.date,
-      DateTime.now().add(const Duration(days: 1)),
-    );
-
-    final byKind = <String, Set<DateTime>>{};
-    for (final row in rows) {
-      byKind
-          .putIfAbsent(row.kind, () => <DateTime>{})
-          .add(
-            DateTime(
-              row.timestamp.year,
-              row.timestamp.month,
-              row.timestamp.day,
-            ),
-          );
+  static String _finding(_TagComparison comparison) {
+    final nights =
+        '${comparison.nights} night${comparison.nights == 1 ? '' : 's'}';
+    final impact = comparison.impact;
+    if (impact != null) {
+      return '${BaselineMetric.labelOf(impact.metric)} '
+          '${_formatChange(impact.metric, impact.delta)} than your other '
+          'nights, across ${impact.taggedDays} nights.';
     }
-
-    final results = <TagImpact>[];
-    for (final entry in byKind.entries) {
-      // Sleep efficiency is the metric most tags actually move.
-      final impact = engine.tagImpact(
-        history: history,
-        metric: BaselineMetric.sleepEfficiency,
-        tag: entry.key,
-        taggedDays: entry.value,
-      );
-      if (impact != null && impact.isMeaningful) results.add(impact);
-    }
-
-    // What each kind of session costs the night after it. Only sessions the
-    // wearer has named — a guess that is wrong would teach the wrong lesson —
-    // and the *next* day's record, since a night is filed under the morning
-    // it ends on and a session cannot change the night before it.
-    final sessions = await database.workoutsBetween(
-      history.last.date,
-      DateTime.now().add(const Duration(days: 1)),
-    );
-    final byWorkout = <WorkoutKind, Set<DateTime>>{};
-    for (final session in sessions) {
-      if (!session.confirmed) continue;
-      byWorkout
-          .putIfAbsent(session.kind, () => <DateTime>{})
-          .add(
-            DateTime(
-              session.start.year,
-              session.start.month,
-              session.start.day + 1,
-            ),
-          );
-    }
-    for (final entry in byWorkout.entries) {
-      final impact = engine.tagImpact(
-        history: history,
-        metric: BaselineMetric.restingHeartRate,
-        tag: '$_afterPrefix${entry.key.name}',
-        taggedDays: entry.value,
-      );
-      if (impact != null && impact.isMeaningful) results.add(impact);
-    }
-    return results;
+    return comparison.isEnough
+        ? 'No clear difference across $nights.'
+        : '$nights with readings so far; ${TagImpact.minimumDays} are needed '
+              'to compare.';
   }
-
-  static const _afterPrefix = 'after:';
-
-  /// The kind of session a tag key stands for, or null for an ordinary tag.
-  static WorkoutKind? _afterWorkout(String tag) => tag.startsWith(_afterPrefix)
-      ? WorkoutKind.fromName(tag.substring(_afterPrefix.length))
-      : null;
 }
 
 class _CycleCard extends ConsumerWidget {
@@ -735,12 +940,12 @@ class _CycleCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(phase, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 3),
+        const SizedBox(height: 4),
         Text(
-          '${summary.signals.length} recorded days; no cycle phase is inferred.',
+          '${summary.signals.length} days recorded, too early to spot a phase.',
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Sparkline(
           values: summary.signals
               .map((signal) => signal.temperatureDelta)
@@ -749,14 +954,10 @@ class _CycleCard extends ConsumerWidget {
           height: 56,
           baseline: 0,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Text(
-          'This reads the sustained temperature shift in your own record. '
-          'It is not a medical assessment and says nothing about fertility.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: 11.5,
-            color: colors.inkFaint,
-          ),
+          'Based on temperature changes in your own record. It’s not a medical assessment and can’t tell you about fertility.',
+          style: theme.textTheme.bodySmall?.copyWith(color: colors.inkFaint),
         ),
       ],
     );

@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
-import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/sleep_history.dart';
+import 'package:ring_companion/domain/services/sleep_debt_service.dart';
 
 class SleepSchedule {
   const SleepSchedule({
     required this.bedtime,
     required this.recordedDays,
-    required this.shortfallMinutes,
+    required this.debt,
     this.bedtimeSpread,
     this.wakeSpread,
     this.midpointSpread,
@@ -24,7 +25,7 @@ class SleepSchedule {
   final bool wakeTargetSet, bedtimeCustomized;
   bool get hasPersonalPlan => learnedWake || wakeTargetSet || bedtimeCustomized;
   final int recordedDays;
-  final int shortfallMinutes;
+  final SleepDebt debt;
   final double? bedtimeSpread;
   final double? wakeSpread;
   final double? midpointSpread;
@@ -36,6 +37,14 @@ class SleepScheduleService {
   static int minuteOfDay(DateTime t) => t.hour * 60 + t.minute;
   static double circularDistance(double a, double b) =>
       ((a - b + 720) % 1440 - 720).abs();
+
+  /// The average clock time, so 23:30 and 00:30 average to midnight.
+  static double circularMean(Iterable<double> values) {
+    final x = values.fold<double>(0, (s, v) => s + math.cos(v * math.pi / 720));
+    final y = values.fold<double>(0, (s, v) => s + math.sin(v * math.pi / 720));
+    return (math.atan2(y, x) * 720 / math.pi + 1440) % 1440;
+  }
+
   static double? spread(Iterable<double> input) {
     final values = input.toList();
     if (values.length < 4) return null;
@@ -60,7 +69,7 @@ class SleepScheduleService {
     for (final d in history) {
       if (d.sleep?.isUsable != true) continue;
       final value = minuteOfDay(
-        d.sleep!.start.add(d.sleep!.timeInBed ~/ 2),
+        d.sleep!.bedtime.add(d.sleep!.timeInBed ~/ 2),
       ).toDouble();
       switch (dayTypes[startOfDay(d.date)]) {
         case 'work':
@@ -70,19 +79,7 @@ class SleepScheduleService {
       }
     }
     if (work.length < 3 || free.length < 3) return null;
-    double mean(List<double> values) {
-      final x = values.fold<double>(
-        0,
-        (s, v) => s + math.cos(v * math.pi / 720),
-      );
-      final y = values.fold<double>(
-        0,
-        (s, v) => s + math.sin(v * math.pi / 720),
-      );
-      return (math.atan2(y, x) * 720 / math.pi + 1440) % 1440;
-    }
-
-    return (mean(free) - mean(work) + 720) % 1440 - 720;
+    return (circularMean(free) - circularMean(work) + 720) % 1440 - 720;
   }
 
   SleepSchedule analyze(
@@ -104,20 +101,13 @@ class SleepScheduleService {
       }
     }
     final sessions = days.values.map((d) => d.sleep!).toList();
-    var shortfall = 0;
-    for (final day in days.values) {
-      final main = day.sleep!;
-      final naps = day.naps.where((n) => n.napConfirmed && n.isUsable);
-      final minutes = unionSleepMinutes([main, ...naps]);
-      shortfall += math.max(0, goalMinutes - minutes);
-    }
     final x = sessions.fold<double>(
       0,
-      (v, s) => v + math.cos(minuteOfDay(s.end) * math.pi / 720),
+      (v, s) => v + math.cos(minuteOfDay(s.wakeTime) * math.pi / 720),
     );
     final y = sessions.fold<double>(
       0,
-      (v, s) => v + math.sin(minuteOfDay(s.end) * math.pi / 720),
+      (v, s) => v + math.sin(minuteOfDay(s.wakeTime) * math.pi / 720),
     );
     final learned =
         wakeMinutes == null && sessions.length >= 4 && x.abs() + y.abs() > .001;
@@ -151,38 +141,25 @@ class SleepScheduleService {
       wakeTargetSet: wakeMinutes != null,
       bedtimeCustomized: bedtimeOverride != null,
       recordedDays: days.length,
-      shortfallMinutes: shortfall,
-      bedtimeSpread: spread(
-        sessions.map((s) => minuteOfDay(s.start).toDouble()),
+      debt: const SleepDebtService().measure(
+        history.map(
+          (d) =>
+              SleepDay(date: startOfDay(d.date), sleep: d.sleep, naps: d.naps),
+        ),
+        endingOn: today,
+        goalMinutes: goalMinutes,
       ),
-      wakeSpread: spread(sessions.map((s) => minuteOfDay(s.end).toDouble())),
+      bedtimeSpread: spread(
+        sessions.map((s) => minuteOfDay(s.bedtime).toDouble()),
+      ),
+      wakeSpread: spread(
+        sessions.map((s) => minuteOfDay(s.wakeTime).toDouble()),
+      ),
       midpointSpread: spread(
         sessions.map(
-          (s) => minuteOfDay(s.start.add(s.timeInBed ~/ 2)).toDouble(),
+          (s) => minuteOfDay(s.bedtime.add(s.timeInBed ~/ 2)).toDouble(),
         ),
       ),
     );
-  }
-
-  /// Merge actual staged sleep intervals, so overlapping naps never add twice.
-  static int unionSleepMinutes(List<SleepSession> sessions) {
-    final intervals =
-        sessions
-            .expand((s) => s.segments.where((p) => p.stage.isAsleep))
-            .toList()
-          ..sort((a, b) => a.start.compareTo(b.start));
-    DateTime? start, end;
-    var total = 0;
-    for (final p in intervals) {
-      if (end == null || p.start.isAfter(end)) {
-        if (end != null) total += end.difference(start!).inMinutes;
-        start = p.start;
-        end = p.end;
-      } else if (p.end.isAfter(end)) {
-        end = p.end;
-      }
-    }
-    if (end != null) total += end.difference(start!).inMinutes;
-    return total;
   }
 }

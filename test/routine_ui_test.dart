@@ -15,6 +15,7 @@ import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/data/repositories/journal_repository.dart';
 import 'package:ring_companion/domain/models/journal_entry.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
+import 'package:ring_companion/domain/services/sleep_debt_service.dart';
 import 'package:ring_companion/domain/services/sleep_schedule_service.dart';
 import 'package:ring_companion/features/routine/habits_screen.dart';
 import 'package:ring_companion/features/routine/schedule_screen.dart';
@@ -90,7 +91,7 @@ void main() {
                 (ref) async => SleepSchedule(
                   bedtime: DateTime(2026, 10, 1, 23),
                   recordedDays: 4,
-                  shortfallMinutes: 90,
+                  debt: const SleepDebt(minutes: 90, goalMinutes: 480),
                 ),
               ),
             ],
@@ -138,7 +139,7 @@ void main() {
             (ref) async => SleepSchedule(
               bedtime: DateTime.now().add(const Duration(hours: 8)),
               recordedDays: 0,
-              shortfallMinutes: 0,
+              debt: const SleepDebt(minutes: 0, goalMinutes: 480),
             ),
           ),
         ],

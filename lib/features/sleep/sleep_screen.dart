@@ -1,23 +1,33 @@
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
+import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/widgets/day_history_screen.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/widgets/detail_screen.dart';
+import 'package:ring_companion/core/widgets/draw_in.dart';
 import 'package:ring_companion/core/widgets/fact_row.dart';
+import 'package:ring_companion/core/widgets/glow.dart';
 import 'package:ring_companion/core/widgets/hero_figure.dart';
 import 'package:ring_companion/core/widgets/hypnogram.dart';
 import 'package:ring_companion/core/widgets/more_details.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/series_chart.dart';
+import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/day_brief.dart';
+import 'package:ring_companion/features/sleep/sleep_debt_card.dart';
+import 'package:ring_companion/features/sleep/sleep_period.dart';
+import 'package:ring_companion/features/sleep/sleep_range_view.dart';
 import 'package:ring_companion/features/sleep/sleep_time_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,22 +40,106 @@ import 'package:go_router/go_router.dart';
 /// breakdown one after another. All of it is still here under "More details"
 /// — the overnight vitals moved to Heart, where the rest of the heart
 /// readings live — but what shows first is the answer to "how did I sleep?".
-class SleepScreen extends StatelessWidget {
+///
+/// The same page widens to a week, month or year, keeping the day being read.
+class SleepScreen extends StatefulWidget {
   const SleepScreen({super.key, required this.date});
 
   /// The morning the night ended on.
   final DateTime date;
 
   @override
-  Widget build(BuildContext context) => DayHistoryScreen(
-    title: 'Sleep',
-    initialDate: date,
-    night: true,
-    dayBuilder: (context, night, showNight) => _SleepNight(
-      key: ValueKey(night),
-      night: night,
-      onNightChanged: showNight,
-    ),
+  State<SleepScreen> createState() => _SleepScreenState();
+}
+
+class _SleepScreenState extends State<SleepScreen> {
+  /// Carries the control between the two page shapes, so its selection slides
+  /// rather than jumps when the page underneath is replaced.
+  final _rangeKey = GlobalKey();
+
+  late DateTime _date = widget.date;
+  SleepRange _range = SleepRange.night;
+
+  void _show(SleepRange range, [DateTime? date]) => setState(() {
+    _range = range;
+    if (date != null) _date = date;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final header = _RangeHeader(
+      key: _rangeKey,
+      selected: _range,
+      onChanged: _show,
+    );
+    if (_range != SleepRange.night) {
+      return SleepRangeView(
+        date: _date,
+        range: _range,
+        header: header,
+        onDateChanged: (date) => setState(() => _date = date),
+        onMonthOpened: (month) => _show(SleepRange.month, month),
+      );
+    }
+    return DayHistoryScreen(
+      title: 'Sleep',
+      initialDate: _date,
+      night: true,
+      header: header,
+      onDateChanged: (date) => _date = date,
+      dayBuilder: (context, night, showNight) => _SleepNight(
+        key: ValueKey(night),
+        night: night,
+        onNightChanged: showNight,
+      ),
+    );
+  }
+}
+
+class _RangeHeader extends StatelessWidget implements PreferredSizeWidget {
+  const _RangeHeader({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final SleepRange selected;
+  final ValueChanged<SleepRange> onChanged;
+
+  static const _segmentWidth = 64.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(64);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth - AppTheme.gutter * 2;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+        // Fixed chrome has room for one row only, so the labels grow as far
+        // as that row allows instead of stacking over the page.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: (width / (_segmentWidth * SleepRange.values.length))
+              .clamp(1, 1.4),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: AppSegmentedControl<SleepRange>(
+              minimumSegmentWidth: _segmentWidth,
+              segments: [
+                for (final range in SleepRange.values)
+                  ButtonSegment(value: range, label: Text(range.label)),
+              ],
+              selected: {selected},
+              onSelectionChanged: (selection) {
+                Haptics.tap();
+                onChanged(selection.first);
+              },
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -148,7 +242,7 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
       slivers: [
         ScreenContent(
           children: [
-            const Gap(14),
+            const Gap(12),
             DataStatus(
               value: metricsState,
               onRetry: () => ref.invalidate(dailyMetricsProvider(widget.night)),
@@ -168,6 +262,10 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
                   baseline: baselines[BaselineMetric.sleepDuration],
                 ),
               ),
+              if (widget.night == ref.watch(todayDateProvider)) ...[
+                const Gap(12),
+                const SleepDebtCard(),
+              ],
               if (ref.watch(sleepSyncPendingProvider))
                 Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 8),
@@ -179,20 +277,32 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
                   ),
                 ),
               if (session != null) ...[
-                TextButton.icon(
-                  onPressed: () => _editSleep(session),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Correct sleep times'),
-                ),
-                if (session.originalStart != null)
-                  TextButton(
-                    onPressed: () => _saveSleepCorrection(session),
-                    child: const Text('Use original ring times'),
+                const Gap(4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 24,
+                    children: [
+                      TextButton.icon(
+                        style: AppTheme.inlineAction,
+                        onPressed: () => _editSleep(session),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Correct sleep times'),
+                      ),
+                      if (session.originalStart != null)
+                        TextButton(
+                          style: AppTheme.inlineAction,
+                          onPressed: () => _saveSleepCorrection(session),
+                          child: const Text('Use original ring times'),
+                        ),
+                    ],
                   ),
+                ),
                 Text(
                   session.manualSleepMinutes > 0
                       ? 'Includes ${Format.duration(session.manualSleepMinutes)} of manually logged sleep. Stages are ring estimates.'
-                      : 'Stages are ring estimates. Unknown periods remain unclassified.',
+                      : 'Sleep stages are your ring’s best estimate.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const Gap(28),
                 // The totals are set as figures in the row below, so the legend
@@ -202,7 +312,7 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
                   height: 150,
                   legendDurations: false,
                 ),
-                const Gap(22),
+                const Gap(24),
                 FactRow(
                   facts: [
                     Fact(
@@ -226,12 +336,20 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
                   ],
                 ),
               ],
-              TextButton.icon(
-                onPressed: () => context.push(AppRoutes.schedule),
-                icon: const Icon(Icons.bedtime_outlined),
-                label: const Text('Sleep plan and patterns'),
+              const Gap(12),
+              DashboardPanel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: SettingRow(
+                  icon: Icons.bedtime_outlined,
+                  title: 'Sleep plan and patterns',
+                  subtitle: 'Wake time, sleep goal and bedtime',
+                  onTap: () => context.push(AppRoutes.schedule),
+                ),
               ),
-              const Gap(8),
+              const Gap(12),
               MoreDetails(
                 summary: session == null
                     ? 'Naps and bedtime pattern'
@@ -251,8 +369,8 @@ class _SleepNightState extends ConsumerState<_SleepNight> {
                       rows: [
                         (
                           'Recorded window',
-                          '${Format.time(session.start)} – '
-                              '${Format.time(session.end)} · '
+                          '${Format.time(session.bedtime)} – '
+                              '${Format.time(session.wakeTime)} · '
                               '${Format.duration(session.inBedMinutes)}',
                         ),
                         ('Woke up', '${session.wakeEpisodes}'),
@@ -318,40 +436,36 @@ class _StageBreakdown extends ConsumerWidget {
       if (baseline == null || !baseline.isUsable) return null;
       final share = session.stageShare(stage) * 100;
       final delta = share - baseline.typical;
-      return '${Format.signed(delta, unit: '%')} vs your usual '
+      if (delta.round() == 0) return 'Same as usual';
+      return '${Format.signed(delta, unit: '%')} on your usual '
           '${baseline.typical.round()}%';
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // The proportional bar carries no labels of its own, so it is the one
-        // mark on this page that can safely run to the screen edge.
-        EdgeToEdge(
-          height: 12,
-          child: StageBar(
-            segments: [
-              for (final stage in _order)
-                (color: colorFor(stage), minutes: session.minutesIn(stage)),
-            ],
-          ),
+        StageBar(
+          segments: [
+            for (final stage in _order)
+              (color: colorFor(stage), minutes: session.minutesIn(stage)),
+          ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
         for (var i = 0; i < _order.length; i++) ...[
-          if (i > 0) const Rule(indent: 22),
+          if (i > 0) const Rule(indent: 20),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 13),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
               children: [
                 Container(
-                  width: 9,
-                  height: 9,
+                  width: 8,
+                  height: 8,
                   decoration: BoxDecoration(
                     color: colorFor(_order[i]),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,9 +480,7 @@ class _StageBreakdown extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           baselineNote(_order[i])!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11.5,
-                          ),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ],
@@ -436,8 +548,8 @@ class _Naps extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${Format.time(naps[i].start)} – '
-                        '${Format.time(naps[i].end)}',
+                        '${Format.time(naps[i].bedtime)} – '
+                        '${Format.time(naps[i].wakeTime)}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -486,7 +598,11 @@ class _BedtimeRegularity extends ConsumerWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final history = ref.watch(historyProvider(14)).value ?? [];
-    final nights = history.where((day) => day.hasSleep).toList().reversed;
+    final nights = history
+        .where((day) => day.hasSleep)
+        .toList()
+        .reversed
+        .toList();
 
     if (nights.length < 3) {
       return const EmptyState(
@@ -498,37 +614,42 @@ class _BedtimeRegularity extends ConsumerWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final night in nights)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 11),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 36,
-                  child: Text(
-                    Format.weekday(night.date),
-                    style: theme.textTheme.bodySmall,
+    return DrawIn(
+      duration: Motion.cascade,
+      curve: Curves.linear,
+      builder: (context, progress) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (index, night) in nights.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 36,
+                    child: Text(
+                      Format.weekday(night.date),
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _NightBar(
-                    start: night.sleep!.start,
-                    end: night.sleep!.end,
-                    color: colors.sleep,
+                  Expanded(
+                    child: _NightBar(
+                      start: night.sleep!.bedtime,
+                      end: night.sleep!.wakeTime,
+                      color: colors.sleep,
+                      drawn: Motion.stagger(progress, index, nights.length),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  Format.shortDuration(night.sleep!.asleepMinutes),
-                  style: AppTheme.numeral(theme.textTheme.bodySmall),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Text(
+                    Format.shortDuration(night.sleep!.asleepMinutes),
+                    style: AppTheme.numeral(theme.textTheme.bodySmall),
+                  ),
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -538,11 +659,15 @@ class _NightBar extends StatelessWidget {
     required this.start,
     required this.end,
     required this.color,
+    required this.drawn,
   });
 
   final DateTime start;
   final DateTime end;
   final Color color;
+
+  /// 0..1 of the night, from bedtime towards waking.
+  final double drawn;
 
   /// The window every bar is drawn against: 18:00 through noon, 18 hours.
   static const _windowStartHour = 18;
@@ -566,6 +691,7 @@ class _NightBar extends StatelessWidget {
       builder: (context, constraints) => SizedBox(
         height: 10,
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             Container(
               decoration: BoxDecoration(
@@ -575,13 +701,14 @@ class _NightBar extends StatelessWidget {
             ),
             Positioned(
               left: left * constraints.maxWidth,
-              width: width * constraints.maxWidth,
+              width: width * constraints.maxWidth * drawn,
               top: 0,
               bottom: 0,
               child: Container(
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(5),
+                  boxShadow: glowShadow(context, color),
                 ),
               ),
             ),

@@ -13,6 +13,7 @@ import 'package:ring_companion/domain/models/ring_status.dart';
 import 'package:ring_companion/domain/models/samples.dart';
 import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/sleep.dart';
+import 'package:ring_companion/domain/models/sleep_history.dart';
 import 'package:ring_companion/domain/models/user_profile.dart';
 import 'package:ring_companion/domain/services/body_week.dart';
 import 'package:ring_companion/domain/services/correlation_engine.dart';
@@ -23,6 +24,7 @@ import 'package:ring_companion/domain/services/health_sync_service.dart';
 import 'package:ring_companion/domain/services/illness_signature.dart';
 import 'package:ring_companion/domain/services/notification_service.dart';
 import 'package:ring_companion/domain/services/strain_watch.dart';
+import 'package:ring_companion/domain/services/trend_engine.dart';
 import 'package:ring_companion/domain/services/heart_rate_profile.dart';
 import 'package:ring_companion/domain/services/workout_classifier.dart';
 import 'package:ring_companion/domain/services/workout_detector.dart';
@@ -118,6 +120,8 @@ final gestureTemplatesProvider = FutureProvider<List<GestureTemplate>>((ref) {
 final correlationEngineProvider = Provider<CorrelationEngine>(
   (ref) => const CorrelationEngine(),
 );
+
+final trendEngineProvider = Provider<TrendEngine>((ref) => const TrendEngine());
 
 final cycleInsightsProvider = Provider<CycleInsights>(
   (ref) => const CycleInsights(),
@@ -278,6 +282,14 @@ final scoreHistoryProvider = FutureProvider.family<List<DailyScore>, ScoreKind>(
         );
   },
 );
+
+/// Every recorded sleep, read once so paging between months never waits.
+final sleepHistoryProvider = FutureProvider<SleepHistory>((ref) async {
+  ref.watch(dataVersionProvider);
+  return SleepHistory.fromSessions(
+    await ref.watch(appDatabaseProvider).allSleepSessions(),
+  );
+});
 
 /// Daytime sleep the ring staged, already stored and previously unread.
 final napsProvider = FutureProvider.family<List<SleepSession>, DateTime>((

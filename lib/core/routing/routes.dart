@@ -19,6 +19,7 @@ class AppRoutes {
   static const workout = '/workout';
   static const training = '/training';
   static const schedule = '/schedule';
+  static const sleepDebt = '/sleep-debt';
   static const habits = '/habits';
   static const experiments = '/experiments';
   static const diagnostics = '/diagnostics';

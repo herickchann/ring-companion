@@ -156,10 +156,7 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Sleep goal'), findsOneWidget);
-      expect(
-        find.textContaining('Recorded sleep-goal shortfall'),
-        findsNothing,
-      );
+      expect(find.text('Sleep debt'), findsNothing);
       await tester.ensureVisible(find.text('Sleep goal'));
       await tester.tap(find.text('Sleep goal'));
       await pumpContent(tester);

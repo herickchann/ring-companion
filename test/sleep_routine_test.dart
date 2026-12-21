@@ -41,7 +41,7 @@ void main() {
         goalMinutes: 480,
       );
       expect(result.recordedDays, 1);
-      expect(result.shortfallMinutes, 30);
+      expect(result.debt.minutes, 30);
       expect(result.bedtime, DateTime(2026, 10, 3, 23));
     },
   );
