@@ -18,11 +18,13 @@ import 'package:ring_companion/data/local/app_database.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/core/widgets/workout_icon.dart';
 import 'package:ring_companion/domain/models/day_tag.dart';
+import 'package:ring_companion/domain/models/scores.dart';
 import 'package:ring_companion/domain/models/workout_kind.dart';
 import 'package:ring_companion/domain/services/body_week.dart';
 import 'package:ring_companion/domain/services/correlation_engine.dart';
 import 'package:ring_companion/domain/services/trend_engine.dart';
 import 'package:ring_companion/features/tags/tag_sheet.dart';
+import 'package:ring_companion/features/trends/night_map.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,6 +32,27 @@ import 'package:go_router/go_router.dart';
 /// How far back relationships are looked for, whatever period is charted: a
 /// week of days could never hold enough pairs.
 const _patternDays = 90;
+
+/// Sleep scores that could be given over the last [days] days, by day.
+final _sleepScoresProvider = FutureProvider.family<Map<DateTime, int>, int>((
+  ref,
+  days,
+) async {
+  ref.watch(dataVersionProvider);
+  final today = ref.watch(todayDateProvider);
+  final scores = await ref
+      .watch(appDatabaseProvider)
+      .scoresBetween(
+        ScoreKind.sleep,
+        DateTime(today.year, today.month, today.day - days + 1),
+        endOfDay(today),
+      );
+  return {
+    for (final score in scores)
+      if (score.availability == ScoreAvailability.ready)
+        startOfDay(score.date): score.value,
+  };
+});
 
 class TrendsScreen extends ConsumerStatefulWidget {
   const TrendsScreen({super.key});
@@ -89,8 +112,9 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     _ => colors.activity,
   };
 
-  /// More than this and "what changed" stops being a summary.
-  static const _maximumChanges = 3;
+  /// The biggest change and at most this many more, or it stops being a
+  /// summary.
+  static const _maximumOtherChanges = 2;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +125,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     final unwellDays = ref.watch(unwellDaysProvider).value ?? const {};
     final engine = ref.watch(trendEngineProvider);
     final prefs = ref.watch(preferencesProvider).value;
+    final sleepScores =
+        ref.watch(_sleepScoresProvider(_period.historyDays)).value ?? const {};
 
     final group = _groups[_category];
     final trends = [
@@ -147,8 +173,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
             ),
             const Gap(20),
             if (readings.isNotEmpty) ...[
-              _Changes(
-                changes: changes.take(_maximumChanges).toList(),
+              _Story(
+                changes: changes.take(_maximumOtherChanges + 1).toList(),
                 canCompare: readings.any((trend) => trend.usual != null),
                 period: _period,
                 onSelected: (metric) => setState(
@@ -156,6 +182,15 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
                     (group) => group.metrics.contains(metric),
                   ),
                 ),
+              ),
+              const Gap(12),
+            ],
+            if (historyState.hasValue) ...[
+              NightMap(
+                history: history,
+                sleepScores: sleepScores,
+                period: _period,
+                today: today,
               ),
               const Gap(12),
             ],
@@ -383,15 +418,45 @@ class _ToneDot extends StatelessWidget {
   }
 }
 
-/// The metrics that have clearly moved, whichever category they sit in.
-class _Changes extends StatelessWidget {
-  const _Changes({
+/// "You’re going to bed 3h 54m later": the change, said as a sentence about
+/// the person rather than about a metric.
+String _headlineOf(MetricTrend trend) {
+  final change = trend.change!;
+  final size = Format.duration(change.abs().round());
+  final more = change > 0;
+  return switch (trend.metric) {
+    BaselineMetric.bedtimeMinutes =>
+      'You’re going to bed $size ${more ? 'later' : 'earlier'}',
+    BaselineMetric.sleepDuration =>
+      'You’re sleeping $size ${more ? 'more' : 'less'} a night',
+    BaselineMetric.steps =>
+      'You’re taking ${Format.count(change.abs().round())} '
+          '${more ? 'more' : 'fewer'} steps a day',
+    BaselineMetric.activeMinutes =>
+      'You’re active ${change.abs().round()} min '
+          '${more ? 'more' : 'less'} a day',
+    _ =>
+      'Your ${_inSentence(BaselineMetric.labelOf(trend.metric))} is '
+          '${_formatChange(trend.metric, change)}',
+  };
+}
+
+/// A label lowercased to sit mid-sentence, unless it starts with an acronym.
+String _inSentence(String label) =>
+    label.length > 1 && label[1] == label[1].toUpperCase()
+    ? label
+    : label[0].toLowerCase() + label.substring(1);
+
+/// The biggest clear change as a sentence, then the others that moved.
+class _Story extends StatelessWidget {
+  const _Story({
     required this.changes,
     required this.canCompare,
     required this.period,
     required this.onSelected,
   });
 
+  /// Clear changes, biggest first.
   final List<MetricTrend> changes;
 
   /// Whether any metric had enough earlier readings to compare with.
@@ -402,66 +467,105 @@ class _Changes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
+    final lead = changes.firstOrNull;
+    final others = changes.skip(1).toList();
+    if (lead == null) {
+      return DashboardPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              canCompare
+                  ? 'Nothing has clearly moved'
+                  : 'Not enough to compare yet',
+              style: theme.textTheme.titleLarge,
+            ),
+            const Gap(6),
+            Text(
+              canCompare
+                  ? 'Your last ${period.recentDays} days look like '
+                        '${period.referenceLabel}.'
+                  : 'This fills in as your record grows.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.inkMuted,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final tone = switch (lead.isWelcome) {
+      true => colors.deep,
+      false => colors.awake,
+      null => colors.inkMuted,
+    };
     return DashboardPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('What’s changed', style: theme.textTheme.titleMedium),
-          const Gap(4),
           Text(
-            changes.isNotEmpty
-                ? 'Your last ${period.recentDays} days against '
-                      '${period.referenceLabel}.'
-                : canCompare
-                ? 'Nothing has clearly moved. Your last ${period.recentDays} '
-                      'days look like ${period.referenceLabel}.'
-                : 'Not enough earlier readings to compare with yet. This '
-                      'fills in as your record grows.',
-            style: theme.textTheme.bodySmall,
+            'The biggest change',
+            style: theme.textTheme.labelMedium?.copyWith(color: tone),
           ),
-          if (changes.isNotEmpty) const Gap(4),
-          for (final trend in changes)
-            Semantics(
-              button: true,
-              child: InkWell(
-                onTap: () {
-                  Haptics.tap();
-                  onSelected(trend.metric);
-                },
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _ToneDot(switch (trend.isWelcome) {
-                        true => ReviewTone.good,
-                        false => ReviewTone.attention,
-                        null => ReviewTone.neutral,
-                      }),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              BaselineMetric.labelOf(trend.metric),
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            const Gap(2),
-                            Text(
-                              '${_formatChange(trend.metric, trend.change!)}, '
-                              'typically '
-                              '${_formatMetric(trend.metric, trend.typical)}',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ],
+          const Gap(8),
+          Text(_headlineOf(lead), style: theme.textTheme.headlineSmall),
+          const Gap(8),
+          Text(
+            'Typically ${_formatMetric(lead.metric, lead.typical)} over your '
+            'last ${period.recentDays} days, against '
+            '${_formatMetric(lead.metric, lead.usual!)} in '
+            '${period.referenceLabel}.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: colors.inkMuted),
+          ),
+          TextButton.icon(
+            style: AppTheme.inlineAction,
+            onPressed: () {
+              Haptics.tap();
+              onSelected(lead.metric);
+            },
+            icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+            label: const Text('See the chart'),
+          ),
+          if (others.isNotEmpty) ...[
+            const Gap(4),
+            const Rule(),
+            const Gap(8),
+            Text('Also moved', style: theme.textTheme.titleSmall),
+            for (final trend in others)
+              Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: () {
+                    Haptics.tap();
+                    onSelected(trend.metric);
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _ToneDot(switch (trend.isWelcome) {
+                          true => ReviewTone.good,
+                          false => ReviewTone.attention,
+                          null => ReviewTone.neutral,
+                        }),
+                        Expanded(
+                          child: Text(
+                            '${BaselineMetric.labelOf(trend.metric)}: '
+                            '${_formatChange(trend.metric, trend.change!)}, '
+                            'typically '
+                            '${_formatMetric(trend.metric, trend.typical)}',
+                            style: theme.textTheme.bodyMedium,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+          ],
         ],
       ),
     );
