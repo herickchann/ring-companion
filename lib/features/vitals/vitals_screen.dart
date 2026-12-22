@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ring_companion/core/format/formatters.dart';
+import 'package:ring_companion/core/motion/motion.dart';
 import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/routing/routes.dart';
+import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
+import 'package:ring_companion/core/widgets/app_segmented_control.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
@@ -14,57 +17,161 @@ import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
 import 'package:ring_companion/domain/models/ring_status.dart';
+import 'package:ring_companion/domain/services/period_summary.dart';
+import 'package:ring_companion/domain/services/trend_engine.dart';
+
+/// What the figures on Vitals stand for: today's readings, or a daily
+/// average over the days leading up to today.
+enum VitalsPeriod {
+  today('Today', 7),
+  week('Week', 7),
+  month('Month', 30);
+
+  const VitalsPeriod(this.label, this.days);
+
+  final String label;
+
+  /// Days drawn under each figure, and averaged when [isAverage].
+  final int days;
+
+  bool get isAverage => this != today;
+
+  String get caption => switch (this) {
+    today => 'Today’s readings, each over its last 7 days',
+    week => 'Daily averages over the last 7 days',
+    month => 'Daily averages over the last 30 days',
+  };
+}
 
 /// Every reading the ring records, in a fixed order and always listed.
 ///
 /// Today leads with what matters now and leaves out what is missing. This is
-/// the place to look a figure up, so a metric without a reading keeps its cell.
-class VitalsScreen extends ConsumerWidget {
+/// the place to look a figure up, so a metric without a reading keeps its
+/// cell, and the same table answers for the week and the month.
+class VitalsScreen extends ConsumerStatefulWidget {
   const VitalsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VitalsScreen> createState() => _VitalsScreenState();
+}
+
+class _VitalsScreenState extends ConsumerState<VitalsScreen> {
+  VitalsPeriod _period = VitalsPeriod.today;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final period = _period;
     final today = ref.watch(todayDateProvider);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final metricsState = ref.watch(dailyMetricsProvider(today));
     final metrics = metricsState.value;
     final baselines = ref.watch(baselinesProvider(today)).value ?? const {};
+    // The stretch Trends opens on, so the two tabs share one load.
+    final history =
+        ref.watch(historyProvider(TrendPeriod.month.historyDays)).value ??
+        const <DailyMetrics>[];
     final latestHeart = metrics?.heartRateSamples.lastOrNull;
     final oxygen = metrics?.spO2Range;
     final activity = metrics?.activityIntervals.isNotEmpty == true
         ? metrics
         : null;
 
-    String? usual(String metric, String Function(double) format) {
-      final baseline = baselines[metric];
-      return baseline == null || !baseline.isUsable
-          ? null
-          : 'Usual ${format(baseline.typical)}';
-    }
-
     void openSleep() => context.push(AppRoutes.sleep(today));
     void openHeart([String? signal]) =>
         context.push(AppRoutes.heart(today, signal: signal));
     void openActivity() => context.push(AppRoutes.activity(today));
 
+    /// One cell. [todayValue] is what the day itself reads; [read] is the
+    /// same reading taken from any day, for the line and the averages.
+    Widget tile({
+      required String label,
+      required String? todayValue,
+      required double? Function(DailyMetrics day) read,
+      required Color color,
+      required VoidCallback onTap,
+      String Function(double value) format = _whole,
+      String? unit,
+      String? todayDetail,
+      String? averageLabel,
+      bool accumulates = false,
+    }) {
+      final series = MetricSeries.from(
+        history,
+        read: read,
+        days: period.days,
+        // An average of whole days leaves out the one still being counted.
+        skip: period.isAverage && accumulates ? 1 : 0,
+      );
+      final average = series.average;
+      final low = series.low;
+      final high = series.high;
+      return MetricTile(
+        label: period.isAverage ? averageLabel ?? label : label,
+        value: !period.isAverage
+            ? todayValue
+            : average == null
+            ? null
+            : format(average),
+        unit: unit,
+        detail: !period.isAverage
+            ? todayDetail
+            : average == null
+            ? null
+            : format(low!) == format(high!)
+            ? 'Steady'
+            : 'From ${format(low)} to ${format(high)}',
+        spark: series.values,
+        sparkReplay: period,
+        accent: color,
+        onTap: onTap,
+      );
+    }
+
     /// An overnight figure read against the wearer's own typical night.
     Widget overnight(
       String metric, {
       required String label,
+      required Color color,
       required VoidCallback onTap,
       String? unit,
-      String Function(double)? format,
+      String Function(double value) format = _whole,
     }) {
-      final show = format ?? (double value) => value.round().toString();
       final value = metrics?.metric(metric);
-      return MetricTile(
+      final baseline = baselines[metric];
+      return tile(
         label: label,
-        value: value == null ? null : show(value),
+        todayValue: value == null ? null : format(value),
+        todayDetail: baseline == null || !baseline.isUsable
+            ? null
+            : 'Usual ${format(baseline.typical)}',
+        read: (day) => day.metric(metric),
+        format: format,
         unit: unit,
-        detail: usual(metric, show),
+        color: color,
         onTap: onTap,
       );
     }
+
+    /// A running total, which a day only has once the ring was worn for it.
+    Widget total({
+      required String label,
+      required String? todayValue,
+      required int Function(DailyMetrics day) read,
+      String Function(double value) format = _whole,
+      String? unit,
+    }) => tile(
+      label: label,
+      todayValue: todayValue,
+      read: (day) => day.activityIntervals.isEmpty || !day.wasWornThroughDay
+          ? null
+          : read(day).toDouble(),
+      format: format,
+      unit: unit,
+      color: colors.activity,
+      accumulates: true,
+      onTap: openActivity,
+    );
 
     return AppScreen(
       title: 'Vitals',
@@ -77,6 +184,29 @@ class VitalsScreen extends ConsumerWidget {
               subtitle: '${Format.weekday(today)}, ${Format.dayMonth(today)}',
               trailing: const RingShortcut(),
             ),
+            AppSegmentedControl<VitalsPeriod>(
+              segments: [
+                for (final option in VitalsPeriod.values)
+                  ButtonSegment(value: option, label: Text(option.label)),
+              ],
+              selected: {period},
+              onSelectionChanged: (selection) =>
+                  setState(() => _period = selection.first),
+            ),
+            const Gap.tight(),
+            AnimatedSwitcher(
+              duration: Motion.scaled(context, Motion.quick),
+              layoutBuilder: (current, previous) => Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [...previous, ?current],
+              ),
+              child: Text(
+                period.caption,
+                key: ValueKey(period),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const Gap(),
             DataStatus(
               value: metricsState,
               label: 'readings',
@@ -90,24 +220,28 @@ class VitalsScreen extends ConsumerWidget {
                     BaselineMetric.sleepDuration,
                     label: 'Asleep',
                     format: (value) => Format.duration(value.round()),
+                    color: colors.sleep,
                     onTap: openSleep,
                   ),
                   overnight(
                     BaselineMetric.sleepEfficiency,
                     label: 'Efficiency',
                     unit: '%',
+                    color: colors.sleep,
                     onTap: openSleep,
                   ),
                   overnight(
                     BaselineMetric.deepShare,
                     label: 'Deep sleep',
                     unit: '%',
+                    color: colors.sleep,
                     onTap: openSleep,
                   ),
                   overnight(
                     BaselineMetric.remShare,
                     label: 'REM sleep',
                     unit: '%',
+                    color: colors.sleep,
                     onTap: openSleep,
                   ),
                 ],
@@ -116,30 +250,36 @@ class VitalsScreen extends ConsumerWidget {
               _MetricGroup(
                 title: 'Heart',
                 children: [
-                  MetricTile(
+                  tile(
                     label: 'Heart rate',
-                    value: latestHeart?.bpm.toString(),
-                    unit: 'bpm',
-                    detail: latestHeart == null
+                    averageLabel: 'Average rate',
+                    todayValue: latestHeart?.bpm.toString(),
+                    todayDetail: latestHeart == null
                         ? null
                         : 'Latest · ${Format.time(latestHeart.timestamp)}',
+                    read: (day) => day.averageHeartRate,
+                    unit: 'bpm',
+                    color: colors.alert,
                     onTap: openHeart,
                   ),
                   overnight(
                     BaselineMetric.restingHeartRate,
                     label: 'Resting rate',
                     unit: 'bpm',
+                    color: colors.alert,
                     onTap: openHeart,
                   ),
                   overnight(
                     BaselineMetric.hrv,
                     label: 'HRV',
+                    color: colors.alert,
                     onTap: () => openHeart('hrv'),
                   ),
                   overnight(
                     BaselineMetric.heartRateDip,
                     label: 'Overnight dip',
                     unit: '%',
+                    color: colors.alert,
                     onTap: openHeart,
                   ),
                 ],
@@ -148,34 +288,38 @@ class VitalsScreen extends ConsumerWidget {
               _MetricGroup(
                 title: 'Activity',
                 children: [
-                  MetricTile(
+                  total(
                     label: 'Steps',
-                    value: activity == null
+                    todayValue: activity == null
                         ? null
                         : Format.count(activity.steps),
-                    onTap: openActivity,
+                    read: (day) => day.steps,
+                    format: (value) => Format.count(value.round()),
                   ),
-                  MetricTile(
+                  total(
                     label: 'Active time',
-                    value: activity == null
+                    todayValue: activity == null
                         ? null
                         : Format.duration(activity.activeMinutes),
-                    onTap: openActivity,
+                    read: (day) => day.activeMinutes,
+                    format: (value) => Format.duration(value.round()),
                   ),
-                  MetricTile(
+                  total(
                     label: 'Distance',
-                    value: activity == null
+                    todayValue: activity == null
                         ? null
                         : Format.distance(activity.distanceMeters),
-                    onTap: openActivity,
+                    read: (day) => day.distanceMeters,
+                    format: (value) => Format.distance(value.round()),
                   ),
-                  MetricTile(
+                  total(
                     label: 'Calories',
-                    value: activity == null
+                    todayValue: activity == null
                         ? null
                         : Format.count(activity.calories),
+                    read: (day) => day.calories,
+                    format: (value) => Format.count(value.round()),
                     unit: 'kcal',
-                    onTap: openActivity,
                   ),
                 ],
               ),
@@ -188,23 +332,30 @@ class VitalsScreen extends ConsumerWidget {
                     label: 'Skin temperature',
                     unit: '°C',
                     format: (value) => value.toStringAsFixed(1),
+                    color: colors.vitals,
                     onTap: () => openHeart('temperature'),
                   ),
-                  MetricTile(
+                  tile(
                     label: 'Oxygen range',
-                    value: oxygen == null
+                    averageLabel: 'Blood oxygen',
+                    todayValue: oxygen == null
                         ? null
                         : '${oxygen.low}–${oxygen.high}',
+                    todayDetail: oxygen == null ? null : 'Low to high',
+                    read: (day) => day.averageSpO2,
                     unit: '%',
-                    detail: oxygen == null ? null : 'Low to high',
+                    color: colors.vitals,
                     onTap: () => openHeart('oxygen'),
                   ),
-                  MetricTile(
+                  tile(
                     label: 'Ring stress',
-                    value: metrics?.averageStress?.round().toString(),
-                    detail: metrics?.averageStress == null
+                    todayValue: metrics?.averageStress?.round().toString(),
+                    todayDetail: metrics?.averageStress == null
                         ? null
                         : 'From your ring',
+                    read: (day) => day.averageStress,
+                    color: colors.vitals,
+                    accumulates: true,
                     onTap: () => openHeart('stress'),
                   ),
                 ],
@@ -231,6 +382,8 @@ class VitalsScreen extends ConsumerWidget {
     );
   }
 }
+
+String _whole(double value) => value.round().toString();
 
 class _MetricGroup extends StatelessWidget {
   const _MetricGroup({required this.title, required this.children});

@@ -25,6 +25,7 @@ class MetricTile extends StatelessWidget {
     this.onTap,
     this.goal,
     this.spark,
+    this.sparkReplay,
     this.delta,
   });
 
@@ -41,6 +42,9 @@ class MetricTile extends StatelessWidget {
 
   /// Oldest first. A dozen or so points is plenty at this size.
   final List<double?>? spark;
+
+  /// Draws [spark] again whenever this changes. See [Sparkline.replay].
+  final Object? sparkReplay;
 
   /// Signed change against the personal baseline, already formatted.
   final String? delta;
@@ -61,30 +65,55 @@ class MetricTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(
-              child: Text(
-                hasValue ? value! : '—',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.numeral(
-                  theme.textTheme.headlineSmall,
-                )?.copyWith(color: hasValue ? colors.ink : colors.inkFaint),
+        // A figure that changes is handed over rather than swapped: the old
+        // one lifts away as the new one settles up into its place.
+        AnimatedSwitcher(
+          duration: Motion.scaled(context, Motion.transition),
+          switchInCurve: Motion.drawCurve,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...previous, ?current],
+          ),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: animation.drive(
+                Tween(
+                  begin: Offset(0, child.key == ValueKey(value) ? 0.3 : -0.3),
+                  end: Offset.zero,
+                ),
               ),
+              child: child,
             ),
-            if (unit != null && hasValue) ...[
-              const SizedBox(width: 4),
-              Text(unit!, style: theme.textTheme.bodySmall),
+          ),
+          child: Row(
+            key: ValueKey(value),
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  hasValue ? value! : '—',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.numeral(
+                    theme.textTheme.headlineSmall,
+                  )?.copyWith(color: hasValue ? colors.ink : colors.inkFaint),
+                ),
+              ),
+              if (unit != null && hasValue) ...[
+                const SizedBox(width: 4),
+                Text(unit!, style: theme.textTheme.bodySmall),
+              ],
             ],
-          ],
+          ),
         ),
         if (spark != null && spark!.whereType<double>().length >= 2) ...[
           const SizedBox(height: 12),
           Sparkline(
             values: spark!,
+            replay: sparkReplay,
             color: accent ?? colors.inkMuted,
             height: 26,
           ),

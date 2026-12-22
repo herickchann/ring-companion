@@ -14,6 +14,7 @@ class Sparkline extends StatelessWidget {
     required this.color,
     this.height = 40,
     this.baseline,
+    this.replay,
   });
 
   /// Oldest first. Nulls are gaps and break the line rather than being
@@ -25,6 +26,10 @@ class Sparkline extends StatelessWidget {
   /// Personal baseline, drawn as a dashed rule behind the series.
   final double? baseline;
 
+  /// Draws the line again whenever this changes, for a line that is handed
+  /// another stretch of days to show.
+  final Object? replay;
+
   @override
   Widget build(BuildContext context) {
     if (values.whereType<double>().length < 2) {
@@ -34,6 +39,7 @@ class Sparkline extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: DrawIn(
+        replay: replay,
         builder: (context, progress) => CustomPaint(
           painter: _SparklinePainter(
             progress: progress,

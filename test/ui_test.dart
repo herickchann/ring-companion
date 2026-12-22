@@ -192,7 +192,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(tester.takeException(), isNull);
-        expect(find.text('Your daily overview'), findsOneWidget);
+        // Below the fold, and so not yet built, on the small large-text screen.
+        if (scenario.text == 1.0) {
+          expect(find.text('This week'), findsOneWidget);
+        }
         expect(find.text('Sleep'), findsOneWidget);
         expect(
           tester.getBottomRight(find.byType(TodayScreen)).dy,

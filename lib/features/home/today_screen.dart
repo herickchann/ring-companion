@@ -3,7 +3,6 @@ import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/features/home/recovery_check_in_card.dart';
 import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
-import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/widgets/page_heading.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/providers/routine_providers.dart';
@@ -31,6 +30,7 @@ import 'package:ring_companion/domain/services/workout_detector.dart';
 import 'package:ring_companion/features/activity/workout_sheet.dart';
 import 'package:ring_companion/features/body/body_screen.dart';
 import 'package:ring_companion/features/home/pillar_card.dart';
+import 'package:ring_companion/features/home/week_card.dart';
 import 'package:flutter/material.dart';
 import 'home_layout.dart';
 import 'connection_card.dart';
@@ -44,7 +44,6 @@ class TodayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final colors = context.colors;
     final today = ref.watch(todayDateProvider);
     // Keep freshness labels current even when the screen stays open.
@@ -72,6 +71,14 @@ class TodayScreen extends ConsumerWidget {
     final steps = metrics?.activityIntervals.isNotEmpty == true
         ? metrics?.steps
         : null;
+    final synced = status.sync.finishedAt;
+    // The week before today, oldest first, drawn under each body reading.
+    final week =
+        ref.watch(historyProvider(14)).value?.take(7).toList().reversed ??
+        const <DailyMetrics>[];
+    List<double?> recent(String metric) => [
+      for (final day in week) day.metric(metric),
+    ];
 
     Widget card(HomeMetric metric, bool compact) {
       final size = compact ? 30.0 : 36.0;
@@ -172,7 +179,9 @@ class TodayScreen extends ConsumerWidget {
           children: [
             PageHeading(
               'Today',
-              subtitle: '${Format.weekday(today)}, ${Format.dayMonth(today)}',
+              subtitle:
+                  '${Format.weekday(today)}, ${Format.dayMonth(today)}'
+                  '${synced == null ? '' : ' · Synced ${Format.time(synced)}'}',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -197,55 +206,24 @@ class TodayScreen extends ConsumerWidget {
                     status.errorMessage != null ||
                     status.sync.error != null))
               const Gap(12),
+            // Things that want an answer come before things to read.
+            if (strain != null && strain.isNotable) ...[
+              _BodyWatch(report: strain),
+              const Gap(12),
+            ],
+            if (pendingWorkouts.isNotEmpty) ...[
+              _WorkoutAsk(
+                workout: pendingWorkouts.first,
+                more: pendingWorkouts.length - 1,
+              ),
+              const Gap(12),
+            ],
             DataStatus(
               value: metricsState,
               label: 'readings',
               onRetry: () => ref.invalidate(dailyMetricsProvider(today)),
             ),
             if (metricsState.hasValue) ...[
-              if (session != null) ...[
-                Entrance(
-                  child: DashboardPanel(
-                    accent: colors.accent,
-                    ambient: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your daily overview',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: colors.accent,
-                          ),
-                        ),
-                        const Gap(12),
-                        Text(
-                          'Last night’s sleep',
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const Gap(4),
-                        Text(
-                          DayBrief.sleepSentence(
-                            session,
-                            goalMinutes: profile.sleepGoalMinutes,
-                            baseline: baselines[BaselineMetric.sleepDuration],
-                          ),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.inkMuted,
-                          ),
-                        ),
-                        if (status.sync.finishedAt != null) ...[
-                          const Gap(12),
-                          Text(
-                            'Last synced ${Format.time(status.sync.finishedAt!)}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const Gap(12),
-              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final columns =
@@ -293,6 +271,7 @@ class TodayScreen extends ConsumerWidget {
                   );
                 },
               ),
+              const WeekCard(),
               if (layout.showBody &&
                   metrics != null &&
                   (metrics.skinTemperature != null ||
@@ -310,6 +289,8 @@ class TodayScreen extends ConsumerWidget {
                       if (metrics.skinTemperature != null)
                         MetricTile(
                           label: 'Skin temperature',
+                          spark: recent(BaselineMetric.skinTemperature),
+                          accent: colors.vitals,
                           value: metrics.skinTemperature!.toStringAsFixed(1),
                           unit: '°C',
                           detail: 'Overnight average',
@@ -320,6 +301,8 @@ class TodayScreen extends ConsumerWidget {
                       if (metrics.averageHrv != null)
                         MetricTile(
                           label: 'HRV',
+                          spark: recent(BaselineMetric.hrv),
+                          accent: colors.vitals,
                           value: metrics.averageHrv!.round().toString(),
                           detail: 'From your ring',
                           onTap: () => context.push(
@@ -329,6 +312,8 @@ class TodayScreen extends ConsumerWidget {
                       if (oxygen != null)
                         MetricTile(
                           label: 'Oxygen range',
+                          spark: recent(BaselineMetric.spO2),
+                          accent: colors.vitals,
                           value: '${oxygen.low}–${oxygen.high}',
                           unit: '%',
                           detail: 'Low to high',
@@ -339,6 +324,8 @@ class TodayScreen extends ConsumerWidget {
                       if (metrics.averageStress != null)
                         MetricTile(
                           label: 'Ring stress',
+                          spark: recent(BaselineMetric.stress),
+                          accent: colors.vitals,
                           value: metrics.averageStress!.round().toString(),
                           detail: 'From your ring',
                           onTap: () => context.push(
@@ -349,17 +336,6 @@ class TodayScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-            ],
-            if (strain != null && strain.isNotable) ...[
-              const Gap(24),
-              _BodyWatch(report: strain),
-            ],
-            if (pendingWorkouts.isNotEmpty) ...[
-              const Gap(24),
-              _WorkoutAsk(
-                workout: pendingWorkouts.first,
-                more: pendingWorkouts.length - 1,
-              ),
             ],
           ],
         ),
