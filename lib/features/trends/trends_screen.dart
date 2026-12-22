@@ -154,6 +154,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       today.day - _period.days + 1,
     );
     return AppScreen(
+      title: 'Trends',
       slivers: [
         ScreenContent(
           children: [

@@ -49,6 +49,7 @@ class GuidanceScreen extends ConsumerWidget {
     final metrics = ref.watch(todayMetricsProvider).value;
 
     return AppScreen(
+      title: 'Guidance',
       slivers: [
         ScreenContent(
           children: [

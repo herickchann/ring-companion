@@ -40,6 +40,7 @@ void main() {
                   key: ValueKey((palette, brightness, scale)),
                   extendBody: true,
                   body: AppScreen(
+                    title: 'Readings',
                     slivers: [
                       ScreenContent(
                         children: [

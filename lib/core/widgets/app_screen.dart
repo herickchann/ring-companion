@@ -1,36 +1,163 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:ring_companion/core/feedback/haptics.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/widgets/glass_surface.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Shared scroll and safe-area behavior for the main tabs, which open on their
 /// own `PageHeading`. Pages pushed over them use `DetailScreen`.
-class AppScreen extends StatelessWidget {
-  const AppScreen({super.key, required this.slivers, this.onRefresh});
+///
+/// The page scrolls up under the status bar rather than being cut off below
+/// it. Once the heading has gone, a frosted bar carrying [title] takes its
+/// place, so the tab keeps its name and the status bar keeps a surface.
+class AppScreen extends StatefulWidget {
+  const AppScreen({
+    super.key,
+    required this.title,
+    required this.slivers,
+    this.onRefresh,
+  });
 
+  /// The tab's name, as its `PageHeading` sets it.
+  final String title;
   final List<Widget> slivers;
 
   /// When set, the whole page pulls to refresh.
   final Future<void> Function()? onRefresh;
 
   @override
+  State<AppScreen> createState() => _AppScreenState();
+}
+
+class _AppScreenState extends State<AppScreen> {
+  /// How far the heading travels before the bar starts to arrive, and how
+  /// much further before it is fully there.
+  static const _headingTravel = 40.0;
+  static const _arrival = 24.0;
+
+  /// 0 with the heading in view, 1 once the bar has replaced it.
+  final _collapsed = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _collapsed.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    // Charts and pickers inside the page scroll too; only the page counts.
+    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+      _collapsed.value =
+          ((notification.metrics.pixels - _headingTravel) / _arrival).clamp(
+            0.0,
+            1.0,
+          );
+    }
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).top;
+    final onRefresh = widget.onRefresh;
     final scroll = CustomScrollView(
       physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
-      slivers: slivers,
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: inset)),
+        ...widget.slivers,
+      ],
     );
 
     return Scaffold(
       body: FrostedBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: onRefresh == null
-              ? scroll
-              : PullToRefresh(onRefresh: onRefresh!, child: scroll),
+        child: Stack(
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: onRefresh == null
+                    ? scroll
+                    : PullToRefresh(
+                        onRefresh: onRefresh,
+                        edgeOffset: inset,
+                        child: scroll,
+                      ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _CollapsedTitleBar(
+                title: widget.title,
+                collapsed: _collapsed,
+                inset: inset,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The bar that stands in for a tab's heading once it has scrolled away.
+class _CollapsedTitleBar extends StatelessWidget {
+  const _CollapsedTitleBar({
+    required this.title,
+    required this.collapsed,
+    required this.inset,
+  });
+
+  final String title;
+  final ValueListenable<double> collapsed;
+  final double inset;
+
+  static const _height = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final bar = Container(
+      height: inset + _height,
+      padding: EdgeInsets.only(top: inset),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.ground.withValues(alpha: highContrast ? 1 : 0.72),
+        border: Border(bottom: BorderSide(color: colors.line)),
+      ),
+      child: Text(
+        title,
+        style: Theme.of(context).appBarTheme.titleTextStyle,
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+      ),
+    );
+
+    // Nothing reads the heading out twice, and nothing under the bar is
+    // kept from a finger: the page behind it still scrolls from here.
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: collapsed,
+          builder: (context, value, child) => value == 0
+              ? const SizedBox.shrink()
+              : Opacity(opacity: value, child: child),
+          child: highContrast
+              ? bar
+              : ClipRect(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: bar,
+                  ),
+                ),
         ),
       ),
     );

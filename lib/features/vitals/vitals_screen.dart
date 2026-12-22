@@ -67,6 +67,7 @@ class VitalsScreen extends ConsumerWidget {
     }
 
     return AppScreen(
+      title: 'Vitals',
       onRefresh: () => ref.read(ringRepositoryProvider).syncNow(),
       slivers: [
         ScreenContent(

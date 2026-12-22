@@ -165,6 +165,7 @@ class TodayScreen extends ConsumerWidget {
     }
 
     return AppScreen(
+      title: 'Today',
       onRefresh: () => repository.syncNow(),
       slivers: [
         ScreenContent(
