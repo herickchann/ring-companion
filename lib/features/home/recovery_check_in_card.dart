@@ -1,4 +1,6 @@
 import 'package:ring_companion/core/feedback/haptics.dart';
+import 'package:ring_companion/core/motion/motion.dart';
+import 'package:ring_companion/core/widgets/entrance.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/domain/services/strain_watch.dart';
 import 'package:flutter/material.dart';
@@ -86,10 +88,19 @@ class _RecoveryCheckInCardState extends ConsumerState<RecoveryCheckInCard> {
             ],
           ),
         ),
-        if ((existing != null || revealedDay == day) && score != null) ...[
-          const SizedBox(height: 12),
-          ReadinessCard(score: score),
-        ],
+        // The score opens out under the check-in rather than pushing the day's
+        // readings down in one jump.
+        AnimatedSize(
+          duration: Motion.scaled(context, Motion.transition),
+          curve: Motion.transitionCurve,
+          alignment: Alignment.topCenter,
+          child: (existing != null || revealedDay == day) && score != null
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Entrance(child: ReadinessCard(score: score)),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
       ],
     );
   }
