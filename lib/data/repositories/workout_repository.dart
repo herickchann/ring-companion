@@ -87,36 +87,59 @@ class WorkoutRepository {
     final examples = await database.labelledWorkouts();
 
     for (var offset = 0; offset <= days; offset++) {
-      final day = today.subtract(Duration(days: offset));
-      final metrics = await _metrics.metricsFor(day);
-
-      final stepBouts = _detector.detect(
-        metrics.activityIntervals,
-        heartRate: metrics.heartRateSamples,
-        profile: profile,
+      await _detectAndStoreDay(
+        today.subtract(Duration(days: offset)),
+        profile,
+        examples,
       );
-      final sleep = metrics.sleep;
-      final effortBouts = _effortDetector.detect(
-        heartRate: metrics.heartRateSamples,
-        intervals: metrics.activityIntervals,
-        profile: profile,
-        excluding: [
-          for (final bout in stepBouts) (start: bout.start, end: bout.end),
-          if (sleep != null) (start: sleep.start, end: sleep.end),
-        ],
-      );
-
-      await database.replaceWorkoutsForDay(day, [
-        for (final bout in [...stepBouts, ...effortBouts])
-          assess(
-            bout,
-            intervals: metrics.activityIntervals,
-            heartRate: metrics.heartRateSamples,
-            profile: profile,
-            examples: examples,
-          ),
-      ]);
     }
+  }
+
+  /// The same for one day, for a day the sync no longer reaches back to.
+  Future<void> detectAndStoreDay(DateTime day) async {
+    await _detectAndStoreDay(
+      startOfDay(day),
+      await heartRateProfile(),
+      await database.labelledWorkouts(),
+    );
+  }
+
+  Future<void> _detectAndStoreDay(
+    DateTime day,
+    HeartRateProfile profile,
+    List<LabelledWorkout> examples,
+  ) async {
+    final metrics = await _metrics.metricsFor(day);
+
+    final stepBouts = _detector.detect(
+      metrics.activityIntervals,
+      heartRate: metrics.heartRateSamples,
+      profile: profile,
+    );
+    final sleep = metrics.sleep;
+    final effortBouts = _effortDetector.detect(
+      heartRate: metrics.heartRateSamples,
+      intervals: metrics.activityIntervals,
+      profile: profile,
+      excluding: [
+        for (final bout in stepBouts) (start: bout.start, end: bout.end),
+        if (sleep != null) (start: sleep.start, end: sleep.end),
+      ],
+    );
+
+    await database.replaceWorkoutsForDay(day, [
+      for (final bout in [...stepBouts, ...effortBouts])
+        assess(
+          // A reading speaks for the minutes either side of it, which puts
+          // the start of a bout found at the day's first reading just before
+          // midnight. It is stored under this day, so it must start in it.
+          bout.start.isBefore(day) ? bout.copyWith(start: day) : bout,
+          intervals: metrics.activityIntervals,
+          heartRate: metrics.heartRateSamples,
+          profile: profile,
+          examples: examples,
+        ),
+    ]);
   }
 
   /// Measures a bout and puts the best name to it.
@@ -139,21 +162,13 @@ class WorkoutRepository {
     final guess = _classifier.classify(features, examples);
     final activity = ActivityWindow.of(intervals, bout.start, bout.end);
 
-    // Energy from heart rate where there is enough of it to trust. Two
-    // readings is not much, but a session with none has only the ring's
-    // step-derived figure, which cannot tell a rally from a stroll.
+    // Energy from heart rate where there is enough of it to trust, whether
+    // streamed live or read back from the ring's log. A session with too few
+    // readings keeps the ring's step-derived figure, which cannot tell a
+    // rally from a stroll.
     final average = bout.averageHeartRate;
     final fromHeartRate =
-        average == null ||
-            heartRate
-                    .where(
-                      (s) =>
-                          s.source != HeartRateSource.log &&
-                          !s.timestamp.isBefore(bout.start) &&
-                          s.timestamp.isBefore(bout.end),
-                    )
-                    .length <
-                12
+        average == null || features.heartRateSamples < _minimumReadingsForEnergy
         ? null
         : profile.activeKilocalories(
             averageBpm: average.toDouble(),
@@ -176,6 +191,9 @@ class WorkoutRepository {
   }
 
   static const _minimumConfidenceToName = 0.55;
+
+  /// One reading is a spike and two a coincidence; three are an average.
+  static const _minimumReadingsForEnergy = 3;
 
   /// The classifier's view of a session, for the screen that explains a guess.
   Future<WorkoutGuess> guessFor(DetectedWorkout workout) async {

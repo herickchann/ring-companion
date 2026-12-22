@@ -105,10 +105,6 @@ final exportServiceProvider = Provider<ExportService>(
   (ref) => ExportService(ref.watch(appDatabaseProvider)),
 );
 
-final workoutDetectorProvider = Provider<WorkoutDetector>(
-  (ref) => const WorkoutDetector(),
-);
-
 final gestureRecognizerProvider = Provider<GestureRecognizer>(
   (ref) => GestureRecognizer(),
 );
@@ -330,28 +326,27 @@ final alarmsProvider = StreamProvider<List<AlarmRow>>(
   (ref) => ref.watch(appDatabaseProvider).watchAlarms(),
 );
 
-/// Workouts for a day — persisted after sync, with on-the-fly fallback.
+/// Workouts for a day, as stored.
 ///
 /// Watches the store, so a session confirmed or dismissed anywhere appears
-/// here at once.
+/// here at once. A day the sync never reached is looked at once, here, and
+/// what is found is stored like any other — so it can be confirmed or
+/// dismissed — and arrives through the same watch.
 final detectedWorkoutsProvider =
     StreamProvider.family<List<DetectedWorkout>, DateTime>((ref, date) {
       final day = startOfDay(date);
       final database = ref.watch(appDatabaseProvider);
+      var lookedAt = false;
       return database.watchWorkoutsForDay(day).asyncMap((stored) async {
         // Only when nothing was ever stored for the day — a day whose sessions
         // were all dismissed has rows, and must not have them found again.
-        if (stored.isNotEmpty || await database.hasWorkoutRows(day)) {
-          return stored;
+        if (!lookedAt &&
+            stored.isEmpty &&
+            !await database.hasWorkoutRows(day)) {
+          lookedAt = true;
+          await ref.read(workoutRepositoryProvider).detectAndStoreDay(day);
         }
-        final metrics = await ref.read(dailyMetricsProvider(day).future);
-        final detections = ref
-            .read(workoutDetectorProvider)
-            .detect(
-              metrics.activityIntervals,
-              heartRate: metrics.heartRateSamples,
-            );
-        return database.excludeCrossMidnightImports(day, detections);
+        return stored;
       });
     });
 

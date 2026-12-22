@@ -55,6 +55,7 @@ class DetectedWorkout {
   }
 
   DetectedWorkout copyWith({
+    DateTime? start,
     DateTime? end,
     WorkoutKind? kind,
     int? steps,
@@ -67,7 +68,7 @@ class DetectedWorkout {
     bool? caloriesFromHeartRate,
   }) {
     return DetectedWorkout(
-      start: start,
+      start: start ?? this.start,
       end: end ?? this.end,
       kind: kind ?? this.kind,
       steps: steps ?? this.steps,
@@ -158,12 +159,12 @@ class WorkoutDetector {
     // A gap of a third of a bucket past its length is a bucket missing.
     final longestGap = span + span ~/ 3;
 
-    final workouts = <DetectedWorkout>[];
+    final runs = <List<ActivityInterval>>[];
     var run = <ActivityInterval>[];
 
     void flush() {
       if (run.length * span.inMinutes >= minimumDuration.inMinutes) {
-        workouts.add(_buildWorkout(run, span, heartRate, profile));
+        runs.add(run);
       }
       run = [];
     }
@@ -184,29 +185,59 @@ class WorkoutDetector {
     }
     flush();
 
+    // Each bout may grow into the quiet rows beside it, but never into its
+    // neighbours: the one before has already claimed its stretch, and the one
+    // after owns its own rows.
+    final workouts = <DetectedWorkout>[];
+    for (var i = 0; i < runs.length; i++) {
+      workouts.add(
+        _buildWorkout(
+          runs[i],
+          sorted,
+          span,
+          heartRate,
+          profile,
+          notBefore: workouts.lastOrNull?.end,
+          notAfter: i + 1 < runs.length ? runs[i + 1].first.timestamp : null,
+        ),
+      );
+    }
     return workouts;
   }
 
   DetectedWorkout _buildWorkout(
     List<ActivityInterval> run,
+    List<ActivityInterval> intervals,
     Duration span,
     List<HeartRateSample> heartRate,
-    HeartRateProfile? profile,
-  ) {
+    HeartRateProfile? profile, {
+    DateTime? notBefore,
+    DateTime? notAfter,
+  }) {
     var start = run.first.timestamp;
     var end = run.last.timestamp.add(span);
-    final steps = run.fold<int>(0, (sum, i) => sum + i.steps);
-    final calories = run
-        .fold<double>(0, (sum, i) => sum + i.kilocalories)
-        .round();
 
     if (profile != null && span.inMinutes > _quarterHour) {
-      final trimmed = _trimToEffort(start, end, span, heartRate, profile);
+      final earliest = start.subtract(span);
+      final latest = end.add(span);
+      final trimmed = _trimToEffort(
+        start,
+        end,
+        notBefore != null && notBefore.isAfter(earliest) ? notBefore : earliest,
+        notAfter != null && notAfter.isBefore(latest) ? notAfter : latest,
+        heartRate,
+        profile,
+      );
       if (trimmed != null) {
         start = trimmed.start;
         end = trimmed.end;
       }
     }
+
+    // Measured over the session as trimmed, so the cadence below is the
+    // session's own steps over its own minutes and not the whole rows' steps
+    // over part of them.
+    final activity = ActivityWindow.of(intervals, start, end);
 
     final duringWorkout = heartRate
         .where((s) => !s.timestamp.isBefore(start) && s.timestamp.isBefore(end))
@@ -217,15 +248,15 @@ class WorkoutDetector {
         : (duringWorkout.reduce((a, b) => a + b) / duringWorkout.length)
               .round();
 
-    final minutes = end.difference(start).inMinutes;
-    final cadence = minutes <= 0 ? 0.0 : steps / minutes;
+    final minutes = end.difference(start).inSeconds / 60;
+    final cadence = minutes <= 0 ? 0.0 : activity.steps / minutes;
 
     return DetectedWorkout(
       start: start,
       end: end,
       kind: _classify(cadence, averageHeartRate),
-      steps: steps,
-      calories: calories,
+      steps: activity.steps.round(),
+      calories: activity.kilocalories.round(),
       averageHeartRate: averageHeartRate,
       peakHeartRate: peakOf(duringWorkout),
     );
@@ -237,8 +268,8 @@ class WorkoutDetector {
   ///
   /// It is found in two steps. First a seed: the longest unbroken stretch,
   /// inside the bout's own buckets, where effort is plainly above resting.
-  /// Then it is grown outward, a bucket either side at most, for as long as
-  /// effort stays above a share of the seed's own level. Growing is what lets
+  /// Then it is grown outward, no further than [earliest] and [latest], for
+  /// as long as effort stays above a share of the seed's own level. Growing is what lets
   /// a walk that began at 13:39 and ended at 14:12 be one session rather than
   /// the 13:00 row's worth of it, and measuring against the seed's level —
   /// not a fixed line — is what keeps an easy session's tail from being cut
@@ -246,15 +277,14 @@ class WorkoutDetector {
   ({DateTime start, DateTime end})? _trimToEffort(
     DateTime from,
     DateTime to,
-    Duration reach,
+    DateTime earliest,
+    DateTime latest,
     List<HeartRateSample> heartRate,
     HeartRateProfile profile,
   ) {
     final window = [
       for (final s in heartRate)
-        if (!s.timestamp.isBefore(from.subtract(reach)) &&
-            s.timestamp.isBefore(to.add(reach)))
-          s,
+        if (!s.timestamp.isBefore(earliest) && s.timestamp.isBefore(latest)) s,
     ]..sort((a, b) => a.timestamp.compareTo(b.timestamp));
     if (window.length < 3) return null;
 
@@ -333,8 +363,12 @@ class WorkoutDetector {
       right++;
     }
 
-    final start = window[left].timestamp.subtract(half);
-    final end = window[right].timestamp.add(half);
+    // Half a reading's gap either side, since a reading speaks for the time
+    // around it, but not past the limits.
+    var start = window[left].timestamp.subtract(half);
+    if (start.isBefore(earliest)) start = earliest;
+    var end = window[right].timestamp.add(half);
+    if (end.isAfter(latest)) end = latest;
     if (end.difference(start) < _shortestTrimmed) return null;
     return (start: start, end: end);
   }
