@@ -189,6 +189,11 @@ class _HypnogramState extends State<Hypnogram> {
           spacing: 16,
           runSpacing: 6,
           children: SleepStage.values
+              // Unknown is only worth a key on a night that has some.
+              .where(
+                (stage) =>
+                    stage != SleepStage.unknown || session.minutesIn(stage) > 0,
+              )
               .map(
                 (stage) => _LegendChip(
                   color: _stageColor(colors, stage),
