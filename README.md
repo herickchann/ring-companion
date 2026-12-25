@@ -27,7 +27,7 @@ RingBuddy talks to the ring directly over Bluetooth and keeps everything on your
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     Ring[COLMI ring] <-->|Bluetooth LE| Client[BLE client and sync]
     Client --> Parsers[Packet parsers]
     Parsers --> DB[(SQLite on device)]
