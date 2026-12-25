@@ -1,7 +1,7 @@
 name: ring_companion
 description: "RingBuddy: private health tracking and personal insights for COLMI R09."
 publish_to: 'none'
-version: 0.2.0+4
+version: 0.3.0+5
 
 environment:
   sdk: ^3.12.2
