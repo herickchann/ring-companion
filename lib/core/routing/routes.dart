@@ -12,7 +12,13 @@ class AppRoutes {
   static const trends = '/trends';
   static const guidance = '/guidance';
   static const vitals = '/vitals';
-  static const ring = '/settings';
+  static const ring = '/ring';
+  static const settings = '/settings';
+  static const profile = '/settings/profile';
+  static const appearance = '/settings/appearance';
+  static const reminders = '/settings/reminders';
+  static const healthStore = '/settings/health';
+  static const data = '/settings/data';
   static const spotCheck = '/spot-check';
   static const firmware = '/firmware';
   static const battery = '/battery';

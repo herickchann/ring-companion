@@ -405,31 +405,26 @@ void main() {
             matchesGoldenFile('goldens/ring_${scenario.name}.png'),
           );
         }
-        final ringScroll = find
-            .descendant(
-              of: find.byType(CustomScrollView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first;
-        await tester.scrollUntilVisible(
-          find.text('Appearance'),
-          300,
-          scrollable: ringScroll,
-        );
+        await tester.pageBack();
         await tester.pump();
-        await Scrollable.ensureVisible(
-          tester.element(find.text('Appearance')),
-          alignment: 0.2,
-        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byTooltip('Settings').hitTestable());
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          container.read(routerProvider).state.matchedLocation,
+          AppRoutes.settings,
+        );
+        expect(tester.takeException(), isNull);
+        if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/settings_${scenario.name}.png'),
+          );
+        }
         await tester.tap(find.text('Appearance'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        await tester.scrollUntilVisible(
-          find.text('Navy'),
-          200,
-          scrollable: ringScroll,
-        );
         await tester.ensureVisible(find.text('Forest'));
         await tester.pump();
         await tester.tap(find.text('Forest'));
@@ -457,6 +452,9 @@ void main() {
             matchesGoldenFile('goldens/appearance_${scenario.name}.png'),
           );
         }
+        await tester.pageBack();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
         await tester.pageBack();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
@@ -490,17 +488,18 @@ void main() {
         await tester.pageBack();
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
-        final todayScroll = find
-            .descendant(
-              of: find.byType(CustomScrollView).hitTestable().last,
-              matching: find.byType(Scrollable),
-            )
-            .first;
+        // Today is still scrolled down to its Sleep card, past the heading.
         await tester.scrollUntilVisible(
-          find.text('Connection paused'),
+          find.text('Ring paused').hitTestable(),
           -200,
-          scrollable: todayScroll,
+          scrollable: find
+              .descendant(
+                of: find.byType(CustomScrollView).hitTestable().last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
         );
+        expect(find.text('Ring paused').hitTestable(), findsOneWidget);
         await tester.runAsync(
           () => db.savePreferences(
             const PreferencesCompanion(connectionPaused: Value(false)),
@@ -512,16 +511,14 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 100));
         }
-        await tester.ensureVisible(find.text('Reconnecting in background'));
-        await tester.pump();
-        expect(find.text('Reconnecting in background'), findsOneWidget);
+        expect(find.text('Ring offline').hitTestable(), findsOneWidget);
         if (const bool.fromEnvironment('CAPTURE_PREVIEWS')) {
           await expectLater(
             find.byType(MaterialApp),
             matchesGoldenFile('goldens/connection_${scenario.name}.png'),
           );
         }
-        await tester.tap(find.text('Reconnecting in background'));
+        await tester.tap(find.text('Ring offline').hitTestable());
         await tester.pump(const Duration(milliseconds: 400));
         expect(
           container.read(routerProvider).state.matchedLocation,

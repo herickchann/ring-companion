@@ -12,7 +12,7 @@ import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
 import 'package:ring_companion/core/widgets/metric_tile.dart';
 import 'package:ring_companion/core/widgets/page_heading.dart';
-import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
+import 'package:ring_companion/core/widgets/heading_actions.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
@@ -182,7 +182,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
             PageHeading(
               'Vitals',
               subtitle: '${Format.weekday(today)}, ${Format.dayMonth(today)}',
-              trailing: const RingShortcut(),
+              trailing: const HeadingActions(),
             ),
             AppSegmentedControl<VitalsPeriod>(
               segments: [

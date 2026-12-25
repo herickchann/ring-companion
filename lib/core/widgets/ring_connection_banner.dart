@@ -15,70 +15,6 @@ String ringConnectionLabel(RingStatus status, bool paused) => paused
     ? 'Can’t reach your ring'
     : 'Reconnecting in background';
 
-/// A quiet, in-flow status on Today. Saved readings never sit under an overlay.
-class RingConnectionStatus extends ConsumerWidget {
-  const RingConnectionStatus({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // The wording depends on how long the ring has been away.
-    ref.watch(minuteClockProvider);
-    final status = ref.watch(ringStatusProvider).value;
-    if (status == null || !status.isPaired || status.isConnected) {
-      return const SizedBox.shrink();
-    }
-    final paused =
-        ref.watch(preferencesProvider).value?.connectionPaused ?? false;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => context.push(AppRoutes.ring),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            child: Row(
-              children: [
-                Icon(
-                  paused
-                      ? Icons.bluetooth_disabled_rounded
-                      : Icons.bluetooth_searching_rounded,
-                  size: 18,
-                  color: context.colors.inkMuted,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ringConnectionLabel(status, paused),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      if (!paused && status.isUnreachableAt(DateTime.now()))
-                        Text(
-                          'Keep it beside your phone, or put it on its '
-                          'charger for a minute. Tap for more help.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: context.colors.inkMuted,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// What to try when the ring stays out of reach, simplest first.
 class RingReconnectHelp extends StatelessWidget {
   const RingReconnectHelp({super.key});
@@ -120,55 +56,89 @@ class RingReconnectHelp extends StatelessWidget {
   }
 }
 
-/// Opens the ring's page from the heading of every tab, marked while the ring
-/// is away.
+/// The ring's one standing place in the app: the heading of every tab. It
+/// carries the battery while all is well, sync progress while the ring is
+/// being read, and a mark when the ring is away or a sync failed. The ring's
+/// own page, one tap away, explains the rest.
 class RingShortcut extends ConsumerWidget {
   const RingShortcut({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    // What an absence means depends on how long the ring has been away.
     ref.watch(minuteClockProvider);
     final status = ref.watch(ringStatusProvider).value ?? const RingStatus();
     final paused =
         ref.watch(preferencesProvider).value?.connectionPaused ?? false;
     final offline = status.isPaired && !status.isConnected;
+    final syncing = status.isConnected && status.sync.isRunning;
+    final syncFailed =
+        status.isConnected &&
+        !syncing &&
+        (status.errorMessage ?? status.sync.error) != null;
     // The level outlives the connection, so it only stands as current while
     // the ring is here to confirm it.
     final battery = status.isConnected ? status.battery : null;
+    final needsAttention =
+        syncFailed || (!paused && status.isUnreachableAt(DateTime.now()));
+
     final glyph = SizedBox.square(
       dimension: 24,
-      child: Stack(
-        children: [
-          const Center(child: RingGlyph(RingGlyphKind.ring)),
-          if (offline)
-            Positioned(
-              right: 0,
-              top: 0,
-              child: Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: paused ? colors.inkMuted : colors.accent,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.surface, width: 1.5),
-                ),
+      child: syncing
+          ? Padding(
+              padding: const EdgeInsets.all(3),
+              child: CircularProgressIndicator(
+                value: status.sync.fraction,
+                strokeWidth: 2,
+                color: colors.readiness,
+                backgroundColor: colors.line,
               ),
+            )
+          : Stack(
+              children: [
+                const Center(child: RingGlyph(RingGlyphKind.ring)),
+                if (offline || syncFailed)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: needsAttention
+                            ? colors.awake
+                            : paused
+                            ? colors.inkMuted
+                            : colors.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.surface, width: 1.5),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
     );
     final tooltip = offline
         ? 'Ring · ${ringConnectionLabel(status, paused)}'
+        : syncing
+        ? 'Ring · Syncing · '
+              '${status.sync.currentStage?.label ?? 'Reading your ring'}'
+        : syncFailed
+        ? 'Ring · Sync needs attention'
         : battery == null
         ? 'Ring'
         : 'Ring · Battery $battery%';
+    final label = offline
+        ? (paused ? 'Ring paused' : 'Ring offline')
+        : syncing
+        ? 'Syncing'
+        : syncFailed
+        ? 'Sync issue'
+        : battery == null
+        ? 'Ring'
+        : 'Ring $battery%';
 
-    final label = !offline
-        ? (battery == null ? 'Ring' : 'Ring $battery%')
-        : paused
-        ? 'Ring paused'
-        : 'Ring offline';
     return Tooltip(
       message: tooltip,
       child: OutlinedButton.icon(

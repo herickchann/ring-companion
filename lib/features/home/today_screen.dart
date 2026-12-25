@@ -1,7 +1,7 @@
 import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/features/home/recovery_check_in_card.dart';
-import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
+import 'package:ring_companion/core/widgets/heading_actions.dart';
 import 'package:ring_companion/core/widgets/dashboard_panel.dart';
 import 'package:ring_companion/core/widgets/page_heading.dart';
 import 'package:ring_companion/core/widgets/data_status.dart';
@@ -33,7 +33,6 @@ import 'package:ring_companion/features/home/pillar_card.dart';
 import 'package:ring_companion/features/home/week_card.dart';
 import 'package:flutter/material.dart';
 import 'home_layout.dart';
-import 'connection_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -182,30 +181,11 @@ class TodayScreen extends ConsumerWidget {
               subtitle:
                   '${Format.weekday(today)}, ${Format.dayMonth(today)}'
                   '${synced == null ? '' : ' · Synced ${Format.time(synced)}'}',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Customize Today',
-                    onPressed: () => showHomeLayoutSheet(context, layout),
-                    icon: const Icon(Icons.tune_rounded),
-                  ),
-                  const RingShortcut(),
-                ],
-              ),
+              trailing: const HeadingActions(),
             ),
             const RecoveryCheckInCard(),
             const Gap(12),
             if (!status.isPaired) ...[_PairPrompt(), const Gap(12)],
-            // Offline status stays in the page flow, separate from sync progress.
-            const RingConnectionStatus(),
-            ConnectionCard(status: status),
-            if (status.isPaired &&
-                status.isConnected &&
-                (status.sync.isRunning ||
-                    status.errorMessage != null ||
-                    status.sync.error != null))
-              const Gap(12),
             // Things that want an answer come before things to read.
             if (strain != null && strain.isNotable) ...[
               _BodyWatch(report: strain),
@@ -337,6 +317,16 @@ class TodayScreen extends ConsumerWidget {
                 ),
               ],
             ],
+            const Gap(12),
+            // At the foot rather than in the heading: it is used once in a
+            // while, and the heading is for what changes through the day.
+            Center(
+              child: TextButton.icon(
+                onPressed: () => showHomeLayoutSheet(context, layout),
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('Customize Today'),
+              ),
+            ),
           ],
         ),
       ],

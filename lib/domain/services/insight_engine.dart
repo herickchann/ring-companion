@@ -171,7 +171,7 @@ class InsightEngine {
           'Sync your ring',
           'Nothing from your ring yet today. A sync should catch you up.',
           'Open ring',
-          '/settings',
+          '/ring',
           {'coverage': 'no-current-data'},
         ),
       );
@@ -242,7 +242,7 @@ class InsightEngine {
           'Last night’s sleep is missing',
           'Try a sync. If it’s still missing, check your ring was charged and snug overnight.',
           'Open ring',
-          '/settings',
+          '/ring',
           {'recordedDays': schedule.recordedDays},
         ),
       );

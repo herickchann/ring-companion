@@ -7,7 +7,19 @@ import 'package:ring_companion/core/providers/app_providers.dart';
 import 'package:ring_companion/core/providers/appearance_provider.dart';
 import 'package:ring_companion/core/theme/app_colors.dart';
 import 'package:ring_companion/core/widgets/app_segmented_control.dart';
+import 'package:ring_companion/core/widgets/dashboard_panel.dart';
+import 'package:ring_companion/core/widgets/detail_screen.dart';
 import 'package:ring_companion/data/local/app_database.dart';
+
+class AppearanceScreen extends StatelessWidget {
+  const AppearanceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DetailScreen(
+    title: 'Appearance',
+    children: [DashboardPanel(child: AppearanceSettings(showHeading: false))],
+  );
+}
 
 class AppearanceSettings extends ConsumerStatefulWidget {
   const AppearanceSettings({super.key, this.showHeading = true});

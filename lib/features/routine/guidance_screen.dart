@@ -14,7 +14,7 @@ import 'package:ring_companion/core/format/formatters.dart';
 import 'package:ring_companion/core/routing/routes.dart';
 import 'package:ring_companion/core/theme/app_theme.dart';
 import 'package:ring_companion/core/widgets/app_screen.dart';
-import 'package:ring_companion/core/widgets/ring_connection_banner.dart';
+import 'package:ring_companion/core/widgets/heading_actions.dart';
 import 'package:ring_companion/core/widgets/section.dart';
 import 'package:ring_companion/core/widgets/setting_row.dart';
 import 'package:ring_companion/domain/models/daily_metrics.dart';
@@ -56,7 +56,7 @@ class GuidanceScreen extends ConsumerWidget {
             const PageHeading(
               'Guidance',
               subtitle: 'Your next small step',
-              trailing: RingShortcut(),
+              trailing: HeadingActions(),
             ),
             if (!status.isPaired)
               EmptyState(

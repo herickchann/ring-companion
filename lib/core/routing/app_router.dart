@@ -17,6 +17,12 @@ import 'package:ring_companion/features/heart/heart_screen.dart';
 import 'package:ring_companion/features/onboarding/onboarding_screen.dart';
 import 'package:ring_companion/features/pairing/pairing_screen.dart';
 import 'package:ring_companion/features/score/score_detail_screen.dart';
+import 'package:ring_companion/features/ring/ring_screen.dart';
+import 'package:ring_companion/features/settings/appearance_settings.dart';
+import 'package:ring_companion/features/settings/data_screen.dart';
+import 'package:ring_companion/features/settings/health_store_screen.dart';
+import 'package:ring_companion/features/settings/profile_screen.dart';
+import 'package:ring_companion/features/settings/reminders_screen.dart';
 import 'package:ring_companion/features/settings/settings_screen.dart';
 import 'package:ring_companion/features/shell/main_shell.dart';
 import 'package:ring_companion/features/shell/swipeable_tab_container.dart';
@@ -82,7 +88,31 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.ring,
+        builder: (context, state) => const RingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.profile,
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.appearance,
+        builder: (context, state) => const AppearanceScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.reminders,
+        builder: (context, state) => const RemindersScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.healthStore,
+        builder: (context, state) => const HealthStoreScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.data,
+        builder: (context, state) => const DataScreen(),
       ),
       GoRoute(
         path: AppRoutes.spotCheck,

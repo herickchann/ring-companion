@@ -26,6 +26,12 @@ class AppTheme {
   /// touch-target height, so a full inset under them reads as dead space.
   static const cardListPadding = EdgeInsets.fromLTRB(16, 16, 16, 4);
 
+  /// For a card that is nothing but rows, which bring their own height.
+  static const cardRowsPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 4,
+  );
+
   /// Above and below the content of a row in a list.
   static const rowPadding = EdgeInsets.symmetric(vertical: 12);
 
