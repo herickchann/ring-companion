@@ -1,102 +1,108 @@
-# RingBuddy
+<div align="center">
+  <img src="docs/images/icon.png" width="112" alt="RingBuddy app icon">
+  <h1>RingBuddy</h1>
+  <p><strong>Your ring. Your data. Your buddy.</strong></p>
+  <p>A private companion app for the COLMI R09 smart ring, on Android, iOS and macOS.</p>
+</div>
 
-**Your ring. Your data. Your buddy.**
+RingBuddy talks to the ring directly over Bluetooth and keeps everything on your device. There is no account, subscription or cloud.
 
-A Flutter app for **iOS, Android and macOS** with direct COLMI BLE access, a private local health history, and personal insights. Target ring: **RT09_V3.1**, firmware **RT09_3.10.22_260420**, as supplied by the owner.
+## Screenshots
 
-RingBuddy is the continuing app, formerly Ring Rhythm. It incorporates the former Colmi Portal's feature set and Git history. See the [consolidation audit](docs/consolidation.md) for the feature comparison and retirement record. The `ring_companion` package name, bundle IDs and database name are retained so existing installations keep their data.
+| Today | Vitals | Trends |
+|:---:|:---:|:---:|
+| <img src="docs/images/today.png" width="240" alt="Today: sleep, heart rate, activity and the week so far"> | <img src="docs/images/vitals.png" width="240" alt="Vitals: sleep and heart readings against your usual"> | <img src="docs/images/trends.png" width="240" alt="Trends: HRV, resting heart rate and a map of recent nights"> |
+| **Sleep** | **Ring** | **Guidance** |
+| <img src="docs/images/sleep.png" width="240" alt="Sleep: time asleep, sleep score and stages through the night"> | <img src="docs/images/ring.png" width="240" alt="Ring: connection, sync, live tools and maintenance"> | <img src="docs/images/guidance.png" width="240" alt="Guidance: readiness score, next step and routines"> |
 
-## What is included
+<sub>Screens show sample data.</sub>
 
-- A light/dark interface with Today, Vitals, Trends and Guidance tabs, detailed sleep, heart, activity, live measurements, and battery history.
-- Pairing and remembered devices, OS-assisted reconnect, foreground recovery, manual connection pause, and explicit progress/error states.
-- Android connected-device foreground service and iOS Bluetooth central background mode/state restoration configuration. Background operation remains subject to the operating system; force-closing can stop reconnection until the app is reopened.
-- Android's silent ongoing notification shows connection state, reported battery percentage, charging and the last reading time. Ring → Connection → Show or hide ring notification opens its Android visibility settings without switching off the link. Battery polling slows from 5 to 15 minutes in the background, allows device sleep, and skips sync/firmware transfers. Reconnect history downloads wait until foreground use; live sensors stop on backgrounding except during a recorded workout. No wake lock or exact alarm is used for the connection.
-- Local SQLite history, repeatable sync, sample provenance, coverage gates, 28-day personal baselines and versioned, explainable sleep/readiness/activity scores.
-- Editable sleep boundaries, unknown-stage preservation, confirmed naps, sleep-goal shortfall, and bedtime/wake guidance for regular, flexible and shift schedules.
-- Timed journals, editable caffeine assumptions and estimates, a breathing timer, and one daily action with evidence, snooze and dismissal.
-- Rest mode, recovery-aware movement goals with overrides, corrected workouts, and 14-day habit experiments with a fixed primary outcome, adherence and context exclusions.
-- Calendar-aligned correlations and weekly reviews. Cycle temperature remains descriptive; period starts are manually logged.
-- Opt-in bounded BLE diagnostics and offline packet replay for exact-firmware capability validation.
-- CSV/JSON exports, deletion controls, and optional sharing to Apple Health or Health Connect. Settings also offers a manual import of the last 30 days of workouts.
-- Battery readings displayed exactly as reported, with reading age, charging status and history. No invented remaining-life estimate.
+## What it does
 
-Version **0.3.0 (5)** implements the core software roadmap. Open Ring → Sleep plan, Habits or Ring diagnostics; Today also links to its recommended action. Bedtime and caffeine reminders use OS scheduling for a rolling seven-day horizon, refreshed when the app runs. Morning summaries require the app to run with qualifying data. Move reminders are unavailable until motion coverage is verified.
+- **Tracks** sleep, heart rate, HRV, blood oxygen, stress, skin temperature, steps and workouts.
+- **Scores** sleep, readiness and activity against your own baseline, and shows what went into each score.
+- **Guides** with a sleep plan, a caffeine log, reminders, movement goals and 14-day habit experiments.
+- **Shares only when you ask**, through CSV or JSON export, Apple Health or Health Connect.
 
-Today shows one suggested next step with one action. Sleep guidance offers setup until a wake target, custom bedtime or learned wake pattern is available; afterward it names the planned bedtime and its inputs. The Sleep plan groups wake time, sleep goal and bedtime, with recorded patterns below. Explanations and temporary hiding are in the suggestion's options menu.
+## How it works
 
-Scores are this app's transparent wellness heuristics, not Oura or Ultrahuman algorithms. Hardware capabilities, sensor quality and available history limit feature parity. The owner reports battery and other measurements working on the ring as of October 19, 2026. Comprehensive hardware acceptance remains pending; see [implementation progress](docs/implementation-progress.md), [capabilities](docs/capabilities.md) and [validation](docs/validation.md).
+```mermaid
+flowchart LR
+    Ring[COLMI ring] <-->|Bluetooth LE| Client[BLE client and sync]
+    Client --> Parsers[Packet parsers]
+    Parsers --> DB[(SQLite on device)]
+    DB --> Engines[Baselines, scores and insights]
+    Engines --> UI[Flutter screens]
+    DB -.->|optional| Out[Apple Health, Health Connect, CSV, JSON]
+```
 
-## Run
+1. **Connect.** The app speaks the ring's two Bluetooth services: one with fixed 16-byte commands, and one with larger packets for sleep, oxygen and temperature history.
+2. **Store.** Decoded readings go into a local database, along with where each one came from.
+3. **Compare.** Your baseline is the median of the past 28 days, so a few bad nights don't shift it. Sleep and readiness scores wait for at least seven nights of data.
+4. **Show.** Missing data stays missing. It is never filled in with a guess.
 
-Validated with **Flutter 3.44.9 / Dart 3.12.2**. Minimum Android API 26; iOS 15; macOS 11. Use a real device for Bluetooth testing.
+### Tech
+
+| Part | Built with |
+|---|---|
+| App | [Flutter](https://flutter.dev) and Dart |
+| State | [Riverpod](https://riverpod.dev) |
+| Navigation | [go_router](https://pub.dev/packages/go_router) |
+| Bluetooth | [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus), with a custom COLMI protocol layer |
+| Database | SQLite through [Drift](https://drift.simonbinder.eu) |
+| Health sharing | [health](https://pub.dev/packages/health) for Apple Health and Health Connect |
+| Reminders | [flutter_local_notifications](https://pub.dev/packages/flutter_local_notifications) |
+| Background link | Kotlin foreground service on Android, Bluetooth background mode on iOS |
+| Charts and ring art | Drawn in-app with Flutter's `CustomPaint` |
+| Type | [Geist and Geist Mono](https://vercel.com/font) |
+
+### Code layout
+
+| Folder | What's inside |
+|---|---|
+| `lib/data/colmi` | Bluetooth client, commands, parsers and sync |
+| `lib/data/local` | Database tables and migrations |
+| `lib/data/repositories` | Connection, measurements, workouts and journal |
+| `lib/domain` | Models, baselines, scores and insights |
+| `lib/features` | Screens |
+| `lib/core` | Theme, navigation, shared widgets and platform code |
+
+## Run it
+
+You need Flutter 3.44.9 and a real device, since simulators can't reach the ring. Minimum versions are Android 8 (API 26), iOS 15 and macOS 11.
 
 ```sh
 flutter pub get
-flutter devices
-flutter run -d <device-id>
+flutter run
 ```
 
-For Mac, use `flutter run -d macos`. Grant Bluetooth access when prompted. macOS supports local tracking, reminders and exports; Apple Health sharing is available on iOS, and the Android foreground service is specific to Android. Close the phone app's ring connection before connecting from the Mac.
+For iPhone, first open `ios/Runner.xcworkspace` and choose your signing team.
 
-For iPhone, open `ios/Runner.xcworkspace`, choose your Apple signing team, and enable HealthKit in the associated App ID if using Apple Health. Bluetooth background mode and the HealthKit entitlement are included. No signing account or distribution profile is embedded in this project.
+The ring talks to one app at a time, so disconnect it from QRing before pairing. If it doesn't show up, put it on its charger for a moment to wake it.
 
-On first use, grant Bluetooth access, close QRing's connection, then select your ring. Rings generally allow only one active central connection. If it is not found, wake it on the charger and retry. You can explore the interface without connecting; no fabricated readings are inserted.
-
-## Verify and build
+### Check and build
 
 ```sh
 flutter analyze
 flutter test
 flutter build apk --release
-flutter build ios --simulator --debug
-flutter build macos --debug
+flutter build ipa --release
 ```
 
-The Android release APK still uses the project's development signing configuration and is for local testing. Store distribution needs release signing and platform review. The iOS simulator build checks compilation; simulators cannot verify the ring connection.
+The Android build is signed with a debug key, so it is for testing and not for Google Play.
 
-Record an optional capture in Ring → Ring diagnostics, sync, then stop and export it deliberately. Captures stop at 45 minutes or 1 MB, retain at most three files, and redact identifiers/profile writes. The data remains sensitive. Replay accepted RX records through the production decoders:
+## Privacy
 
-```sh
-dart run bin/replay_capture.dart /path/to/capture.jsonl
-```
+Your readings stay on your device unless you export them or turn on health sharing. The app makes no network requests, and the Android release doesn't ask for internet access. The database relies on your phone's app sandbox and isn't separately encrypted. On iPhone, it may be included in your device backups.
 
-Replay checks decoding, not the physical accuracy of the ring. Follow the [hardware acceptance worksheet](docs/r09-hardware-acceptance.md) for cadence, timestamps, overnight use and phone background behavior.
+## Good to know
 
-Regenerate the database only after schema edits:
+- Version **0.3.0 (5)**. Built for ring hardware `RT09_V3.1` with firmware `RT09_3.10.22_260420`; other COLMI rings may not work fully.
+- The scores are wellness estimates, not medical advice, and sleep stages are the ring's own best guess.
+- Testing on the ring itself is still in progress. See [capabilities](docs/capabilities.md), [validation](docs/validation.md) and the [hardware worksheet](docs/r09-hardware-acceptance.md).
 
-```sh
-dart run build_runner build --delete-conflicting-outputs
-```
+## Credits
 
-Capture UI previews from the test-only synthetic dataset:
+COLMI doesn't publish its protocol. This app builds on community work by [KpG782/colmi-ring-webapp](https://github.com/KpG782/colmi-ring-webapp), [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client), [Gadgetbridge](https://gadgetbridge.org), [stansz/smart-ring](https://github.com/stansz/smart-ring) and the [COLMI command reference](https://colmi.puxtril.com/commands/).
 
-```sh
-flutter test test/ui_test.dart --update-goldens --dart-define=CAPTURE_PREVIEWS=true
-```
-
-## Structure
-
-| Directory | Responsibility |
-|---|---|
-| `lib/data/colmi` | BLE discovery, V1/V2 codecs, parsers, serialized sync |
-| `lib/data/local` | Drift schema, migrations and persistence |
-| `lib/data/repositories` | Connection lifecycle, measurements and metrics |
-| `lib/domain/services` | Baselines, scores, correlations, exports and health sharing |
-| `lib/features` | Screens and workflows |
-| `lib/core` | Theme, navigation, platform permissions and lifecycle |
-| `test` | Protocol, connection, sync, data, analytics and interface tests |
-
-## Data and scope
-
-Data stays in the app's local store unless the user exports it or enables health sharing. No account, subscription, analytics backend or multi-user aggregation service is included. Aggregation means the wearer's own daily/history analysis. The SQLite database uses OS app sandbox protection; it is not separately encrypted. Android automatic backup is disabled; iOS backup follows the user's device settings. Exports include journals, experiments, sleep edits, provenance and score snapshots (a JSON sidecar accompanies CSV). Delete health data removes those records, captures and generated exports in app documents; copies already shared elsewhere must be removed there.
-
-One active ring and one wearer are supported. Optional Health sharing does not export the ring's proprietary HRV value as RMSSD/SDNN or an hourly oxygen range as a point saturation. Android sleep sharing is a whole session; detailed stages remain in RingBuddy. A device/firmware change starts a new calibration window while retaining raw history.
-
-Firmware details are read-only in normal builds. The inherited experimental flashing tool is hidden behind `ENABLE_EXPERIMENTAL_OTA`; it has not been validated for this hardware and is excluded from the supported feature set. Ring vibration, ring alarms and display notifications are not presented as supported R09 features.
-
-## Provenance
-
-The existing `colmi-portal` source credits [KpG782/colmi-ring-webapp](https://github.com/KpG782/colmi-ring-webapp), [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client), and the [community COLMI protocol documentation](https://colmi.puxtril.com/commands/). That attribution is retained here. Additional R09 behavior research: [stansz/smart-ring](https://github.com/stansz/smart-ring). These are community reverse-engineering references, not a manufacturer guarantee for this firmware.
-
-Review the original source and dependency license obligations before public redistribution. No new open-source license is assigned to the owner's application in this change.
+RingBuddy is not affiliated with COLMI. No open-source license has been assigned.
